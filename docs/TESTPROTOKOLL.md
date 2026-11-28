@@ -1067,3 +1067,9 @@ M3-Korrekturen zuvor separat als 07c83c9 committet. Die M4-Änderungen liegen an
 - Neuer Regressionstest: Schülerordner im Programmquellordner liefert einen Status statt einer Ausnahme. Vier Testerwartungen an die neuen Formulierungen angepasst.
 - Erster Gesamtlauf mit `scripts/Test.ps1 -LockedMode`: drei Fehlschläge, weil ein Regeltest und zwei UI-Tests noch „Austritt aus dem Religionsunterricht“ erwarteten; Erwartungen angepasst. Browserpaket mit `scripts/Publish-Kurswahltest.ps1` erzeugt, `node --check` ohne Befund.
 - Abschlusslauf am 28.11.2026 mit `scripts/Test.ps1 -LockedMode` (Exitcode 0): Restore erfolgreich, Release-Build mit 0 Warnungen und 0 Fehlern. Alle 433 Tests bestanden (8 Domäne, 103 Regeln, 58 Anwendung, 38 Import/Export, 135 Speicherung, 91 Headless-UI und Browserparität). Alle 15 Schemaprüfungen und der Update-Test waren erfolgreich. Synthetische Daten, außerhalb des Schulnetzes.
+
+### CI-Stabilität: Lease-Test auf Windows-Runner (28.11.2026)
+
+- Seit dem 20.11. scheiterte der GitHub-Lauf „Build and test M1“ auf `windows-latest` mehrfach (Läufe vom 20., 23., 27. und 28.11.) jeweils nur an `TeacherProgramLeaseTests.OtherProcessBlocksStartAndReleasesOnExitIncludingForcedTermination(terminate: True)` mit `TimeoutException`: Der Hilfsprozess `powershell.exe` meldete sich nicht innerhalb von 20 s. Ubuntu-Läufe und lokale Läufe waren grün; ein Fehler in der Sperrlogik lag nicht vor.
+- Startfrist für den Hilfsprozess auf 120 s, Beendigungsfrist auf 60 s und Freigabewartezeit auf 30 s erhöht; bei Zeitüberschreitung meldet der Test die Fehlerausgabe des Hilfsprozesses. Die Sperrprüfung selbst ist unverändert.
+- Lokal: Lease-Tests 5/5 und gesamte Speichertests 135/135 bestanden. Der nächste CI-Lauf auf GitHub steht noch aus.

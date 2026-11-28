@@ -62,18 +62,26 @@ public sealed class TeacherProgramLeaseTests : IDisposable
         using var process = Process.Start(info)!;
         try
         {
-            Assert.Equal("ready", await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(20)));
+            // A cold powershell.exe start on a busy CI runner can take well over 20 s; the lock logic itself is not timed here.
+            string? ready;
+            try { ready = await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(120)); }
+            catch (TimeoutException)
+            {
+                if (!process.HasExited) process.Kill(entireProcessTree: true);
+                throw new TimeoutException("Hilfsprozess meldete sich nicht innerhalb von 120 s. Fehlerausgabe: " + await process.StandardError.ReadToEndAsync());
+            }
+            Assert.True(ready == "ready", "Hilfsprozess meldete „" + ready + "“. Fehlerausgabe: " + (process.HasExited ? await process.StandardError.ReadToEndAsync() : "(läuft noch)"));
             Assert.Throws<TeacherProgramInUseException>(() => new TeacherProgramLease(root));
             if (terminate) process.Kill(entireProcessTree: true);
             else { await process.StandardInput.WriteLineAsync("close"); await process.StandardInput.FlushAsync(); }
-            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(60));
             // Windows may signal process exit before the final file handle teardown has completed.
             // Await the actual release; never delete or replace a locked marker to make the test pass.
             var deadline = Stopwatch.StartNew();
             while (true)
             {
                 try { using var restarted = new TeacherProgramLease(root); break; }
-                catch (TeacherProgramInUseException) when (deadline.Elapsed < TimeSpan.FromSeconds(10))
+                catch (TeacherProgramInUseException) when (deadline.Elapsed < TimeSpan.FromSeconds(30))
                 { await Task.Delay(100); }
             }
         }
