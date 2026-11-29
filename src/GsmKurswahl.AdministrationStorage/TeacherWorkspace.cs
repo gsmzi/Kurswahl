@@ -35,8 +35,10 @@ public sealed class TeacherWorkspace
         if (version != CurrentSchema) throw new InvalidDataException($"{container}: Schemaversion {version} wird nicht unterstützt; keine Migration.");
         return bytes;
     }
+    private const int MaximumWorkspaceBytes = 4 * 1024 * 1024;
     private static TeacherWorkspaceDocument Parse(byte[] bytes)
     {
+        if (bytes.Length > MaximumWorkspaceBytes) throw new InvalidDataException("Jahrgangsverwaltung zu groß.");
         var value = JsonSerializer.Deserialize<TeacherWorkspaceDocument>(RequireCurrent(bytes, "Jahrgangsverwaltung"), DocumentJson.Options) ?? throw new InvalidDataException("Leere Jahrgangsverwaltung.");
         if (value.SchemaVersion != CurrentSchema || value.Years.IsDefault || (value.Years.Length > 0 && value.ActiveYear is null) || value.Years.Select(y => y.Catalog.GraduationYear).Distinct().Count() != value.Years.Length
             || (value.ActiveYear is not null && !value.Years.Any(y => y.Catalog.GraduationYear == value.ActiveYear)))
@@ -54,7 +56,7 @@ public sealed class TeacherWorkspace
         try
         {
             using var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (input.Length > 4 * 1024 * 1024) throw new InvalidDataException("Jahrgangsverwaltung zu groß.");
+            if (input.Length > MaximumWorkspaceBytes) throw new InvalidDataException("Jahrgangsverwaltung zu groß.");
             var bytes = new byte[(int)input.Length]; input.ReadExactly(bytes); return bytes;
         }
         catch (FileNotFoundException) { return null; }
@@ -85,7 +87,7 @@ public sealed class TeacherWorkspace
         // Validate all values before creating any database.
         var next = Document with { ActiveYear = catalog.GraduationYear, Years = Document.Years.Add(year) };
         _ = Parse(JsonSerializer.SerializeToUtf8Bytes(next, DocumentJson.Options));
-        using (var created = new SqliteAdministrationStore(database)) { }
+        using (var created = SqliteAdministrationStore.CreateNew(database)) { }
         Save(next);
     }
     public SqliteAdministrationStore OpenActive()

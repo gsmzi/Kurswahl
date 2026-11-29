@@ -31,6 +31,33 @@ public sealed class TeacherWorkspaceTests : IDisposable
         Assert.False(File.Exists(database));
     }
     [Fact]
+    public void TruncatedDatabaseCannotBeOpenedAttachedOrReinitialized()
+    {
+        var workspace = new TeacherWorkspace(root);
+        workspace.Create(TestData.Catalog, "demo-beratung");
+        var path = workspace.Active!.DatabasePath;
+        File.WriteAllBytes(path, []);
+        Assert.Throws<InvalidDataException>(() => workspace.OpenActive());
+        var other = new TeacherWorkspace(Path.Combine(root, "other"));
+        Assert.Throws<InvalidDataException>(() => other.Attach(TestData.Catalog, path, "demo-beratung"));
+        Assert.Throws<IOException>(() => SqliteAdministrationStore.CreateNew(path));
+        Assert.Empty(File.ReadAllBytes(path));
+        Assert.Null(other.Active);
+    }
+
+    [Fact]
+    public void OversizedWorkspaceUpdatePreservesPreviousFile()
+    {
+        var workspace = new TeacherWorkspace(root);
+        workspace.Create(TestData.Catalog, "demo-beratung");
+        var path = Path.Combine(root, "workspace.json");
+        var before = File.ReadAllBytes(path);
+        Assert.Throws<InvalidDataException>(() => workspace.Update(workspace.Active! with { Actor = new string('x', 4 * 1024 * 1024) }));
+        Assert.Equal(before, File.ReadAllBytes(path));
+        Assert.Equal("demo-beratung", new TeacherWorkspace(root).Active!.Actor);
+    }
+
+    [Fact]
     public void StaleWorkspaceWriteIsRejectedAndCurrentStatePreserved()
     {
         var first = new TeacherWorkspace(root); first.Create(TestData.Catalog, "demo-beratung");
@@ -51,7 +78,7 @@ public sealed class TeacherWorkspaceTests : IDisposable
     public void ExistingDatabaseCanBeAttachedWithoutChangingItsRecords()
     {
         Directory.CreateDirectory(root); var path = Path.Combine(root, "previous.db");
-        using (var db = new SqliteAdministrationStore(path))
+        using (var db = SqliteAdministrationStore.CreateNew(path))
             db.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-001", "Demo Eins", "10-demo", 2029, DepartureStatus.Active, PriorEducation.Unknown), "DEMO\\test1", "", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
         var workspace = new TeacherWorkspace(Path.Combine(root, "managed"));
         Assert.Throws<InvalidDataException>(() => workspace.Attach(TestData.Catalog with { GraduationYear = 2030 }, path, "demo-beratung"));
@@ -86,7 +113,7 @@ public sealed class TeacherWorkspaceTests : IDisposable
     public void NewDatabaseCarriesFormatMarkerAndRollbackJournal()
     {
         Directory.CreateDirectory(root); var path = Path.Combine(root, "neu.db");
-        using (new SqliteAdministrationStore(path)) { }
+        using (SqliteAdministrationStore.CreateNew(path)) { }
         using var raw = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         raw.Open();
         long Pragma(string sql) { using var cmd = raw.CreateCommand(); cmd.CommandText = sql; return Convert.ToInt64(cmd.ExecuteScalar()); }

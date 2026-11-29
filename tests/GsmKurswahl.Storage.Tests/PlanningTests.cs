@@ -33,7 +33,7 @@ public sealed class PlanningTests : IDisposable
     [Fact]
     public void ScenarioDoesNotWriteAndCancelsOnlyExactVariant()
     {
-        using var store = new SqliteAdministrationStore(Database); Seed(store);
+        using var store = SqliteAdministrationStore.CreateNew(Database); Seed(store);
         var before = JsonSerializer.Serialize(store.History("demo-001"), DocumentJson.Options);
         var preview = CoursePlanning.PreviewCancellation(Capture(store), ["BIO-LF-BILI"]);
         Assert.Single(preview.Changes.Where(c => !c.RemovedOffers.IsEmpty));
@@ -44,7 +44,7 @@ public sealed class PlanningTests : IDisposable
     [Fact]
     public void DepartureFilterOnlyChangesPlanningNumbersAndGroupEstimate()
     {
-        using var store = new SqliteAdministrationStore(Database); Seed(store);
+        using var store = SqliteAdministrationStore.CreateNew(Database); Seed(store);
         var all = CoursePlanning.Analyze(Capture(store), 1);
         var active = CoursePlanning.Analyze(Capture(store, false), 24);
         Assert.Equal(3, all.All); Assert.Equal(2, all.Relevant); Assert.Equal(1, active.Relevant);
@@ -58,7 +58,7 @@ public sealed class PlanningTests : IDisposable
     public void ConfirmationIsAtomicVersionedAndSurvivesReopen()
     {
         Guid snapshotId;
-        using (var store = new SqliteAdministrationStore(Database))
+        using (var store = SqliteAdministrationStore.CreateNew(Database))
         {
             Seed(store); var basis = Capture(store); snapshotId = basis.Id;
             var preview = CoursePlanning.PreviewCancellation(basis, ["BIO-LF-BILI"]);
@@ -86,7 +86,7 @@ public sealed class PlanningTests : IDisposable
     [InlineData("followup")]
     public void StalePreviewRejectsEntireBatch(string changed)
     {
-        using var store = new SqliteAdministrationStore(Database); Seed(store);
+        using var store = SqliteAdministrationStore.CreateNew(Database); Seed(store);
         var preview = CoursePlanning.PreviewCancellation(Capture(store), ["BIO-LF-BILI"]);
         var record = store.Students().Last();
         if (changed == "student") store.SaveStudent(record with { Version = 2, ChangedAt = DateTimeOffset.UtcNow }, 1);
@@ -98,7 +98,7 @@ public sealed class PlanningTests : IDisposable
     [Fact]
     public void MidTransactionFailureRollsBackAllRevisionsAndSnapshot()
     {
-        using var store = new SqliteAdministrationStore(Database); Seed(store);
+        using var store = SqliteAdministrationStore.CreateNew(Database); Seed(store);
         var preview = CoursePlanning.PreviewCancellation(Capture(store), ["M-LF"]);
         var revisions = preview.Changes.Select(c => new ChoiceRevision(Guid.NewGuid(), c.ExpectedActive, c.StudentId, DateTimeOffset.UtcNow,
             "demo", ActorRole.Teacher, RevisionSource.OfferCancellation, "Test", preview.Catalog.Version, "m2-2", c.Choice, [], null)).ToImmutableArray();
@@ -109,7 +109,7 @@ public sealed class PlanningTests : IDisposable
     [Fact]
     public void SnapshotsAreImmutableAndUnknownSchemaIsRejected()
     {
-        using var store = new SqliteAdministrationStore(Database); Seed(store);
+        using var store = SqliteAdministrationStore.CreateNew(Database); Seed(store);
         var snapshot = Capture(store); store.SavePlanningDocument(snapshot);
         Assert.ThrowsAny<Exception>(() => store.SavePlanningDocument(snapshot with { Name = "Überschreiben" }));
         Assert.Throws<InvalidDataException>(() => store.SavePlanningDocument(snapshot with { Id = Guid.NewGuid(), SchemaVersion = 99 }));
@@ -118,7 +118,7 @@ public sealed class PlanningTests : IDisposable
     [Fact]
     public void SavedScenarioKeepsActiveChoicesAndOfferRestorationPreservesHistory()
     {
-        using var store = new SqliteAdministrationStore(Database); Seed(store);
+        using var store = SqliteAdministrationStore.CreateNew(Database); Seed(store);
         var basis = Capture(store) with { TargetGroupSize = 17 };
         var preview = CoursePlanning.PreviewCancellation(basis, ["BIO-LF-BILI"]);
         store.SavePlanningDocument(basis);
@@ -139,7 +139,7 @@ public sealed class PlanningTests : IDisposable
     [Fact]
     public void CatalogChangeRequiresRedeliveryEvenWithSamePrerequisites()
     {
-        using var store = new SqliteAdministrationStore(Database); Seed(store);
+        using var store = SqliteAdministrationStore.CreateNew(Database); Seed(store);
         var record = store.Students().First();
         record = record with { Version = 2, ChangedAt = DateTimeOffset.UtcNow, HomeDirectory = Path.Combine(root, "demo-home"), MappingConfirmed = true };
         Directory.CreateDirectory(record.HomeDirectory); store.SaveStudent(record, 1);
@@ -161,7 +161,7 @@ public sealed class PlanningTests : IDisposable
     {
         var fullCatalog = GsmKurswahl.Storage.JsonDocuments.ReadCatalog(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "../../../../../samples/fachangebot-demo.json")));
         fullCatalog = fullCatalog with { Offers = [.. fullCatalog.Offers.Select(o => o.Id == "I-BF" ? o with { Status = OfferStatus.Offered } : o)] };
-        using var store = new SqliteAdministrationStore(Database);
+        using var store = SqliteAdministrationStore.CreateNew(Database);
         var cohort = DemoCohort.Create(fullCatalog);
         // Pick one student with PSY-WF (extra 2 courses above 42) and one with BIO-LF-BILI.
         var psyStudent = cohort.First(c => c.Choice.Selections.Any(s => s.OfferId == "PSY-WF") && c.Choice.Selections.Sum(s => s.Semesters.Length) >= 44);

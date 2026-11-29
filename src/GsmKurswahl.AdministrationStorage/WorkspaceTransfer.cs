@@ -11,6 +11,9 @@ public sealed record TransferManifest(int SchemaVersion, DateTimeOffset CreatedA
 /// <summary>One active year, including all SQLite history. Never copies student home directories.</summary>
 public static class WorkspaceTransfer
 {
+    private const int MaximumManifestBytes = 4 * 1024 * 1024;
+    private const long MaximumDatabaseBytes = 512L * 1024 * 1024;
+
     public static void Export(TeacherYear year, SqliteAdministrationStore store, string destination)
     {
         var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -18,17 +21,20 @@ public static class WorkspaceTransfer
         try
         {
             store.BackupTo(database);
-            var bytes = File.ReadAllBytes(database);
-            var manifest = new TransferManifest(TeacherWorkspace.CurrentSchema, DateTimeOffset.UtcNow, year with { DatabasePath = "verwaltung.db" }, Convert.ToHexString(SHA256.HashData(bytes)));
+            using var backup = File.OpenRead(database);
+            if (backup.Length > MaximumDatabaseBytes) throw new InvalidDataException("Verwaltungsdatenbank zu groß für die Transportdatei.");
+            var manifest = new TransferManifest(TeacherWorkspace.CurrentSchema, DateTimeOffset.UtcNow, year with { DatabasePath = "verwaltung.db" }, Convert.ToHexString(SHA256.HashData(backup)));
+            backup.Position = 0;
             using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 using (var zip = new ZipArchive(file, ZipArchiveMode.Create, true))
                 {
                     using (var entry = zip.CreateEntry("transfer.json").Open()) JsonSerializer.Serialize(entry, manifest, DocumentJson.Options);
-                    using (var entry = zip.CreateEntry("verwaltung.db").Open()) entry.Write(bytes);
+                    using (var entry = zip.CreateEntry("verwaltung.db").Open()) backup.CopyTo(entry);
                 }
                 file.Flush(true);
             }
+            _ = Inspect(temporary);
             File.Move(temporary, destination, false);
         }
         finally { File.Delete(temporary); File.Delete(database); }
@@ -45,13 +51,13 @@ public static class WorkspaceTransfer
             if (entry.Length > limit) throw new InvalidDataException("Transportdatei zu groß.");
             using var stream = entry.Open(); var bytes = new byte[checked((int)entry.Length)]; stream.ReadExactly(bytes); return bytes;
         }
-        var manifest = JsonSerializer.Deserialize<TransferManifest>(TeacherWorkspace.RequireCurrent(Entry("transfer.json", 4 * 1024 * 1024), "Transportdatei"), DocumentJson.Options)
+        var manifest = JsonSerializer.Deserialize<TransferManifest>(TeacherWorkspace.RequireCurrent(Entry("transfer.json", MaximumManifestBytes), "Transportdatei"), DocumentJson.Options)
             ?? throw new InvalidDataException("Leere Transportdatei.");
         if (manifest.SchemaVersion != TeacherWorkspace.CurrentSchema || manifest.Year is null || manifest.Year.DatabasePath != "verwaltung.db" || !Enum.IsDefined(manifest.Year.Step)
             || !manifest.Year.Catalog.IsDemo || string.IsNullOrWhiteSpace(manifest.Year.Actor))
             throw new InvalidDataException("Unbekannte Transportversion oder ungültiger Inhalt.");
         ModelGuard.Catalog(manifest.Year.Catalog);
-        var database = Entry("verwaltung.db", 512L * 1024 * 1024);
+        var database = Entry("verwaltung.db", MaximumDatabaseBytes);
         if (Convert.ToHexString(SHA256.HashData(database)) != manifest.DatabaseHash) throw new InvalidDataException("Transportdatei beschädigt (Prüfsumme).");
         return (manifest, database);
     }

@@ -127,7 +127,7 @@ public sealed class ChoicePageTests
         var root = Path.Combine(Path.GetTempPath(), "gsm-final-" + Guid.NewGuid()); Directory.CreateDirectory(root);
         try
         {
-            using var store = new SqliteAdministrationStore(Path.Combine(root, "verwaltung.db"));
+            using var store = SqliteAdministrationStore.CreateNew(Path.Combine(root, "verwaltung.db"));
             Assert.False(TeacherWindow.FinallyCollected(store, "demo-001"));
             store.ArchiveCollectedFiles([new CollectedFile(1, Guid.NewGuid(), "demo-001", DateTimeOffset.UtcNow, "demo-beratung", "aktuell.json",
                 StudentFolderCleanup.Token([1, 2, 3]), [1, 2, 3])]);

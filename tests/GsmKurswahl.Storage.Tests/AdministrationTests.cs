@@ -18,7 +18,7 @@ public sealed class AdministrationTests : IDisposable
     [Fact]
     public void RelativeReimportKeepsResolvedMappingAndOnlyReportsChangedPrerequisites()
     {
-        using var store = new SqliteAdministrationStore(DbPath);
+        using var store = SqliteAdministrationStore.CreateNew(DbPath);
         var current = Record() with { HomeDirectory = Path.Combine(root, "10a", "Muster.Demo"), Origin = new("demo.csv", "old", "map", DateTimeOffset.UtcNow, "demo-beratung") };
         store.SaveStudent(current, null);
         var incoming = current with { HomeDirectory = "10a/Muster.Demo", MappingConfirmed = false, Origin = current.Origin! with { ContentHash = "new" }, Student = current.Student with { Prerequisites = PriorEducation.Unknown with { InformaticsImp = Knowledge.Yes } } };
@@ -86,7 +86,7 @@ public sealed class AdministrationTests : IDisposable
     [Fact]
     public void UnchangedRowsInChangedImportFileKeepConfirmedMappingAndRevision()
     {
-        using var store = new SqliteAdministrationStore(DbPath);
+        using var store = SqliteAdministrationStore.CreateNew(DbPath);
         var current = Record() with { Origin = new("demo.csv", "old", "map", DateTimeOffset.UtcNow, "demo-beratung") };
         store.SaveStudent(current, null);
         var incoming = current with { Student = current.Student with { Id = Guid.NewGuid() }, MappingConfirmed = false, Origin = current.Origin! with { ContentHash = "new" } };
@@ -96,7 +96,7 @@ public sealed class AdministrationTests : IDisposable
     [Fact]
     public void DashboardUsesCurrentPrerequisitesAndLatestDeliveryInsteadOfCountingOldSuccess()
     {
-        using var store = new SqliteAdministrationStore(DbPath); var record = Record(); store.SaveStudent(record, null);
+        using var store = SqliteAdministrationStore.CreateNew(DbPath); var record = Record(); store.SaveStudent(record, null);
         var session = new TeacherSession(store, TestData.Catalog, "demo-beratung");
         Assert.Equal(1, TeacherDashboardBuilder.Build(store, session).ProfilesToIssue);
         Directory.CreateDirectory(StudentFolderLayout.Data(record.HomeDirectory));
@@ -119,7 +119,7 @@ public sealed class AdministrationTests : IDisposable
     [Fact]
     public void ReimportPreservesAdministrativeCorrectionsAndChoiceHistory()
     {
-        using var store = new SqliteAdministrationStore(DbPath);
+        using var store = SqliteAdministrationStore.CreateNew(DbPath);
         var imported = Record() with { Origin = new("demo.csv", "hash1", "mapping1", DateTimeOffset.UtcNow, "demo-beratung") };
         Assert.Throws<InvalidOperationException>(() => StudentImportService.Confirm(store, imported, null, false));
         Assert.True(StudentImportService.Confirm(store, imported, null, true));
@@ -137,7 +137,7 @@ public sealed class AdministrationTests : IDisposable
     [Fact]
     public void SingleWriterUnknownSchemaAndCorruptDatabaseAreRejected()
     {
-        using (var store = new SqliteAdministrationStore(DbPath))
+        using (var store = SqliteAdministrationStore.CreateNew(DbPath))
             Assert.Throws<IOException>(() => new SqliteAdministrationStore(DbPath));
         using (var connection = new SqliteConnection($"Data Source={DbPath};Pooling=False"))
         { connection.Open(); using var command = connection.CreateCommand(); command.CommandText = "PRAGMA user_version=99"; command.ExecuteNonQuery(); }
@@ -150,7 +150,7 @@ public sealed class AdministrationTests : IDisposable
     [InlineData(true)]
     public void LegacyUnaffectedCancellationPreservesPreviousCollectionDecision(bool teacherEdit)
     {
-        using var store = new SqliteAdministrationStore(DbPath);
+        using var store = SqliteAdministrationStore.CreateNew(DbPath);
         var record = Record();
         store.SaveStudent(record, null);
         var session = new TeacherSession(store, TestData.Catalog, "demo-beratung");
@@ -168,7 +168,7 @@ public sealed class AdministrationTests : IDisposable
     [Fact]
     public void CollectionPreservesTeacherChangesAndRestorationAppends()
     {
-        using var store = new SqliteAdministrationStore(DbPath); var record = Record(); store.SaveStudent(record, null);
+        using var store = SqliteAdministrationStore.CreateNew(DbPath); var record = Record(); store.SaveStudent(record, null);
         var session = new TeacherSession(store, TestData.Catalog, "demo-beratung");
         var origin = new ImportOrigin("demo-home/aktuell.json", "hash1", "v1", DateTimeOffset.UtcNow, record.WindowsUsername);
         var initial = session.Preview(TestData.Choice, record.Student.ExternalStudentId, origin);
@@ -189,7 +189,7 @@ public sealed class AdministrationTests : IDisposable
     [Fact]
     public void PrerequisiteCorrectionInvalidatesPreviewAndUsesProtectedData()
     {
-        using var store = new SqliteAdministrationStore(DbPath); var record = Record(); store.SaveStudent(record, null);
+        using var store = SqliteAdministrationStore.CreateNew(DbPath); var record = Record(); store.SaveStudent(record, null);
         var offer = TestData.Offer("INF-BF", "INF") with { Requirements = [Requirement.Informatics] };
         var catalog = TestData.Catalog with { Subjects = [new("INF", "Informatik")], Offers = [offer] };
         var choice = TestData.Choice with { Selections = [TestData.Select(offer)] };
@@ -209,7 +209,7 @@ public sealed class AdministrationTests : IDisposable
     [Fact]
     public void ProfilesRoundTripAndOldProfileCannotWinAgainstCorrection()
     {
-        using var store = new SqliteAdministrationStore(DbPath); var record = Record() with { WindowsUsername = "" }; store.SaveStudent(record, null); Directory.CreateDirectory(StudentFolderLayout.Data(record.HomeDirectory));
+        using var store = SqliteAdministrationStore.CreateNew(DbPath); var record = Record() with { WindowsUsername = "" }; store.SaveStudent(record, null); Directory.CreateDirectory(StudentFolderLayout.Data(record.HomeDirectory));
         var distribution = new ProfileDistribution(store);
         var issued = distribution.Issue(record);
         var reader = new ProfileReader();
@@ -230,7 +230,7 @@ public sealed class AdministrationTests : IDisposable
     [Fact]
     public void HundredProfilesContinueAfterOneLockedTargetWithoutChangingChoices()
     {
-        using var store = new SqliteAdministrationStore(DbPath);
+        using var store = SqliteAdministrationStore.CreateNew(DbPath);
         var distribution = new ProfileDistribution(store); var records = Enumerable.Range(1, 100).Select(Record).ToArray();
         foreach (var record in records) { store.SaveStudent(record, null); Directory.CreateDirectory(StudentFolderLayout.Data(record.HomeDirectory)); File.WriteAllText(Path.Combine(StudentFolderLayout.Data(record.HomeDirectory), "aktuell.json"), "synthetic unchanged choice"); }
         using var locked = new FileStream(Path.Combine(StudentFolderLayout.Data(records[49].HomeDirectory), ".profil.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -242,7 +242,7 @@ public sealed class AdministrationTests : IDisposable
     [Fact]
     public void CorruptOrForeignProfileIsNotOverwritten()
     {
-        using var store = new SqliteAdministrationStore(DbPath); var record = Record(); store.SaveStudent(record, null); Directory.CreateDirectory(StudentFolderLayout.Data(record.HomeDirectory));
+        using var store = SqliteAdministrationStore.CreateNew(DbPath); var record = Record(); store.SaveStudent(record, null); Directory.CreateDirectory(StudentFolderLayout.Data(record.HomeDirectory));
         var distribution = new ProfileDistribution(store); var issued = distribution.Issue(record);
         var path = Path.Combine(StudentFolderLayout.Data(record.HomeDirectory), "profil.json"); File.WriteAllText(path, "broken");
         Assert.Equal("Profil_abweichend", distribution.Distribute(record, issued).Status); Assert.Equal("broken", File.ReadAllText(path));
@@ -280,7 +280,7 @@ public sealed class AdministrationTests : IDisposable
     [Fact]
     public void SaveStudentRejectsInvalidPrerequisitesAndUndefinedDeparture()
     {
-        using var store = new SqliteAdministrationStore(DbPath);
+        using var store = SqliteAdministrationStore.CreateNew(DbPath);
         var valid = Record();
         Assert.Throws<ArgumentException>(() => store.SaveStudent(valid with { Student = valid.Student with { Departure = (DepartureStatus)99 } }, null));
         Assert.Throws<ArgumentException>(() => store.SaveStudent(valid with { Student = valid.Student with { Prerequisites = PriorEducation.Unknown with { SportExemptSemesters = [0] } } }, null));

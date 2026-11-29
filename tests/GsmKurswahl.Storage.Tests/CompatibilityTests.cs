@@ -172,7 +172,7 @@ public sealed class CompatibilityTests : IDisposable
     private string SeededDatabase()
     {
         var path = Path.Combine(root, "verwaltung.db");
-        using var store = new SqliteAdministrationStore(path);
+        using var store = SqliteAdministrationStore.CreateNew(path);
         store.SaveStudent(Record with { Version = 1 }, null);
         store.Append(Revision with { PreviousRevisionId = null }, null);
         store.SetReselection("demo-001", true, T.AddDays(7), "Nachwahl");
@@ -211,7 +211,7 @@ public sealed class CompatibilityTests : IDisposable
     [Fact]
     public void ProgramDeliveryAndFinalCollectionArchiveFirstAndRemoveOnlyOwnFiles()
     {
-        using var store = new SqliteAdministrationStore(Path.Combine(root, "admin.db"));
+        using var store = SqliteAdministrationStore.CreateNew(Path.Combine(root, "admin.db"));
         var home = Path.Combine(root, "home"); Directory.CreateDirectory(home);
         var record = Record with { HomeDirectory = home, Version = 1, Origin = null };
         store.SaveStudent(record, null);
@@ -238,6 +238,13 @@ public sealed class CompatibilityTests : IDisposable
         var session = new TeacherSession(store, Catalog, "demo-beratung");
         var token = StudentFolderCleanup.Token(choiceBytes);
         session.Confirm(session.Preview(JsonDocuments.ReadChoice(choiceBytes), "demo-001", new(choicePath, token, "m3-choice-v1", T, "")), true, false, "Einsammeln");
+        using (var writer = new FileStream(choicePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            var blocked = StudentFolderCleanup.Clean(store, record, "demo-beratung", new HashSet<string>());
+            Assert.Equal("Zugriff_verweigert", blocked.Status);
+            Assert.Empty(store.CollectedFiles("demo-001"));
+            Assert.Equal(choiceBytes, File.ReadAllBytes(choicePath));
+        }
         var result = StudentFolderCleanup.Clean(store, store.Students().Single(), "demo-beratung", new HashSet<string>());
         Assert.Equal("teilweise", result.Status);
         Assert.Contains("notiz.txt", result.Detail);
@@ -255,7 +262,7 @@ public sealed class CompatibilityTests : IDisposable
     [Fact]
     public void FinalCollectionRemovesWholeKurswahlFolderButKeepsHome()
     {
-        using var store = new SqliteAdministrationStore(Path.Combine(root, "admin.db"));
+        using var store = SqliteAdministrationStore.CreateNew(Path.Combine(root, "admin.db"));
         var home = Path.Combine(root, "home"); Directory.CreateDirectory(home);
         File.WriteAllText(Path.Combine(home, "eigenes.txt"), "Schülerdatei");
         var record = Record with { HomeDirectory = home, Version = 1, Origin = null };
@@ -276,7 +283,7 @@ public sealed class CompatibilityTests : IDisposable
     [Fact]
     public void ChangedLauncherIsNeitherReplacedNorRemoved()
     {
-        using var store = new SqliteAdministrationStore(Path.Combine(root, "admin.db"));
+        using var store = SqliteAdministrationStore.CreateNew(Path.Combine(root, "admin.db"));
         var home = Path.Combine(root, "home"); Directory.CreateDirectory(StudentFolderLayout.Root(home));
         File.WriteAllText(StudentFolderLayout.Launcher(home), "fremd");
         var record = Record with { HomeDirectory = home, Version = 1, Origin = null };
@@ -291,7 +298,7 @@ public sealed class CompatibilityTests : IDisposable
     [Fact]
     public void ChangedProgramFileInPupilFolderBlocksRedelivery()
     {
-        using var store = new SqliteAdministrationStore(Path.Combine(root, "admin.db"));
+        using var store = SqliteAdministrationStore.CreateNew(Path.Combine(root, "admin.db"));
         var home = Path.Combine(root, "home"); Directory.CreateDirectory(home);
         var record = Record with { HomeDirectory = home, Version = 1, Origin = null };
         store.SaveStudent(record, null);
@@ -310,7 +317,7 @@ public sealed class CompatibilityTests : IDisposable
     [Fact]
     public void PupilFolderInsideProgramSourceIsReportedInsteadOfAbortingTheBatch()
     {
-        using var store = new SqliteAdministrationStore(Path.Combine(root, "admin.db"));
+        using var store = SqliteAdministrationStore.CreateNew(Path.Combine(root, "admin.db"));
         var program = Path.Combine(root, "publish"); Directory.CreateDirectory(program); SchoolDefaultsTests.SelfContainedStub(program);
         File.WriteAllText(Path.Combine(program, "GsmKurswahl.StudentApp.exe"), "exe");
         var home = Path.Combine(program, "home"); Directory.CreateDirectory(home);

@@ -37,34 +37,40 @@ public sealed partial class SqliteAdministrationStore : IAdministrationStore, IP
         """;
     private readonly FileStream lease;
     private readonly SqliteConnection db;
-    public SqliteAdministrationStore(string path)
+    public static SqliteAdministrationStore CreateNew(string path) => new(path, createNew: true);
+    public SqliteAdministrationStore(string path) : this(path, createNew: false) { }
+    private SqliteAdministrationStore(string path, bool createNew)
     {
         path = Path.GetFullPath(path);
         // Local folders and network drives (e.g. the home drive U: in the pedagogical network) are allowed. The exclusive
         // lease below keeps a second program instance – also on another computer – away from the same database.
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (createNew) Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         lease = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+        db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString());
         try
         {
+            if (createNew)
+            {
+                using var reserved = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            }
             db.Open();
-            Check(db);
-            if (Convert.ToInt32(Scalar("SELECT count(*) FROM sqlite_master")) == 0)
+            if (createNew)
                 Execute("BEGIN IMMEDIATE;" + Schema1 + $"PRAGMA application_id={ApplicationId}; PRAGMA user_version={CurrentSchema}; COMMIT;");
+            Check(db);
             // Rollback journal instead of WAL: WAL needs shared memory and is unsafe on network drives.
             Execute("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;");
             CreateAppendOnlyTriggers();
         }
         catch { db.Dispose(); lease.Dispose(); throw; }
     }
-    /// <summary>Accepts an empty database or one in format 1.0; everything else is rejected unchanged.</summary>
+    /// <summary>Accepts an existing administration database in format 1.0; everything else is rejected unchanged.</summary>
     internal static void Check(SqliteConnection connection)
     {
         static long Pragma(SqliteConnection c, string sql) { using var command = c.CreateCommand(); command.CommandText = sql; return Convert.ToInt64(command.ExecuteScalar()); }
         var tables = Pragma(connection, "SELECT count(*) FROM sqlite_master");
         var application = Pragma(connection, "PRAGMA application_id");
         var version = Pragma(connection, "PRAGMA user_version");
-        if (tables == 0 && application == 0 && version == 0) return;
+        if (tables == 0) throw new InvalidDataException("Die Verwaltungsdatei ist leer oder beschädigt. Bitte eine Sicherung prüfen.");
         if (application != ApplicationId)
             throw new InvalidDataException("Diese Verwaltungsdatei stammt aus einem Entwicklungsstand vor Version 1.0 oder ist keine GSM-Kurswahl-Datenbank. Sie wird nicht verändert; bitte einen neuen Jahrgang anlegen.");
         if (version > CurrentSchema) throw new InvalidDataException("Verwaltungsschemaversion " + version + " stammt von einer neueren Programmversion. Bitte das Programm aktualisieren.");

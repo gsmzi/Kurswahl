@@ -42,6 +42,18 @@ public sealed class WorkspaceTransferTests : IDisposable
         Assert.Throws<IOException>(() => WorkspaceTransfer.Export(target.Active, result, file));
     }
     [Fact]
+    public void OversizedManifestDoesNotPublishUnreadableTransfer()
+    {
+        var workspace = new TeacherWorkspace(root);
+        workspace.Create(TestData.Catalog, "demo-beratung");
+        using var store = workspace.OpenActive();
+        var path = Path.Combine(root, "export.gsm-transfer");
+        var year = workspace.Active! with { Actor = new string('x', 4 * 1024 * 1024) };
+        Assert.Throws<InvalidDataException>(() => WorkspaceTransfer.Export(year, store, path));
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
     public void ChangedPreviewAndUnexpectedArchiveEntriesAreRejected()
     {
         var file = SeedExport(); var manifest = WorkspaceTransfer.Inspect(file);

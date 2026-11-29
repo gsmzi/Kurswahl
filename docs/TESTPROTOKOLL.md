@@ -1073,3 +1073,10 @@ M3-Korrekturen zuvor separat als 07c83c9 committet. Die M4-Änderungen liegen an
 - Seit dem 20.11. scheiterte der GitHub-Lauf „Build and test M1“ auf `windows-latest` mehrfach (Läufe vom 20., 23., 27. und 28.11.) jeweils nur an `TeacherProgramLeaseTests.OtherProcessBlocksStartAndReleasesOnExitIncludingForcedTermination(terminate: True)` mit `TimeoutException`: Der Hilfsprozess `powershell.exe` meldete sich nicht innerhalb von 20 s. Ubuntu-Läufe und lokale Läufe waren grün; ein Fehler in der Sperrlogik lag nicht vor.
 - Startfrist für den Hilfsprozess auf 120 s, Beendigungsfrist auf 60 s und Freigabewartezeit auf 30 s erhöht; bei Zeitüberschreitung meldet der Test die Fehlerausgabe des Hilfsprozesses. Die Sperrprüfung selbst ist unverändert.
 - Lokal: Lease-Tests 5/5 und gesamte Speichertests 135/135 bestanden. Der nächste CI-Lauf auf GitHub steht noch aus.
+
+### Schutz vor Datenverlust beim Einsammeln, Öffnen und Exportieren (28.–29.11.2026)
+
+- Der Einsammeltest hält die Schreibsperre einer Schülerwahl, prüft den Abbruch vor der Archivierung und vergleicht die Datei bytegenau. Nach Freigabe der Sperre gelingt die Bereinigung.
+- Neue Regressionstests prüfen eine auf null Byte verkürzte Verwaltungsdatenbank beim Öffnen, Einbinden und Anlegen sowie die Ablehnung einer zu großen Jahrgangsverwaltung und eines zu großen Transportmanifests. Der vorhandene Transport-Rundlauftest prüft Import und Rücktransport einschließlich Wahlhistorie.
+- Der erste Restore scheiterte am Sandbox-Zugriff auf die lokale NuGet-Konfiguration. Mit freigegebenem Zugriff gelang der Locked-Restore. Release-Build mit 0 Warnungen und 0 Fehlern. Die sechs TRX-Berichte bestätigen 436 von 436 bestandenen Tests (8 Domäne, 103 Regeln, 58 Anwendung, 38 Import/Export, 138 Speicherung, 91 Headless-UI und Browserparität).
+- Am 29.11. separat bestätigt: alle 15 Schemaprüfungen und der Windows-Update-Test bestanden. Lokal mit synthetischen Daten geprüft. Ein Schulnetztest und ein Lasttest mit einer Datenbank über 512 MiB wurden nicht durchgeführt.

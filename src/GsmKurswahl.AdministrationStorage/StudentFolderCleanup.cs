@@ -28,38 +28,42 @@ public static class StudentFolderCleanup
             if (!record.MappingConfirmed || !Path.IsPathFullyQualified(record.HomeDirectory) || !Directory.Exists(record.HomeDirectory))
                 return new(id, "nicht_gefunden", "Bestätigter Wahlordner nicht erreichbar; nichts entfernt.");
             var data = StudentFolderLayout.Data(record.HomeDirectory);
-            var found = new List<(string Path, byte[] Bytes)>();
-            foreach (var name in DataFiles)
-            {
-                var path = Path.Combine(data, name);
-                if (!File.Exists(path)) continue;
-                if (new FileInfo(path).Length > MaximumBytes) return new(id, "nicht_eingesammelt", name + " ist ungewöhnlich groß; nichts entfernt.");
-                found.Add((path, File.ReadAllBytes(path)));
-            }
-            var choice = found.FirstOrDefault(f => Path.GetFileName(f.Path) == "aktuell.json");
-            if (choice.Bytes is not null)
-            {
-                var token = Token(choice.Bytes);
-                if (!store.History(id).Any(r => r.ImportOrigin?.ContentHash == token) && !acceptedChoiceTokens.Contains(token))
-                    return new(id, "nicht_eingesammelt", "Aktuelle Schülerwahl ist noch nicht im Lehrerbestand (oder offener Konflikt); nichts entfernt.");
-            }
-            var archive = found.Select(f => new CollectedFile(1, Guid.NewGuid(), id, DateTimeOffset.UtcNow, actor,
-                Path.GetFileName(f.Path), Token(f.Bytes), f.Bytes)).ToArray();
-            store.ArchiveCollectedFiles(archive);
-            var stored = store.CollectedFiles(id);
-            if (archive.Any(a => !stored.Any(s => s.Id == a.Id && s.Content.AsSpan().SequenceEqual(a.Content))))
-                return new(id, "Archivfehler", "Archiv konnte nicht bestätigt werden; nichts entfernt.");
             var kept = new List<string>();
-            foreach (var (path, bytes) in found)
+            var archivedCount = 0;
+            if (Directory.Exists(data))
             {
-                // Recheck right before removal: a file changed after archiving stays in place.
-                if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) File.Delete(path);
-                else if (File.Exists(path)) kept.Add(Path.GetFileName(path));
-            }
-            foreach (var name in LockFiles)
-            {
-                var path = Path.Combine(data, name);
-                if (File.Exists(path) && new FileInfo(path).Length == 0) File.Delete(path);
+                using var choiceLock = LockForCleanup(data, LockFiles[0]);
+                using var profileLock = LockForCleanup(data, LockFiles[1]);
+                var found = new List<(string Path, byte[] Bytes)>();
+                foreach (var name in DataFiles)
+                {
+                    var path = Path.Combine(data, name);
+                    if (!File.Exists(path)) continue;
+                    if (new FileInfo(path).Length > MaximumBytes) return new(id, "nicht_eingesammelt", name + " ist ungewöhnlich groß; nichts entfernt.");
+                    found.Add((path, File.ReadAllBytes(path)));
+                }
+                var choice = found.FirstOrDefault(f => Path.GetFileName(f.Path) == "aktuell.json");
+                if (choice.Bytes is not null)
+                {
+                    var token = Token(choice.Bytes);
+                    if (!store.History(id).Any(r => r.ImportOrigin?.ContentHash == token) && !acceptedChoiceTokens.Contains(token))
+                        return new(id, "nicht_eingesammelt", "Aktuelle Schülerwahl ist noch nicht im Lehrerbestand (oder offener Konflikt); nichts entfernt.");
+                }
+                var archive = found.Select(f => new CollectedFile(1, Guid.NewGuid(), id, DateTimeOffset.UtcNow, actor,
+                    Path.GetFileName(f.Path), Token(f.Bytes), f.Bytes)).ToArray();
+                store.ArchiveCollectedFiles(archive);
+                var stored = store.CollectedFiles(id);
+                if (archive.Any(a => !stored.Any(s => s.Id == a.Id && s.Content.AsSpan().SequenceEqual(a.Content))))
+                    return new(id, "Archivfehler", "Archiv konnte nicht bestätigt werden; nichts entfernt.");
+                foreach (var (path, bytes) in found)
+                {
+                    // Recheck right before removal: a file changed after archiving stays in place.
+                    if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) File.Delete(path);
+                    else if (File.Exists(path)) kept.Add(Path.GetFileName(path));
+                }
+                archivedCount = archive.Length;
+                RemoveEmptyLock(profileLock);
+                RemoveEmptyLock(choiceLock);
             }
             kept.AddRange(RemoveProgram(store, record));
             var launcher = StudentFolderLayout.Launcher(record.HomeDirectory);
@@ -68,15 +72,25 @@ public static class StudentFolderCleanup
             // Pupils' own additions stay; they are reported and keep the folders alive.
             if (Directory.Exists(data))
                 kept.AddRange(Directory.EnumerateFileSystemEntries(data).Select(Path.GetFileName)
-                    .Where(n => !DataFiles.Contains(n) && !LockFiles.Contains(n)).Select(n => StudentFolderLayout.RootFolder + "/" + StudentFolderLayout.DataFolder + "/" + n));
+                    .Where(n => !kept.Contains(n!)).Select(n => StudentFolderLayout.RootFolder + "/" + StudentFolderLayout.DataFolder + "/" + n));
             foreach (var directory in new[] { data, StudentFolderLayout.Root(record.HomeDirectory) })
                 if (Directory.Exists(directory) && !Directory.EnumerateFileSystemEntries(directory).Any()) Directory.Delete(directory);
             return kept.Count == 0
-                ? new(id, "geräumt", $"{archive.Length} Datei(en) archiviert und entfernt; Programm entfernt.")
+                ? new(id, "geräumt", $"{archivedCount} Datei(en) archiviert und entfernt; Programm entfernt.")
                 : new(id, "teilweise", "Archiviert; unverändert belassen: " + string.Join(", ", kept));
         }
         catch (UnauthorizedAccessException) { return new(id, "Zugriff_verweigert", "Keine Schreibberechtigung im Wahlordner."); }
         catch (IOException ex) { return new(id, "Zugriff_verweigert", "Datei gesperrt oder nicht lesbar: " + ex.Message); }
+    }
+
+    // The writers require exclusive read/write access to the same files. Delete sharing lets
+    // cleanup unlink its own empty locks while it still owns both handles.
+    private static FileStream LockForCleanup(string data, string name) =>
+        new(Path.Combine(data, name), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Delete);
+
+    private static void RemoveEmptyLock(FileStream lease)
+    {
+        if (lease.Length == 0) File.Delete(lease.Name);
     }
 
     private static IEnumerable<string> RemoveProgram(SqliteAdministrationStore store, StudentRecord record)

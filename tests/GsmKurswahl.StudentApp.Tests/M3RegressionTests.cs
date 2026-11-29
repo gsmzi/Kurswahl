@@ -54,7 +54,7 @@ public sealed class M3RegressionTests : IDisposable
     [Fact]
     public void ChangingConfirmedFolderMustInvalidatePreviousDelivery()
     {
-        using var store = new SqliteAdministrationStore(Path.Combine(root, "db.db"));
+        using var store = SqliteAdministrationStore.CreateNew(Path.Combine(root, "db.db"));
         var record = Record(confirmed:true); Directory.CreateDirectory(StudentFolderLayout.Data(record.HomeDirectory)); store.SaveStudent(record, null);
         var service = new ProfileDistribution(store); var profile = service.Issue(record);
         Assert.Equal("verteilt", service.Distribute(record,profile).Status);
@@ -101,7 +101,7 @@ public sealed class M3RegressionTests : IDisposable
     [Fact]
     public void DistributionIntoStudentFolderMustBeFoundByStudentSettings()
     {
-        using var store = new SqliteAdministrationStore(Path.Combine(root,"db.db"));
+        using var store = SqliteAdministrationStore.CreateNew(Path.Combine(root,"db.db"));
         var record = Record(confirmed:true); Directory.CreateDirectory(StudentFolderLayout.Data(record.HomeDirectory)); store.SaveStudent(record,null);
         var service = new ProfileDistribution(store); Assert.Equal("verteilt",service.Distribute(record,service.Issue(record),TestData.WorkflowCatalog).Status);
         var settings = new StudentSettings(2, StudentFolderLayout.Data(record.HomeDirectory),"","aktuell.json","{WAHLORDNER}/fachangebot.json","");
@@ -111,7 +111,7 @@ public sealed class M3RegressionTests : IDisposable
     [Fact]
     public void SharedStudentConfigurationMustOpenSecondDistributedStudent()
     {
-        using var store = new SqliteAdministrationStore(Path.Combine(root,"db.db"));
+        using var store = SqliteAdministrationStore.CreateNew(Path.Combine(root,"db.db"));
         var record = Record("demo-002",true); Directory.CreateDirectory(StudentFolderLayout.Data(record.HomeDirectory)); store.SaveStudent(record,null);
         var service = new ProfileDistribution(store); Assert.Equal("verteilt",service.Distribute(record,service.Issue(record),TestData.WorkflowCatalog).Status);
         var settings = new StudentSettings(2, StudentFolderLayout.Data(record.HomeDirectory), "", "aktuell.json", "{WAHLORDNER}/fachangebot.json", ""); var personal = settings.ReadPersonalProfile(2029); Assert.Equal("demo-002", personal.StudentId); Assert.Equal(ProfileStatus.Verified, personal.Profile.Status); Assert.Equal(ProfileStatus.ProfileInvalid, new ProfileReader().Read(StudentFolderLayout.Data(record.HomeDirectory), "demo-001", 2029).Status);
