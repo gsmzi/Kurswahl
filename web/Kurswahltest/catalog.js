@@ -1,6 +1,6 @@
 window.GSM_DEFAULT_CATALOG = {
   "schemaVersion": 2,
-  "version": "demo-2029-v3",
+  "version": "demo-2029-v4",
   "graduationYear": 2029,
   "isDemo": true,
   "subjects": [
@@ -825,7 +825,7 @@ window.GSM_DEFAULT_CATALOG = {
       "subjectId": "I",
       "type": "bf",
       "variant": "normal",
-      "status": "planned",
+      "status": "offered",
       "schedule": [
         {
           "weeklyHours": 3,

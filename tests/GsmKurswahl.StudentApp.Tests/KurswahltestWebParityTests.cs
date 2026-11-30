@@ -53,6 +53,7 @@ public class KurswahltestWebParityTests
         Assert.Equal(demoCatalog.GraduationYear, webCatalog.GraduationYear);
         Assert.Equal(demoCatalog.Subjects.Length, webCatalog.Subjects.Length);
         Assert.Equal(demoCatalog.Offers.Length, webCatalog.Offers.Length);
+        Assert.Equal(OfferStatus.Offered, webCatalog.Offers.Single(o => o.Id == "I-BF").Status);
 
         var catalogJs = File.ReadAllText(Path.Combine(webDir, "catalog.js"), Encoding.UTF8);
         Assert.Contains("window.GSM_DEFAULT_CATALOG", catalogJs);
@@ -72,10 +73,6 @@ public class KurswahltestWebParityTests
         var repo = FindRepoRoot();
         var jsPath = Path.Combine(repo, "web", "Kurswahltest", "kurswahltest.js");
         var demoCatalog = JsonDocuments.ReadCatalog(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "samples", "fachangebot-demo.json")));
-        var italianCatalog = demoCatalog with
-        {
-            Offers = [.. demoCatalog.Offers.Select(o => o.Id == "I-BF" ? o with { Status = OfferStatus.Offered } : o)]
-        };
 
         var scenarios = new List<ScenarioRun>
         {
@@ -83,10 +80,10 @@ public class KurswahltestWebParityTests
             BuildEconomySplitContinuityAndHoursScenario(demoCatalog),
             BuildSportExemptionAndSiaScenario(demoCatalog),
             BuildReligionSwitchAndBfLfPromotionScenario(demoCatalog),
-            BuildItalianProfileScenario(italianCatalog),
+            BuildItalianProfileScenario(demoCatalog),
             BuildRandomWalkScenario(demoCatalog, seed: 20261116, steps: 45),
             BuildRandomWalkScenario(demoCatalog, seed: 20261117, steps: 45),
-            BuildRandomWalkScenario(italianCatalog, seed: 20261118, steps: 45)
+            BuildRandomWalkScenario(demoCatalog, seed: 20261118, steps: 45)
         };
 
         var csResults = scenarios.Select(RunInCSharp).ToArray();
