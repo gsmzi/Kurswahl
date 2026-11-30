@@ -1090,3 +1090,9 @@ M3-Korrekturen zuvor separat als 07c83c9 committet. Die M4-Änderungen liegen an
 - **Bereitstellung:** Mit Robocopy und Langpfad-Unterstützung nach `Kurswahl-Testversion/2026-11-29_22-54` kopiert. 15 CMD-Starter, `LIESMICH.txt` und `_system` liegen direkt im neuen Ordner. Alle 5 Unterverzeichnisse und **488 Dateien** (214.822.012 Bytes) wurden mit dem Bauordner verglichen. Alle SHA-256-Prüfsummen stimmen überein.
 - **Versionsbereinigung:** `2026-11-24_10-35` bleibt als Vorversion. `2026-11-20_10-42` stimmte in allen 488 Dateien und allen Unterverzeichnissen mit seinem ursprünglichen Bauordner überein. Es gab keine Laufzeitdaten zu sichern. Der Ordner wurde nach Pfadprüfung entfernt. Lokale Testläufe unter `%LOCALAPPDATA%/GSM-Kurswahl-Testpaket` blieben erhalten.
 - **Prüfumfang:** Headless-UI und Paketvorbereitung mit den selbstenthaltenden Programmen. Nativer Windows-Fenster- und Schulnetztest stehen aus.
+
+## 30.11.2026 – Hervorhebung bei der Leistungsfachwahl
+
+Schülerprogramm und Browser-Testversion gruppieren die Angebote anhand der bestehenden Zwei-von-drei-Prüfung. Ein blauer Rand und eine eigene Überschrift kennzeichnen die Gruppe. Das Browserpaket wurde mit `scripts/Publish-Kurswahltest.ps1` neu erstellt.
+
+Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguration. Der vollständige Lauf mit freigegebenem Zugriff bestand: Release-Build ohne Warnungen oder Fehler, 436/436 Tests einschließlich Headless-UI und Browserparität, 15/15 Schemaprüfungen und Windows-Update-Test. Keine manuelle Sichtprüfung.

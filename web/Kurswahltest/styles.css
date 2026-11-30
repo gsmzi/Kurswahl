@@ -340,6 +340,14 @@ html, body {
   background: var(--accent-soft);
 }
 
+.option-box.core-lf {
+  border-left-width: 4px;
+}
+
+.option-box.core-lf:not(.selected) {
+  border-color: #62749a;
+}
+
 .option-label {
   display: flex;
   align-items: flex-start;

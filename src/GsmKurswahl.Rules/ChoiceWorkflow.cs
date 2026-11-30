@@ -58,14 +58,16 @@ public static class ChoiceWorkflow
             && all.Contains("D") && all.Contains("M") && new[] { 1, 2, 3 }.All(f => all.Any(s => AcademicRules.Field(s, profile ?? ProfileContext.Missing, catalog) == f));
     }
 
+    public static bool IsCoreLfSubject(string subject, OfferCatalog catalog, ProfileContext profile) =>
+        Core.Contains(subject) || AcademicRules.ScienceSubjects(catalog).Contains(subject) || AcademicRules.Languages(profile, catalog).Contains(subject);
+
     public static string? LfError(CourseChoice choice, OfferCatalog catalog, ProfileContext? profile = null)
     {
         var context = profile ?? ProfileContext.Missing;
         var lf = Lf(choice);
-        var sciences = AcademicRules.ScienceSubjects(catalog);
         if (lf.Length != 3 || lf.Distinct().Count() != 3) return "PLAN-LF: Bitte genau drei verschiedene Leistungsfächer wählen.";
         if (lf.Any(s => AcademicRules.Field(s, context, catalog) == 0 && s != "SP")) return "PLAN-LF: needs_review – Fachzuordnung außerhalb des bekannten Fachangebots.";
-        if (lf.Count(s => Core.Contains(s) || sciences.Contains(s) || AcademicRules.Languages(context, catalog).Contains(s)) < 2) return "PLAN-LF: Mindestens zwei LF aus Deutsch, Mathematik, fortgeführten Fremdsprachen oder BIO/CH/PH wählen.";
+        if (lf.Count(s => IsCoreLfSubject(s, catalog, context)) < 2) return "PLAN-LF: Mindestens zwei LF aus Deutsch, Mathematik, fortgeführten Fremdsprachen oder BIO/CH/PH wählen.";
         if (choice.Selections.Where(s => s.Type == CourseType.Lf).Any(s => s.Semesters.Length != 4
             || !catalog.Offers.Any(o => o.Id == s.OfferId && o.SubjectId == s.SubjectId && o.Type == s.Type
                 && o.Variant == s.Variant && new ChoiceValidator().GetAvailability(o, context, catalog).CanSelect)))

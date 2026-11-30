@@ -808,13 +808,15 @@
         && all.includes("D") && all.includes("M")
         && [1, 2, 3].every((f) => all.some((s) => AcademicRules.field(s, ctx, catalog) === f));
     },
+    isCoreLfSubject(subject, catalog, profile) {
+      return CORE_SUBJECTS.includes(subject) || AcademicRules.scienceSubjects(catalog).includes(subject) || AcademicRules.languages(profile, catalog).includes(subject);
+    },
     lfError(choice, catalog, profile = null) {
       const context = profile || createMissingProfile();
       const lf = ChoiceWorkflow._lf(choice);
-      const sciences = AcademicRules.scienceSubjects(catalog);
       if (lf.length !== 3 || distinct(lf).length !== 3) return "PLAN-LF: Bitte genau drei verschiedene Leistungsfächer wählen.";
       if (lf.some((s) => AcademicRules.field(s, context, catalog) === 0 && s !== "SP")) return "PLAN-LF: needs_review – Fachzuordnung außerhalb des bekannten Fachangebots.";
-      if (lf.filter((s) => CORE_SUBJECTS.includes(s) || sciences.includes(s) || AcademicRules.languages(context, catalog).includes(s)).length < 2) {
+      if (lf.filter((s) => ChoiceWorkflow.isCoreLfSubject(s, catalog, context)).length < 2) {
         return "PLAN-LF: Mindestens zwei LF aus Deutsch, Mathematik, fortgeführten Fremdsprachen oder BIO/CH/PH wählen.";
       }
       const badLf = choice.selections.filter((s) => s.type === "lf").some((s) => s.semesters.length !== 4
@@ -2077,7 +2079,7 @@
 
     function renderLfStep(container) {
       container.appendChild(el("h2", { className: "step-title", textContent: "Wähle drei Leistungsfächer" }));
-      container.appendChild(el("p", { className: "step-hint", textContent: "Mindestens zwei davon aus Deutsch, Mathematik, einer fortgeführten Fremdsprache oder einer Naturwissenschaft. Leistungsfächer laufen immer über HJ 1–4." }));
+      container.appendChild(el("p", { className: "step-hint", textContent: "Wähle mindestens zwei Fächer aus der markierten Gruppe. Auch das dritte Fach darf aus dieser Gruppe kommen. Alle drei laufen über HJ 1–4." }));
       if (session.choice.selections.some((s) => s.type !== "lf")) {
         container.appendChild(el("p", { className: "muted-text", textContent: "Wenn du ein bisheriges Basisfach als Leistungsfach wählst, wird seine Basisfachbelegung automatisch entfernt. Gehe anschließend die weiteren Schritte erneut durch." }));
       }
@@ -2093,18 +2095,25 @@
       for (const o of [...session.lfOffers, ...session.catalog.offers.filter((x) => x.type === "lf" && chosen.some((s) => s.offerId === x.id))]) {
         if (!seen.has(o.id)) { seen.add(o.id); offers.push(o); }
       }
-      for (const offer of offers) {
-        const isChosen = chosen.some((s) => s.offerId === offer.id);
-        const disabled = !(isChosen || chosen.length < 3);
-        const box = el("input", {
-          type: "checkbox",
-          "data-control-name": "Offer_" + offer.id.replaceAll("-", "_"),
-          checked: isChosen,
-          disabled,
-          onChange: () => edit(() => session.setSelection(offer.id, box.checked ? offer.schedule.map((h) => h.semester) : []))
-        });
-        const lbl = el("label", { className: `option-label${disabled ? " disabled" : ""}` }, [box, el("span", { textContent: offerLabel(offer) })]);
-        container.appendChild(optionBox(lbl, isChosen));
+      for (const core of [true, false]) {
+        const group = offers.filter((o) => ChoiceWorkflow.isCoreLfSubject(o.subjectId, session.catalog, session.profile) === core);
+        if (!group.length) continue;
+        container.appendChild(el("h3", { className: "section-heading", textContent: core ? "Deutsch, Mathematik, fortgeführte Fremdsprachen und Naturwissenschaften" : "Weitere Leistungsfächer" }));
+        for (const offer of group) {
+          const isChosen = chosen.some((s) => s.offerId === offer.id);
+          const disabled = !(isChosen || chosen.length < 3);
+          const box = el("input", {
+            type: "checkbox",
+            "data-control-name": "Offer_" + offer.id.replaceAll("-", "_"),
+            checked: isChosen,
+            disabled,
+            onChange: () => edit(() => session.setSelection(offer.id, box.checked ? offer.schedule.map((h) => h.semester) : []))
+          });
+          const lbl = el("label", { className: `option-label${disabled ? " disabled" : ""}` }, [box, el("span", { textContent: offerLabel(offer) })]);
+          const row = optionBox(lbl, isChosen);
+          if (core) row.classList.add("core-lf");
+          container.appendChild(row);
+        }
       }
       addRestricted(container, session.restrictedOffers(true), "Derzeit nicht wählbare Leistungsfach-Angebote");
     }
