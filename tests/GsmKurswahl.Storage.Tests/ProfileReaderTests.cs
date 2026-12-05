@@ -55,6 +55,16 @@ public sealed class ProfileReaderTests
         Assert.Equal(ProfileStatus.Missing, new ProfileReader().Read(path, "demo-001", 2029).Status);
         Assert.False(Directory.Exists(path));
     }
+
+    [Fact]
+    public void ModerateClockDriftAndUuidStudentIdAreAccepted()
+    {
+        var uuid = "00000000-0000-0000-0000-000000000099";
+        var profile = Profile with { StudentId = uuid, IssuedAt = DateTimeOffset.UtcNow.AddMinutes(30) };
+        var result = new ProfileReader().Verify(JsonSerializer.SerializeToUtf8Bytes(profile, DocumentJson.Options), uuid, 2029);
+        Assert.Equal(ProfileStatus.Verified, result.Status);
+    }
+
     private static void AssertInvalid(ProfileContext result)
     {
         Assert.Equal(ProfileStatus.ProfileInvalid, result.Status);

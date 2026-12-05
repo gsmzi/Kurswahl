@@ -34,6 +34,7 @@ public sealed class ProfileDistribution(IAdministrationStore store)
             var latest = store.LatestProfile(record.Student.ExternalStudentId);
             if (!record.MappingConfirmed || issued.Profile.StudentId != record.Student.ExternalStudentId
                 || issued.Profile.GraduationYear != record.Student.GraduationYear
+                || !string.Equals(issued.Profile.WindowsUsername, record.WindowsUsername, StringComparison.Ordinal)
                 || JsonSerializer.Serialize(issued.Profile.Prerequisites, DocumentJson.Options) != JsonSerializer.Serialize(record.Student.Prerequisites, DocumentJson.Options)
                 || latest?.Profile.ProfileRevision != issued.Profile.ProfileRevision
                 || !latest.ProfileBytes.SequenceEqual(issued.ProfileBytes))
@@ -144,13 +145,15 @@ public sealed class ProfileDistribution(IAdministrationStore store)
     private static void Replace(string path, byte[] bytes, byte[]? expected)
     {
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var committed = false;
         try
         {
             using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { file.Write(bytes); file.Flush(true); }
             var actual = File.Exists(path) ? File.ReadAllBytes(path) : null;
             if ((expected is null) != (actual is null) || (expected is not null && !expected.SequenceEqual(actual!))) throw new IOException("Konkurrenzänderung.");
-            if (expected is null) File.Move(temp, path); else File.Replace(temp, path, null);
+            WorkspaceTransfer.AdministrationFileIO.ReplaceWithRetry(temp, path);
+            committed = true;
         }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
+        finally { if (!committed && File.Exists(temp)) try { File.Delete(temp); } catch { } }
     }
 }

@@ -37,7 +37,7 @@ public static class WorkspaceTransfer
             _ = Inspect(temporary);
             File.Move(temporary, destination, false);
         }
-        finally { File.Delete(temporary); File.Delete(database); }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); File.Delete(database); }
     }
 
     private static (TransferManifest Manifest, byte[] Database) Read(string path)
@@ -54,7 +54,7 @@ public static class WorkspaceTransfer
         var manifest = JsonSerializer.Deserialize<TransferManifest>(TeacherWorkspace.RequireCurrent(Entry("transfer.json", MaximumManifestBytes), "Transportdatei"), DocumentJson.Options)
             ?? throw new InvalidDataException("Leere Transportdatei.");
         if (manifest.SchemaVersion != TeacherWorkspace.CurrentSchema || manifest.Year is null || manifest.Year.DatabasePath != "verwaltung.db" || !Enum.IsDefined(manifest.Year.Step)
-            || !manifest.Year.Catalog.IsDemo || string.IsNullOrWhiteSpace(manifest.Year.Actor))
+            || string.IsNullOrWhiteSpace(manifest.Year.Actor))
             throw new InvalidDataException("Unbekannte Transportversion oder ungültiger Inhalt.");
         ModelGuard.Catalog(manifest.Year.Catalog);
         var database = Entry("verwaltung.db", MaximumDatabaseBytes);
@@ -66,9 +66,7 @@ public static class WorkspaceTransfer
     // Always import to a fresh folder. Old workspaces are preserved, never merged or overwritten.
     public static TeacherWorkspace Import(string path, string newRoot, TransferManifest? expected = null)
     {
-        var (manifest, bytes) = Read(path);
-        if (expected is not null && JsonSerializer.Serialize(manifest, DocumentJson.Options) != JsonSerializer.Serialize(expected, DocumentJson.Options))
-            throw new IOException("Transportdatei wurde nach der Vorschau geändert. Bitte erneut öffnen und prüfen.");
+        var (manifest, bytes) = ReadAndVerify(path, expected);
         var workspace = new TeacherWorkspace(newRoot);
         if (Directory.Exists(newRoot)) throw new IOException("Für die Übernahme ist ein neues Verzeichnis erforderlich.");
         Directory.CreateDirectory(newRoot);
@@ -83,6 +81,111 @@ public static class WorkspaceTransfer
         // The program folder is a local path of the exporting computer and must be chosen again here.
         workspace.Update(manifest.Year with { DatabasePath = Path.GetFullPath(database), StudentProgramDirectory = "" });
         return workspace;
+    }
+
+    public static TeacherYear ImportInto(TeacherWorkspace workspace, string path, TransferManifest? expected = null, Action? releaseOpenStore = null)
+    {
+        var (manifest, bytes) = ReadAndVerify(path, expected);
+        var tempCheck = Path.Combine(Path.GetTempPath(), "gsm-transfer-check-" + Guid.NewGuid() + ".db");
+        try
+        {
+            using (var output = new FileStream(tempCheck, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { output.Write(bytes); output.Flush(true); }
+            using (var check = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = tempCheck, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString()))
+            {
+                check.Open(); SqliteAdministrationStore.Check(check);
+            }
+            using (var checkStore = new SqliteAdministrationStore(tempCheck))
+            {
+                if (checkStore.Students().Any(s => s.Student.GraduationYear != manifest.Year.Catalog.GraduationYear))
+                    throw new InvalidDataException("Die Transportdatei enthält Schülerinnen oder Schüler eines anderen Abiturjahrgangs.");
+            }
+        }
+        finally
+        {
+            foreach (var candidate in new[] { tempCheck, tempCheck + ".lock", tempCheck + "-journal" })
+                if (File.Exists(candidate)) File.Delete(candidate);
+        }
+
+        var existing = workspace.Document.Years.FirstOrDefault(y => y.Catalog.GraduationYear == manifest.Year.Catalog.GraduationYear);
+        if (existing is null)
+        {
+            var database = Path.GetFullPath(Path.Combine(workspace.Root, $"Abitur-{manifest.Year.Catalog.GraduationYear}", "verwaltung.db"));
+            if (File.Exists(database)) throw new IOException($"Datenbankdatei „{database}“ existiert bereits außerhalb der Arbeitsmappe.");
+            Directory.CreateDirectory(Path.GetDirectoryName(database)!);
+            var tempDb = database + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            var moved = false;
+            try
+            {
+                using (var output = new FileStream(tempDb, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { output.Write(bytes); output.Flush(true); }
+                AdministrationFileIO.ReplaceWithRetry(tempDb, database);
+                moved = true;
+            }
+            finally { if (!moved && File.Exists(tempDb)) try { File.Delete(tempDb); } catch { } }
+            workspace.Attach(manifest.Year.Catalog, database, manifest.Year.Actor);
+            var updated = manifest.Year with { DatabasePath = database, StudentProgramDirectory = "" };
+            workspace.Update(updated);
+            workspace.Activate(updated.Catalog.GraduationYear);
+            return updated;
+        }
+
+        var targetDb = Path.GetFullPath(existing.DatabasePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(targetDb)!);
+        if (workspace.Active?.Catalog.GraduationYear == existing.Catalog.GraduationYear)
+            releaseOpenStore?.Invoke();
+
+        if (File.Exists(targetDb))
+        {
+            var backupDir = Path.Combine(workspace.Root, "Sicherungen");
+            Directory.CreateDirectory(backupDir);
+            var backupPath = Path.Combine(backupDir, $"Abitur-{existing.Catalog.GraduationYear}-vor-Netzwechsel-{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}.gsm-transfer");
+            using var currentStore = new SqliteAdministrationStore(targetDb);
+            Export(existing, currentStore, backupPath);
+        }
+
+        var tempTarget = targetDb + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var replaced = false;
+        try
+        {
+            using (var output = new FileStream(tempTarget, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { output.Write(bytes); output.Flush(true); }
+            AdministrationFileIO.ReplaceWithRetry(tempTarget, targetDb, targetDb + ".bak");
+            replaced = true;
+        }
+        finally { if (!replaced && File.Exists(tempTarget)) try { File.Delete(tempTarget); } catch { } }
+
+        var nextYear = manifest.Year with { DatabasePath = targetDb, StudentProgramDirectory = existing.StudentProgramDirectory };
+        workspace.Update(nextYear);
+        workspace.Activate(nextYear.Catalog.GraduationYear);
+        return nextYear;
+    }
+
+    internal static class AdministrationFileIO
+    {
+        internal static void ReplaceWithRetry(string tempPath, string targetPath, string? backupPath = null) =>
+            RetryOnTransientShare(() =>
+            {
+                if (File.Exists(targetPath)) File.Replace(tempPath, targetPath, backupPath);
+                else File.Move(tempPath, targetPath, overwrite: false);
+            });
+
+        internal static void RetryOnTransientShare(Action action)
+        {
+            for (var attempt = 0; ; attempt++)
+            {
+                try { action(); return; }
+                catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
+                {
+                    Thread.Sleep(40 * (1 << attempt));
+                }
+            }
+        }
+    }
+
+    private static (TransferManifest Manifest, byte[] Database) ReadAndVerify(string path, TransferManifest? expected)
+    {
+        var (manifest, bytes) = Read(path);
+        if (expected is not null && JsonSerializer.Serialize(manifest, DocumentJson.Options) != JsonSerializer.Serialize(expected, DocumentJson.Options))
+            throw new IOException("Transportdatei wurde nach der Vorschau geändert. Bitte erneut öffnen und prüfen.");
+        return (manifest, bytes);
     }
 }
 

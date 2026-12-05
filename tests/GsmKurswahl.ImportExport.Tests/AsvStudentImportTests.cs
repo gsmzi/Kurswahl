@@ -86,11 +86,43 @@ public sealed class AsvStudentImportTests
     }
 
     [Fact]
-    public void RealAsvIdsRemainBlockedDuringTrialOperation()
+    public void RealAsvUuidAndExtraLanguagesAccepted()
     {
-        var table = StudentTableImport.Csv("ASV-ID;Familienname;Rufname;Klasse;Klassengruppe;Profil;Unterrichtsfächer\n00000000-0000-0000-0000-000000000001;Muster;Demo;10a;reg;NWT;ETH, D\n");
+        var table = StudentTableImport.Csv("ASV-ID;Familienname;Rufname;Klasse;Klassengruppe;Profil;Unterrichtsfächer\n00000000-0000-0000-0000-000000000001;Muster;Demo;10a;reg;NWT;ETH, D, SPA;\n");
         var row = Preview(table).Single();
-        Assert.Null(row.Candidate);
-        Assert.Contains("demo-IDs", row.Error);
+        Assert.Empty(row.Error);
+        Assert.NotNull(row.Candidate);
+        Assert.Equal("00000000-0000-0000-0000-000000000001", row.Candidate!.Student.ExternalStudentId);
+        Assert.Contains("SPA", row.Candidate.Student.Prerequisites.ContinuedLanguages);
+    }
+
+    [Fact]
+    public void XlsxReaderStripsPhoneticRunsHandlesHiddenSheetsAndTrimsBlankColumns()
+    {
+        using var stream = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, true))
+        {
+            void Add(string name, string xml)
+            {
+                using var w = new StreamWriter(zip.CreateEntry(name).Open());
+                w.Write(xml);
+            }
+            Add("[Content_Types].xml", "<?xml version=\"1.0\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/></Types>");
+            Add("_rels/.rels", "<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
+            Add("xl/workbook.xml", "<?xml version=\"1.0\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Daten\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Hilfe\" sheetId=\"2\" state=\"hidden\" r:id=\"rId2\"/></sheets></workbook>");
+            Add("xl/_rels/workbook.xml.rels", "<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets\\sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets\\sheet2.xml\"/></Relationships>");
+            Add("xl/sharedStrings.xml", "<?xml version=\"1.0\"?><sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><si><t>00000000-0000-0000-0000-000000000002</t><rPh sb=\"0\" eb=\"1\"><t>PHONETIC</t></rPh></si><si><t>Muster, Anna.</t></si></sst>");
+            Add("xl/worksheets/sheet1.xml", "<?xml version=\"1.0\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>studentId</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>name</t></is></c><c r=\"C1\" t=\"inlineStr\"><is><t>class</t></is></c><c r=\"D1\" t=\"inlineStr\"><is><t>year</t></is></c><c r=\"E1\" t=\"inlineStr\"><is><t> </t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"s\"><v>0</v></c><c r=\"B2\" t=\"s\"><v>1</v></c><c t=\"inlineStr\"><is><t>10b</t></is></c><c r=\"D2\"><v>2029</v></c><c r=\"E2\" t=\"inlineStr\"><is><t></t></is></c></row></sheetData></worksheet>");
+            Add("xl/worksheets/sheet2.xml", "<?xml version=\"1.0\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData/></worksheet>");
+        }
+        var table = StudentTableImport.Xlsx(new MemoryStream(stream.ToArray()));
+        Assert.Equal(4, table.Headers.Length);
+        Assert.Single(table.Rows);
+        Assert.Equal("00000000-0000-0000-0000-000000000002", table.Rows[0][0]);
+        Assert.DoesNotContain("PHONETIC", table.Rows[0][0]);
+        Assert.Equal("10b", table.Rows[0][2]);
+        var preview = StudentTableImport.Preview(table, StudentColumnMatcher.Match(table.Headers), Origin, "demo-beratung");
+        Assert.Single(preview);
+        Assert.DoesNotContain(".", preview[0].Candidate!.HomeDirectory.Split('/').Last());
     }
 }

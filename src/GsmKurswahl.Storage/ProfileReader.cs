@@ -12,7 +12,7 @@ public sealed class ProfileReader
         var bytes = ReadBounded(Path.Combine(directory, "profil.json"));
         RejectDuplicates(bytes);
         var profile = JsonSerializer.Deserialize<StudentProfile>(bytes, JsonDocuments.Options) ?? throw new JsonException("Profil fehlt.");
-        if (!profile.StudentId.StartsWith("demo-", StringComparison.Ordinal)) throw new ArgumentException("Dieser Entwicklungsstand erlaubt nur synthetische demo-IDs.");
+        if (string.IsNullOrWhiteSpace(profile.StudentId)) throw new ArgumentException("Schüler-ID im Profil fehlt.");
         var context = Verify(bytes, profile.StudentId, graduationYear);
         if (context.Status != ProfileStatus.Verified) throw new ArgumentException(context.Detail);
         return (profile.StudentId, context);
@@ -48,7 +48,7 @@ public sealed class ProfileReader
             RejectDuplicates(profileBytes);
             var profile = JsonSerializer.Deserialize<StudentProfile>(profileBytes, JsonDocuments.Options);
             if (profile is null || profile.SchemaVersion != SchemaVersions.Profile || profile.ProfileRevision < 1 || profile.IssuedAt == default
-                || profile.IssuedAt > DateTimeOffset.UtcNow.AddMinutes(5))
+                || profile.IssuedAt > DateTimeOffset.UtcNow.AddHours(2))
                 return Invalid("Profilschema, Revision oder Ausstellungszeit ungültig.");
             if (profile.StudentId != studentId || profile.GraduationYear != graduationYear)
                 return Invalid("Schüler-ID oder Abiturjahrgang stimmt nicht mit dem Profil überein.");

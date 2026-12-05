@@ -80,4 +80,59 @@ public sealed class WorkspaceTransferTests : IDisposable
         }
         Assert.Throws<InvalidDataException>(() => WorkspaceTransfer.Inspect(file));
     }
+
+    [Fact]
+    public void ImportIntoUpdatesExistingYearWithBackupAndPreservesOtherYears()
+    {
+        var targetRoot = Path.Combine(root, "admin-multi");
+        var workspace = new TeacherWorkspace(targetRoot);
+        workspace.Create(TestData.WorkflowCatalog, "Oberstufenberatung");
+        using (var store2029 = workspace.OpenActive())
+        {
+            store2029.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-001", "Muster, Anna", "10a", 2029, DepartureStatus.Active, PriorEducation.Unknown),
+                "", "", true, 1, "Oberstufenberatung", DateTimeOffset.UtcNow, null), null);
+            new TeacherSession(store2029, workspace.Active!.Catalog, "Oberstufenberatung").Save(TestData.Choice, null, RevisionSource.TeacherEdit, "Stand vor Netzwechsel");
+        }
+        var catalog2030 = TestData.WorkflowCatalog with { GraduationYear = 2030, Version = "gsm-2030-v1" };
+        workspace.Create(catalog2030, "Oberstufenberatung");
+        using (var store2030 = workspace.OpenActive())
+        {
+            store2030.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-2030", "Beispiel, Max", "9a", 2030, DepartureStatus.Active, PriorEducation.Unknown),
+                "", "", true, 1, "Oberstufenberatung", DateTimeOffset.UtcNow, null), null);
+        }
+
+        // Export 2029 into a temporary pedagogical copy, add a revision, and re-import via ImportInto.
+        workspace.Activate(2029);
+        var transferOut = Path.Combine(root, "out-2029.gsm-transfer");
+        using (var s29 = workspace.OpenActive()) WorkspaceTransfer.Export(workspace.Active!, s29, transferOut);
+
+        var pedWorkspace = WorkspaceTransfer.Import(transferOut, Path.Combine(root, "ped"));
+        var transferBack = Path.Combine(root, "back-2029.gsm-transfer");
+        using (var pedStore = pedWorkspace.OpenActive())
+        {
+            var prev = pedStore.History("demo-001").Single();
+            new TeacherSession(pedStore, pedWorkspace.Active!.Catalog, "Oberstufenberatung").Save(prev.Snapshot, prev.Id, RevisionSource.StudentSubmission, "Rückkehr aus pädagogischem Netz");
+            WorkspaceTransfer.Export(pedWorkspace.Active, pedStore, transferBack);
+        }
+
+        WorkspaceTransfer.ImportInto(workspace, transferBack);
+        Assert.Equal(2029, workspace.Active!.Catalog.GraduationYear);
+        Assert.Equal([2029, 2030], workspace.Document.Years.Select(y => y.Catalog.GraduationYear).Order().ToArray());
+        using (var updated2029 = workspace.OpenActive())
+            Assert.Equal(2, updated2029.History("demo-001").Length);
+        workspace.Activate(2030);
+        using (var preserved2030 = workspace.OpenActive())
+            Assert.Equal("demo-2030", Assert.Single(preserved2030.Students()).Student.ExternalStudentId);
+        var backups = Directory.GetFiles(Path.Combine(targetRoot, "Sicherungen"), "*.gsm-transfer");
+        Assert.Single(backups);
+
+        // New graduation year (2031) via ImportInto is added alongside existing years.
+        var freshRoot = Path.Combine(root, "fresh-2031");
+        var freshWs = new TeacherWorkspace(freshRoot);
+        freshWs.Create(TestData.WorkflowCatalog with { GraduationYear = 2031, Version = "gsm-2031-v1" }, "Oberstufenberatung");
+        var transfer2031 = Path.Combine(root, "year-2031.gsm-transfer");
+        using (var s31 = freshWs.OpenActive()) WorkspaceTransfer.Export(freshWs.Active!, s31, transfer2031);
+        WorkspaceTransfer.ImportInto(workspace, transfer2031);
+        Assert.Equal([2029, 2030, 2031], workspace.Document.Years.Select(y => y.Catalog.GraduationYear).Order().ToArray());
+    }
 }

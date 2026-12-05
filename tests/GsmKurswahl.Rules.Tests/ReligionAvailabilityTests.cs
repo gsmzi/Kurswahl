@@ -78,4 +78,26 @@ public class ReligionAvailabilityTests
         Assert.False(task.IsSatisfied);
         Assert.Equal(before, choice.Selections);
     }
+
+    [Fact]
+    public void ExamDenialBlocksSwitchedReligionOralCandidateButKeepsGrade10Subject()
+    {
+        var profile = new ProfileContext(ProfileStatus.Verified, PriorEducation.Unknown with
+        {
+            ReligionEthicsGrade10 = "KR",
+            ReligionEthicsPermission = Knowledge.Yes,
+            ReligionEthicsExamPermission = Knowledge.No
+        });
+        var kr = TestData.Offer("KR-BF", "KR");
+        var eth = TestData.Offer("ETH-BF", "ETH");
+        var catalog = TestData.WorkflowCatalog with
+        {
+            Subjects = [.. TestData.WorkflowCatalog.Subjects.Where(s => s.Id is not ("KR" or "ETH")), new("KR", "Katholische Religionslehre"), new("ETH", "Ethik")],
+            Offers = [.. TestData.WorkflowCatalog.Offers.Where(o => o.Id is not ("KR-BF" or "ETH-BF")), kr, eth]
+        };
+        var withKr = TestData.Choice with { Selections = [TestData.Select(kr)] };
+        var withEth = TestData.Choice with { Selections = [TestData.Select(eth)] };
+        Assert.Contains("KR", ChoiceWorkflow.OralCandidates(withKr, catalog, profile));
+        Assert.DoesNotContain("ETH", ChoiceWorkflow.OralCandidates(withEth, catalog, profile));
+    }
 }

@@ -67,7 +67,7 @@ public sealed partial class TeacherWindow
         collectionTimer.Tick += async (_, _) => await CollectAutomatically();
         filter.TextChanged += (_, _) => Refresh(); followupFilter.IsCheckedChanged += (_, _) => Refresh(); statusFilter.SelectionChanged += (_, _) => Refresh();
         Opened += async (_, _) => { LoadWorkspace(); collectionTimer.Start(); await CollectAutomatically(); };
-        // Closing would dispose the store under running background file work.
+        // Closing would dispose the store under running explicit distribution.
         Closing += (_, e) => { if (busy) { e.Cancel = true; SetStatus("Bitte warten: Die Verteilung läuft noch. Das Fenster lässt sich danach schließen.", FeedbackKind.Warning); } };
         Closed += (_, _) => { collectionTimer.Stop(); store?.Dispose(); store = null; session = null; schoolLogo?.Dispose(); schoolLogo = null; };
     }
@@ -140,7 +140,7 @@ public sealed partial class TeacherWindow
         if (store is IPlanningStore planning && planning.ActivePlanningCatalog() is { } authoritative
             && System.Text.Json.JsonSerializer.Serialize(year.Catalog, DocumentJson.Options) != System.Text.Json.JsonSerializer.Serialize(authoritative, DocumentJson.Options))
         {
-            year = year with { Catalog = authoritative, SubmissionDeadline = authoritative.SubmissionDeadline ?? year.SubmissionDeadline };
+            year = year with { Catalog = authoritative, SubmissionDeadline = authoritative.SubmissionDeadline };
             workspace!.Update(year);
         }
         actor.Text = year.Actor;
@@ -180,8 +180,8 @@ public sealed partial class TeacherWindow
         mainCard.Children.Add(Heading("Neuen Abiturjahrgang starten"));
         var year = new NumericUpDown { Name = "SetupYear", Value = 2029, Minimum = 2000, Maximum = 2200, FormatString = "0", Width = 180 };
         mainCard.Children.Add(Labeled("Abiturjahrgang", year, "Vierstellige Jahreszahl des Abschlussjahrgangs (z. B. 2029)."));
-        var editor = new TextBox { Name = "SetupActor", Text = "demo-beratung", Width = 300 };
-        mainCard.Children.Add(Labeled("Bearbeiterkennung", editor, "Name/Kürzel für das Änderungsprotokoll (im Erprobungsbetrieb z. B. demo-beratung)."));
+        var editor = new TextBox { Name = "SetupActor", Text = "Oberstufenberatung", Width = 300 };
+        mainCard.Children.Add(Labeled("Bearbeiterkennung", editor, "Name/Kürzel für das Änderungsprotokoll (z. B. Kürzel der beratenden Lehrkraft)."));
         mainCard.Children.Add(new TextBlock { Text = "Das vorbereitete GSM-Fachangebot wird als Ausgangspunkt geladen. Sie wählen zuerst die Leistungsfächer und laden anschließend die Schülerliste.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 13 });
         var actions = new WrapPanel { Orientation = Orientation.Horizontal };
         var create = Primary(Button("Jahrgang anlegen und Fächer auswählen", () =>
@@ -189,8 +189,8 @@ public sealed partial class TeacherWindow
             if (workspace is null) throw new InvalidOperationException("Speicherort zuerst prüfen.");
             var basis = JsonDocuments.ReadCatalog(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "samples", "fachangebot-demo.json")));
             var graduation = (int)(year.Value ?? 0);
-            var version = graduation == basis.GraduationYear ? basis.Version : $"demo-{graduation}-" + Guid.NewGuid().ToString("N")[..8];
-            workspace.Create(basis with { GraduationYear = graduation, Version = version }, editor.Text?.Trim() ?? "");
+            var version = $"gsm-{graduation}-" + Guid.NewGuid().ToString("N")[..8];
+            workspace.Create(basis with { GraduationYear = graduation, Version = version, IsDemo = false }, editor.Text?.Trim() ?? "");
             OpenActiveYear();
         }));
         create.Name = "CreateYear"; create.Margin = new Thickness(0, 0, 8, 6);
@@ -304,7 +304,7 @@ public sealed partial class TeacherWindow
                         throw new InvalidOperationException("Inzwischen liegen Kurswahlen vor. Änderungen nur über die Kursplanung mit Vorschau vornehmen.");
                     var enabled = current.Catalog.Offers.Where(o => o.Type == CourseType.Lf && o.Status is OfferStatus.Offered or OfferStatus.Established).Select(o => o.Id).ToHashSet();
                     if (box.IsChecked == true) enabled.Add(offer.Id); else enabled.Remove(offer.Id);
-                    var prepared = CatalogConfiguration.Prepare(current.Catalog, current.Catalog.GraduationYear, "demo-" + current.Catalog.GraduationYear + "-" + Guid.NewGuid().ToString("N")[..8], enabled);
+                    var prepared = CatalogConfiguration.Prepare(current.Catalog, current.Catalog.GraduationYear, "gsm-" + current.Catalog.GraduationYear + "-" + Guid.NewGuid().ToString("N")[..8], enabled);
                     if (store is SqliteAdministrationStore sql) sql.SaveCatalogChange(current.Catalog, prepared, Actor, "Fachauswahl geändert");
                     workspace.Update(current with { Catalog = prepared });
                     session = new TeacherSession(store!, prepared, current.Actor);
@@ -338,7 +338,7 @@ public sealed partial class TeacherWindow
                     var enabledLf = current.Catalog.Offers.Where(o => o.Type == CourseType.Lf && o.Status is OfferStatus.Offered or OfferStatus.Established).Select(o => o.Id).ToHashSet();
                     var enabledOptional = current.Catalog.Offers.Where(o => o.Type != CourseType.Lf && PlanningPresentation.CanCancel(o) && o.Status is OfferStatus.Offered or OfferStatus.Established).Select(o => o.Id).ToHashSet();
                     if (box.IsChecked == true) enabledOptional.Add(offer.Id); else enabledOptional.Remove(offer.Id);
-                    var prepared = CatalogConfiguration.Prepare(current.Catalog, current.Catalog.GraduationYear, "demo-" + current.Catalog.GraduationYear + "-" + Guid.NewGuid().ToString("N")[..8], enabledLf, enabledOptional);
+                    var prepared = CatalogConfiguration.Prepare(current.Catalog, current.Catalog.GraduationYear, "gsm-" + current.Catalog.GraduationYear + "-" + Guid.NewGuid().ToString("N")[..8], enabledLf, enabledOptional);
                     if (store is SqliteAdministrationStore sql) sql.SaveCatalogChange(current.Catalog, prepared, Actor, "Fachauswahl geändert");
                     workspace.Update(current with { Catalog = prepared });
                     session = new TeacherSession(store!, prepared, current.Actor);
@@ -566,7 +566,7 @@ public sealed partial class TeacherWindow
         var catalogPath = await Pick("Fachangebot des bestehenden Bestands", "Fachangebot (.json)", "*.json"); if (catalogPath is null) return;
         var catalog = JsonDocuments.ReadCatalog(await File.ReadAllBytesAsync(catalogPath));
         var databasePath = await Pick("Bestehende lokale Verwaltungsdatei auswählen", "Lehrerbestand (.db)", "*.db"); if (databasePath is null) return;
-        workspace.Attach(catalog, databasePath, workspace.Active?.Actor ?? "demo-beratung"); OpenActiveYear();
+        workspace.Attach(catalog, databasePath, workspace.Active?.Actor ?? "Oberstufenberatung"); OpenActiveYear();
     }
     private async Task ExportCurrentCatalog()
     {
@@ -580,7 +580,8 @@ public sealed partial class TeacherWindow
         {
             using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             { output.Write(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(catalog, DocumentJson.Options)); output.Flush(true); }
-            File.Move(temp, path, overwrite: false);
+            if (File.Exists(path)) File.Replace(temp, path, path + ".bak");
+            else File.Move(temp, path, overwrite: false);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
         SetStatus("Aktuelles Fachangebot exportiert. Diese Datei als Katalog der Schülerinstallation konfigurieren; vorhandene Dateien bleiben erhalten.", FeedbackKind.Success);

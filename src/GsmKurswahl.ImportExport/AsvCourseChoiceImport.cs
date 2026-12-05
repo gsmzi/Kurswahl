@@ -156,9 +156,9 @@ public static partial class AsvCourseChoiceImport
                         ? CourseType.Seminar
                         : CourseType.Bf;
 
-            if (prefix.Equals("m1", StringComparison.OrdinalIgnoreCase))
+            if (prefix.Equals("m1", StringComparison.OrdinalIgnoreCase) || prefix == "4")
                 oralSlots.Add((1, subjectId));
-            else if (prefix.Equals("m2", StringComparison.OrdinalIgnoreCase))
+            else if (prefix.Equals("m2", StringComparison.OrdinalIgnoreCase) || prefix == "5")
                 oralSlots.Add((2, subjectId));
 
             var matching = catalog.Offers.Where(o => o.SubjectId == subjectId && o.Type == courseType).ToArray();

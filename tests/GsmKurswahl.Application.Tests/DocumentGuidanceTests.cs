@@ -239,4 +239,19 @@ public sealed class DocumentGuidanceTests
         Assert.Contains(formatted.Violations, v => v.StartsWith("Geographie:", StringComparison.Ordinal));
         Assert.Contains(formatted.Hints, h => h.Contains("Planungsrichtwert sind 32 Wochenstunden", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void SingleOralSubjectMissingFourSemestersNamesExactSubjectNotGenericPair()
+    {
+        var catalog = LoadDemoCatalog();
+        var ruleReq = ChoiceValidator.Definitions.Single(d => d.Id == "AGVO-REQUIRED");
+        var validation = new ValidationResult(ReviewStatus.Invalid,
+        [
+            new(ruleReq, ["ETH"], [3, 4], "ETH: Durchgehende Belegung erforderlich.", "Belegen"),
+            new(ruleReq, ["ETH", "ER", "KR"], [1, 2, 3, 4], "Religion/Ethik: Durchgehende Belegung erforderlich.", "Belegen")
+        ]);
+        var formatted = DocumentGuidance.FormatControlSheetMessages(validation, catalog);
+        Assert.Contains(formatted.Violations, v => v.StartsWith("Ethik:", StringComparison.Ordinal));
+        Assert.Contains(formatted.Violations, v => v.StartsWith("Religion oder Ethik:", StringComparison.Ordinal));
+    }
 }

@@ -36,7 +36,8 @@ public sealed class TeacherSession(IAdministrationStore store, OfferCatalog cata
             throw new InvalidOperationException("Herkunft, bestätigte Ordnerzuordnung oder Jahrgang stimmt nicht überein.");
         var history = store.History(studentId);
         var active = history.LastOrDefault();
-        var duplicate = history.Any(r => r.ImportOrigin?.ContentHash == origin.ContentHash && r.ImportOrigin?.SourceId == origin.SourceId);
+        var duplicate = history.Any(r => r.ImportOrigin?.ContentHash == origin.ContentHash
+            && string.Equals(r.ImportOrigin?.SourceId, origin.SourceId, StringComparison.OrdinalIgnoreCase));
         var prior = history.LastOrDefault(r => r.Source == RevisionSource.StudentSubmission);
         // Older catalog cancellations also appended a revision for pupils whose offers were untouched.
         // Keep the real head for concurrency, but use the last substantive decision for conflict detection.

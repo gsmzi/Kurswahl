@@ -12,9 +12,10 @@ function New-Package([string]$version, [string]$marker, [switch]$Tamper) {
     $dir = Join-Path $work "bau\$name"
     foreach ($sub in 'TeacherApp', 'StudentApp', 'docs', '_Update') { New-Item -ItemType Directory -Path (Join-Path $dir $sub) -Force | Out-Null }
     Set-Content -LiteralPath (Join-Path $dir 'TeacherApp\GsmKurswahl.TeacherApp.exe') -Value "lehrer $marker"
-    Set-Content -LiteralPath (Join-Path $dir 'TeacherApp\schulvorgaben.json') -Value '{"schemaVersion":1,"distributionRoot":"M:\\Allgemein"}'
+    Set-Content -LiteralPath (Join-Path $dir 'TeacherApp\schulvorgaben.json') -Value '{"schemaVersion":1,"distributionRoot":"M:\\Allgemein","studentProgramDirectory":""}'
     [System.IO.File]::WriteAllBytes((Join-Path $dir 'TeacherApp\lehrerprogramm.sperre'), [byte[]]@())
     Set-Content -LiteralPath (Join-Path $dir 'StudentApp\GsmKurswahl.StudentApp.exe') -Value "schueler $marker"
+    Set-Content -LiteralPath (Join-Path $dir 'StudentApp\appsettings.json') -Value '{"schemaVersion":1,"dataDirectory":"M:\\Allgemein\\Daten"}'
     Set-Content -LiteralPath (Join-Path $dir 'docs\README.md') -Value "doku $marker"
     Copy-Item -LiteralPath (Join-Path $repo 'scripts\release\Update-Kurswahl.ps1') -Destination (Join-Path $dir '_Update')
     Copy-Item -LiteralPath (Join-Path $repo 'scripts\release\Aktualisieren.cmd') -Destination $dir
@@ -48,7 +49,8 @@ try {
     Assert-True ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path $fresh '_Update/Update-Kurswahl.ps1'))) 'Erstinstallation legt den Updateordner an'
     Expand-Archive -LiteralPath $first -DestinationPath (Join-Path $work 'install')
     Move-Item -LiteralPath (Join-Path $work 'install\GSM-Kurswahl-1.0.0') -Destination $root
-    Set-Content -LiteralPath (Join-Path $root 'TeacherApp\schulvorgaben.json') -Value '{"schemaVersion":1,"distributionRoot":"X:\\Eigen"}'
+    Set-Content -LiteralPath (Join-Path $root 'TeacherApp\schulvorgaben.json') -Value '{"schemaVersion":1,"distributionRoot":"X:\\Eigen","studentProgramDirectory":""}'
+    Set-Content -LiteralPath (Join-Path $root 'StudentApp\appsettings.json') -Value '{"schemaVersion":1,"dataDirectory":"X:\\Eigen\\Daten"}'
     New-Item -ItemType Directory -Path (Join-Path $root 'Updates') | Out-Null
 
     Copy-Item -LiteralPath (New-Package '1.0.1' 'B') -Destination (Join-Path $root 'Updates')
@@ -58,6 +60,7 @@ try {
     Assert-True ((Get-Content (Join-Path $root 'TeacherApp\GsmKurswahl.TeacherApp.exe')) -eq 'lehrer B') 'neues Lehrerprogramm eingesetzt'
     Assert-True ((Get-Content (Join-Path $root 'StudentApp\GsmKurswahl.StudentApp.exe')) -eq 'schueler B') 'neues Schülerprogramm eingesetzt'
     Assert-True ((Get-Content (Join-Path $root 'TeacherApp\schulvorgaben.json') -Raw) -match 'Eigen') 'eigene Schulvorgaben bleiben erhalten'
+    Assert-True ((Get-Content (Join-Path $root 'StudentApp\appsettings.json') -Raw) -match 'Eigen') 'eigene Schülereinstellungen bleiben erhalten'
     Assert-True ((Get-Content (Join-Path $root 'version.json') -Raw | ConvertFrom-Json).version -eq '1.0.1') 'version.json zeigt 1.0.1'
     Assert-True (@(Get-ChildItem (Join-Path $root 'Sicherung') -Directory).Count -eq 1) 'vorheriger Stand gesichert'
     Assert-True (Test-Path (Join-Path $root 'Updates\eingespielt\GSM-Kurswahl-1.0.1.zip')) 'Paket nach eingespielt verschoben'

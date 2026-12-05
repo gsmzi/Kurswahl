@@ -44,8 +44,10 @@ public sealed partial class TeacherWindow
                 Name = "ImportFormatNotice", Background = SuccessSoft, BorderBrush = SuccessBorder, BorderThickness = new Thickness(4, 1, 1, 1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8),
                 Child = new TextBlock { Text = notice, TextWrapping = TextWrapping.Wrap }
             });
-        var selected = new List<(CheckBox Box, StudentRecord Candidate, int? Version)>();
+        var selected = new List<(CheckBox Box, StudentRecord Candidate, int? Version, bool ManualCorrection)>();
         var existingStudents = store!.Students();
+        var mappedKeys = mapping.Read().Keys;
+        var mappedFields = mappedKeys.Count > 0 ? new HashSet<string>(mappedKeys, StringComparer.Ordinal) : null;
         var rowsToRender = new List<Border>();
         int countNew = 0, countDiff = 0, countKeep = 0, countError = 0, countSame = 0;
 
@@ -63,7 +65,7 @@ public sealed partial class TeacherWindow
                     || (candidateHome.Length > 0 && string.Equals(s.HomeDirectory.Replace('\\', '/').TrimEnd('/'), candidateHome, StringComparison.OrdinalIgnoreCase))))
                     error = "Konto oder Ordner bereits einer anderen Person im Bestand zugeordnet.";
             }
-            var difference = current is null || candidate is null ? "" : StudentImportService.Differences(current, candidate);
+            var difference = current is null || candidate is null ? "" : StudentImportService.Differences(current, candidate, mappedFields);
             var identicalSource = current?.Origin is { } origin && candidate?.Origin is { } incoming && origin.ContentHash == incoming.ContentHash && origin.MappingVersion == incoming.MappingVersion;
             var manualCorrection = current is not null && !identicalSource && difference.Length > 0 && StudentImportService.HasManualCorrections(store!, current);
             var box = new CheckBox { Name = candidate is null ? null : "ImportSelect_" + candidate.Student.ExternalStudentId, IsChecked = error.Length == 0 && !manualCorrection, IsEnabled = error.Length == 0 };
@@ -77,7 +79,7 @@ public sealed partial class TeacherWindow
             var line = TableLine(candidate?.Student.DisplayName ?? $"Zeile {row.Row}", candidate?.Student.ClassName ?? "", statusText, detailText, box);
             ToolTip.SetTip(line, candidate is null ? error : (current is null ? "" : "Bisher:\n" + Describe(current) + "\n\n") + "Import:\n" + Describe(candidate));
             rowsToRender.Add(new Border { Background = error.Length > 0 ? Brushes.MistyRose : difference.Length > 0 && !identicalSource ? Brushes.LemonChiffon : Brushes.Transparent, Child = line });
-            if (candidate is not null && error.Length == 0) selected.Add((box, candidate, current?.Version));
+            if (candidate is not null && error.Length == 0) selected.Add((box, candidate, current?.Version, manualCorrection));
         }
 
         var accept = Button("Alle ausgewählten Schüler übernehmen", () =>
@@ -91,7 +93,7 @@ public sealed partial class TeacherWindow
             {
                 try
                 {
-                    if (StudentImportService.Confirm(store!, row.Candidate, row.Version, true)) changed++; else unchanged++;
+                    if (StudentImportService.Confirm(store!, row.Candidate, row.Version, true, mappedFields)) changed++; else unchanged++;
                     row.Box.IsChecked = false; row.Box.IsEnabled = false;
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException)
@@ -131,7 +133,7 @@ public sealed partial class TeacherWindow
         var barActions = new WrapPanel { Orientation = Orientation.Horizontal };
         var acceptPrimary = Primary(accept); acceptPrimary.Margin = new Thickness(0, 0, 10, 6);
         barActions.Children.Add(acceptPrimary);
-        var selectAll = Compact(Button("Alle gültigen auswählen", () => { foreach (var s in selected) s.Box.IsChecked = true; }));
+        var selectAll = Compact(Button("Alle neuen & fehlerfreien auswählen", () => { foreach (var s in selected) s.Box.IsChecked = !s.ManualCorrection; }));
         selectAll.Margin = new Thickness(0, 0, 8, 6);
         barActions.Children.Add(selectAll);
         var clearAll = Compact(Button("Auswahl aufheben", () => { foreach (var s in selected) s.Box.IsChecked = false; }));
@@ -334,7 +336,24 @@ public sealed partial class TeacherWindow
         {
             var box = new CheckBox { IsChecked = selections.GetValueOrDefault(Key(preview), true) };
             conflictSelection.Add((box, preview));
-            collectionResults.Children.Add(TableLine(preview.Student.Student.DisplayName + " (" + preview.Choice.StudentId + ")", preview.Student.Student.ClassName, "Konflikt", preview.Conflict, box));
+            var info = $"{preview.Conflict} (Schülerstand: {preview.Choice.UpdatedAt.LocalDateTime:g}, Rev. {preview.Choice.Revision})";
+            var row = TableLine(preview.Student.Student.DisplayName + " (" + preview.Choice.StudentId + ")", preview.Student.Student.ClassName, "Konflikt", info, box);
+            var activeChoice = store!.History(preview.Choice.StudentId).LastOrDefault()?.Snapshot;
+            if (activeChoice is not null)
+            {
+                var diffLines = activeChoice.Selections.Select(s => s.OfferId).Union(preview.Choice.Selections.Select(s => s.OfferId))
+                    .Select(id => (Id: id,
+                        Before: activeChoice.Selections.FirstOrDefault(s => s.OfferId == id)?.Semesters ?? [],
+                        After: preview.Choice.Selections.FirstOrDefault(s => s.OfferId == id)?.Semesters ?? []))
+                    .Where(x => !x.Before.Order().SequenceEqual(x.After.Order()))
+                    .Select(x => $"{OfferLabel(x.Id)}: {Semesters(x.Before)} → {Semesters(x.After)}")
+                    .ToList();
+                if (!activeChoice.PlannedOralSubjects.SequenceEqual(preview.Choice.PlannedOralSubjects))
+                    diffLines.Add($"Mündlich: {(activeChoice.PlannedOralSubjects.IsEmpty ? "keine" : string.Join(", ", activeChoice.PlannedOralSubjects))} → {(preview.Choice.PlannedOralSubjects.IsEmpty ? "keine" : string.Join(", ", preview.Choice.PlannedOralSubjects))}");
+                if (diffLines.Count > 0)
+                    ToolTip.SetTip(row, "Unterschiede (Lehrerbestand → Schülerdatei):\n" + string.Join("\n", diffLines));
+            }
+            collectionResults.Children.Add(row);
         }
         foreach (var message in messages) collectionResults.Children.Add(Text(message));
         if (conflictSection is not null) conflictSection.IsVisible = !collections.IsEmpty;
@@ -366,7 +385,9 @@ public sealed partial class TeacherWindow
                 store.SaveStudent(current, record.Version);
             }
             var latest = store.LatestProfile(current.Student.ExternalStudentId);
-            if (latest is null || latest.Profile.GraduationYear != current.Student.GraduationYear || System.Text.Json.JsonSerializer.Serialize(latest.Profile.Prerequisites, DocumentJson.Options) != System.Text.Json.JsonSerializer.Serialize(current.Student.Prerequisites, DocumentJson.Options))
+            if (latest is null || latest.Profile.GraduationYear != current.Student.GraduationYear
+                || !string.Equals(latest.Profile.WindowsUsername, current.WindowsUsername, StringComparison.Ordinal)
+                || System.Text.Json.JsonSerializer.Serialize(latest.Profile.Prerequisites, DocumentJson.Options) != System.Text.Json.JsonSerializer.Serialize(current.Student.Prerequisites, DocumentJson.Options))
                 latest = service.Issue(current);
             var result = service.Distribute(current, latest, catalog);
             var programText = "";
@@ -434,6 +455,7 @@ public sealed partial class TeacherWindow
                     }
                     activeSession.Confirm(preview, true, false, "Automatische Sammlung aus bestätigtem Schülerordner"); count++;
                 }
+                catch (ObjectDisposedException) when (store != activeStore) { return; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException)
                 { if (session != activeSession || store != activeStore) return; messages.Add(record.Student.DisplayName + ": " + ex.Message); }
             }

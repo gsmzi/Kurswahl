@@ -133,11 +133,15 @@ public sealed class StudentSession
 
     // A single answer is only replaced while it is the one visible answer. With several matching or
     // required courses nothing is removed implicitly; the student adds or removes courses explicitly.
+    // A variant switch within the same required subject (e.g. BIO normal <-> bilingual) stays selectable.
     public bool ReplacesTaskAnswer(ChoiceTask task)
     {
         var selected = SelectedTaskOptions(task);
-        return task.IsExclusive && selected.Length <= 1
-            && !selected.Any(id => IsRequiredSubject(Catalog.Offers.Single(o => o.Id == id).SubjectId));
+        if (!task.IsExclusive || selected.Length > 1) return false;
+        if (selected.Length == 0) return true;
+        var selectedOffer = Catalog.Offers.Single(o => o.Id == selected[0]);
+        return !IsRequiredSubject(selectedOffer.SubjectId)
+            || task.OptionOfferIds.Any(id => id != selected[0] && Catalog.Offers.Single(o => o.Id == id).SubjectId == selectedOffer.SubjectId);
     }
 
     public void ChooseTaskOption(string taskId, string offerId, bool selected)
@@ -158,10 +162,17 @@ public sealed class StudentSession
         var snapshot = Choice;
         try
         {
+            var sameSubjectVariant = Choice.Selections.FirstOrDefault(s => s.OfferId != offerId && s.SubjectId == offer.SubjectId
+                && s.Type == CourseType.Bf && offer.Type == CourseType.Bf);
             if (ReplacesTaskAnswer(task))
                 foreach (var previous in SelectedTaskOptions(task).Where(id => id != offerId)) SetSelection(previous, []);
-            else if (!task.IsExclusive && task.ChosenOfferIds.Length >= task.Choose)
+            else if (!task.IsExclusive && task.ChosenOfferIds.Length >= task.Choose && sameSubjectVariant is null)
                 throw new InvalidOperationException("Zuerst eine gewählte Option abwählen oder weitere Kurse in Schritt 4 ergänzen.");
+            if (sameSubjectVariant is not null && Choice.Selections.Any(s => s.OfferId == sameSubjectVariant.OfferId))
+            {
+                existing = [.. existing.Union(sameSubjectVariant.Semesters)];
+                SetSelection(sameSubjectVariant.OfferId, []);
+            }
             SetSelection(offerId, existing.Union(task.Semesters));
             if (task.Rule.Id == "PLAN-REQUIRED")
             {
@@ -227,7 +238,7 @@ public sealed class StudentSession
             var oral = forced.Concat(Choice.PlannedOralSubjects.Where(s => OralCandidates.Contains(s))).Distinct().Take(2).ToImmutableArray();
             if (oral.Length != Choice.PlannedOralSubjects.Length || oral.Any(s => !Choice.PlannedOralSubjects.Contains(s)))
             {
-                Choice = Choice with { PlannedOralSubjects = oral, UpdatedAt = DateTimeOffset.UtcNow };
+                Choice = Choice with { PlannedOralSubjects = oral, UpdatedAt = NowUtc() };
                 IsDirty = true;
             }
         }
@@ -248,7 +259,7 @@ public sealed class StudentSession
             if (oral.Length == 2) throw new InvalidOperationException("Zuerst ein mündliches Fach abwählen.");
             oral = oral.Add(subject);
         }
-        Choice = Choice with { PlannedOralSubjects = oral, UpdatedAt = DateTimeOffset.UtcNow };
+        Choice = Choice with { PlannedOralSubjects = oral, UpdatedAt = NowUtc() };
         IsDirty = true;
         Message = "Ungespeicherte Änderungen – vorläufig, nicht eingereicht.";
         Changed?.Invoke();
@@ -277,19 +288,19 @@ public sealed class StudentSession
         }
         if (!selections.SequenceEqual(Choice.Selections))
         {
-            Choice = Choice with { Selections = selections, UpdatedAt = DateTimeOffset.UtcNow };
+            Choice = Choice with { Selections = selections, UpdatedAt = NowUtc() };
             IsDirty = true;
         }
         // Successful additions are visible in the plan; only problems need words.
         AutomaticMessage = string.Join("\n", notes);
     }
 
-    public StudentSession(OfferCatalog catalog, string demoStudentId, IChoiceStore store, ProfileContext? profile = null,
+    public StudentSession(OfferCatalog catalog, string studentId, IChoiceStore store, ProfileContext? profile = null,
         bool allowSelfServicePrerequisites = false)
     {
         ModelGuard.Catalog(catalog);
-        if (!catalog.IsDemo || !demoStudentId.StartsWith("demo-", StringComparison.Ordinal))
-            throw new ArgumentException("Der Demonstrator unterstützt nur ausdrücklich synthetische Demoangebote und demo-Schüler-IDs.");
+        if (string.IsNullOrWhiteSpace(studentId))
+            throw new ArgumentException("Schüler-ID fehlt.");
         Catalog = catalog;
         AllowSelfServicePrerequisites = allowSelfServicePrerequisites;
         Step = FirstStep;
@@ -298,7 +309,7 @@ public sealed class StudentSession
             : ProfileContext.Missing);
         this.store = store;
         var now = DateTimeOffset.UtcNow;
-        Choice = new(2, Guid.NewGuid(), demoStudentId, catalog.GraduationYear, catalog.Version, ChoiceValidator.Version,
+        Choice = new(2, Guid.NewGuid(), studentId, catalog.GraduationYear, catalog.Version, ChoiceValidator.Version,
             1, now, now, SubmissionStatus.Draft, ElectionPhase.Preliminary, [], []);
     }
 
@@ -394,7 +405,7 @@ public sealed class StudentSession
         if (restored is { WasOral: true } && oral.Length < 2 && !oral.Contains(offer.SubjectId)) oral = oral.Add(offer.SubjectId);
         if (replacedBasic is not null) displacedBasics[offer.SubjectId] = new(replacedBasic, Choice.PlannedOralSubjects.Contains(offer.SubjectId));
         else if (!selected.IsEmpty && offer.Type != CourseType.Lf) displacedBasics.Remove(offer.SubjectId);
-        Choice = Choice with { Selections = selections, PlannedOralSubjects = oral, UpdatedAt = DateTimeOffset.UtcNow };
+        Choice = Choice with { Selections = selections, PlannedOralSubjects = oral, UpdatedAt = NowUtc() };
         if (replacesBasic)
         {
             LfChangeMessage = $"{SubjectName(offer.SubjectId)} ist jetzt Leistungsfach. Die bisherige Basisfachbelegung wurde automatisch entfernt. Bitte die Prüfungsfächer und die weiteren Schritte erneut durchgehen.";
@@ -437,7 +448,7 @@ public sealed class StudentSession
                 ModelGuard.Choice(candidate);
                 if (candidate.StudentId != Choice.StudentId || candidate.GraduationYear != Catalog.GraduationYear
                     || candidate.SubmissionStatus != SubmissionStatus.Draft || candidate.Phase != ElectionPhase.Preliminary)
-                    throw new InvalidOperationException("Datei gehört zu anderer Demo-ID, anderem Jahrgang oder ist kein unterstützter Vorwahlentwurf. Bestand bleibt erhalten.");
+                    throw new InvalidOperationException("Datei gehört zu einer anderen Schüler-ID, einem anderen Jahrgang oder ist kein unterstützter Vorwahlentwurf. Bestand bleibt erhalten.");
                 var upgraded = loaded.UpgradedFromSchema is not null;
                 var versionUpdated = upgraded || candidate.OfferVersion != Catalog.Version || candidate.RuleVersion != ChoiceValidator.Version;
                 // Preserve even now-invalid selections; never silently discard unknown or restricted offers.
@@ -466,6 +477,12 @@ public sealed class StudentSession
         finally { IsBusy = false; Changed?.Invoke(); }
     }
 
+    private DateTimeOffset NowUtc()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return Choice is { CreatedAt: var created } && now < created ? created : now;
+    }
+
     public async Task SaveAsync(CancellationToken cancellationToken = default)
     {
         if (IsBusy) return;
@@ -474,7 +491,7 @@ public sealed class StudentSession
         IsBusy = true; Changed?.Invoke();
         try
         {
-            var candidate = Choice with { Revision = contentToken is null ? Choice.Revision : Choice.Revision + 1, UpdatedAt = DateTimeOffset.UtcNow };
+            var candidate = Choice with { Revision = contentToken is null ? Choice.Revision : Choice.Revision + 1, UpdatedAt = NowUtc() };
             var saved = await store.SaveAsync(candidate, contentToken, cancellationToken);
             Choice = saved.Choice; contentToken = saved.ContentToken; IsDirty = false;
             Message = $"Entwurf gespeichert (Revision {Choice.Revision}) – nicht eingereicht.";

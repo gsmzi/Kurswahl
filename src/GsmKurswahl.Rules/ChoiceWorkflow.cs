@@ -47,7 +47,9 @@ public static class ChoiceWorkflow
                 && (profile.Prerequisites.PermanentSportExemption == Knowledge.Yes || profile.Prerequisites.SportExemptSemesters is { Length: > 0 }))
             && !(o.SubjectId is "ETH" or "ER" or "KR" && profile?.Status == ProfileStatus.Verified
                 // A change against class 10 stays possible with an assessment (AGVO §21 Abs.2 Nr.4/5); reported as AGVO-RELIGION.
-                && profile.Prerequisites.ReligionEthicsExamPermission == Knowledge.No)
+                // An explicit exam denial for a switched subject never blocks the confirmed grade-10 subject itself.
+                && profile.Prerequisites.ReligionEthicsExamPermission == Knowledge.No
+                && profile.Prerequisites.ReligionEthicsGrade10 != o.SubjectId)
             && OralSemesters(choice, o.SubjectId).All(h => o.Schedule.Any(s => s.Semester == h)))
             .Select(o => o.SubjectId).Distinct()];
 
@@ -120,8 +122,13 @@ public static class ChoiceWorkflow
     public static bool CountWithoutSeminar(ProfileContext profile) =>
         profile.Status == ProfileStatus.Verified && profile.Prerequisites.SportExemptSemesters is { Length: > 0 };
 
-    public static int CoursesForMinimum(CourseChoice choice, ProfileContext profile) =>
-        CountWithoutSeminar(profile) ? choice.Selections.Where(s => s.Type != CourseType.Seminar).Sum(s => s.Semesters.Length) : CountedCourses(choice);
+    public static int CoursesForMinimum(CourseChoice choice, ProfileContext profile)
+    {
+        if (!CountWithoutSeminar(profile)) return CountedCourses(choice);
+        var exempt = profile.Prerequisites.SportExemptSemesters ?? [];
+        return choice.Selections.Where(s => s.Type != CourseType.Seminar)
+            .Sum(s => s.SubjectId == "SP" ? s.Semesters.Count(h => !exempt.Contains(h)) : s.Semesters.Length);
+    }
 
     public static int CountedCourses(CourseChoice choice) => choice.Selections.Sum(s => s.Semesters.Length);
 

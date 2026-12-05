@@ -19,10 +19,11 @@ public sealed class ChoiceReconciliation(IAdministrationStore store, OfferCatalo
         {
             var records = students.Where(s => string.Equals(s.Student.ExternalStudentId, id, StringComparison.OrdinalIgnoreCase)).ToArray();
             var candidates = external.Where(e => string.Equals(e.StudentId, id, StringComparison.OrdinalIgnoreCase)).ToArray();
-            if (records.Length > 1 || candidates.Length > 1 || records.Any(s => s.Student.ExternalStudentId != id) || candidates.Any(e => e.StudentId != id))
-            { items.Add(new(id, ReconciliationKind.InvalidIdentity, null, null, null, null, "Mehrdeutige ID; keine Zuordnung über Namen.")); continue; }
+            if (string.IsNullOrWhiteSpace(id) || id.IndexOfAny(['/', '\\']) >= 0 || records.Length > 1 || candidates.Length > 1)
+            { items.Add(new(id, ReconciliationKind.InvalidIdentity, null, null, null, null, string.IsNullOrWhiteSpace(id) || id.IndexOfAny(['/', '\\']) >= 0 ? "Ungültige ID; keine Zuordnung." : "Mehrdeutige ID; keine Zuordnung über Namen.")); continue; }
             var record = records.SingleOrDefault(); var candidate = candidates.SingleOrDefault();
-            var current = record is null ? null : store.History(id).LastOrDefault();
+            var canonicalId = record?.Student.ExternalStudentId ?? candidate!.StudentId;
+            var current = record is null ? null : store.History(canonicalId).LastOrDefault();
             if (candidate is not null && candidate.GraduationYear != catalog.GraduationYear) throw new ArgumentException("Abweichender Jahrgang.");
 
             if (record is null && candidate is not null)
@@ -31,7 +32,7 @@ public sealed class ChoiceReconciliation(IAdministrationStore store, OfferCatalo
                 var detail = info.Length > 0
                     ? $"Nur in ASV-Datei enthalten ({info})."
                     : "Neuzugang: zuerst Stammdaten mit Vorschau importieren und Voraussetzungen vervollständigen; danach Abgleich erneuern.";
-                items.Add(new(id, ReconciliationKind.OnlyExternal, null, null, candidate, null, detail));
+                items.Add(new(canonicalId, ReconciliationKind.OnlyExternal, null, null, candidate, null, detail));
                 continue;
             }
 
@@ -43,7 +44,7 @@ public sealed class ChoiceReconciliation(IAdministrationStore store, OfferCatalo
                     DepartureStatus.ExpectedDeparture => "In ASV-Datei nicht enthalten (in GSM-Kurswahl als voraussichtlicher Abgänger markiert).",
                     _ => "In ASV-Datei nicht enthalten. Keine Löschung oder Änderung."
                 };
-                items.Add(new(id, ReconciliationKind.OnlyInternal, record, current, null, null, detail));
+                items.Add(new(canonicalId, ReconciliationKind.OnlyInternal, record, current, null, null, detail));
                 continue;
             }
 
@@ -57,7 +58,7 @@ public sealed class ChoiceReconciliation(IAdministrationStore store, OfferCatalo
                 var detail = kind == ReconciliationKind.Identical
                     ? (notes.Length == 0 ? "Kurswahl und mündliche Planung stimmen vollständig überein." : "Deckungsgleich (mit Hinweis zu bilingualem Kurs).")
                     : string.Join(" · ", differences);
-                items.Add(new(id, kind, record, current, candidate, validation, detail)
+                items.Add(new(canonicalId, kind, record, current, candidate, validation, detail)
                 {
                     Differences = differences,
                     Notes = notes
@@ -71,7 +72,7 @@ public sealed class ChoiceReconciliation(IAdministrationStore store, OfferCatalo
             var genericDetail = genericKind == ReconciliationKind.Identical
                 ? "Belegungen identisch. Keine neue Revision."
                 : "Externe Belegungen ersetzen nach Einzelbestätigung die vollständige interne Belegung. Mündliche Planung bleibt erhalten; keine verbindliche Abgabe.";
-            items.Add(new(id, genericKind, record, current, candidate, validation, genericDetail));
+            items.Add(new(canonicalId, genericKind, record, current, candidate, validation, genericDetail));
         }
 
         foreach (var missing in missingIdentities.OrderBy(m => m.RowNumber))

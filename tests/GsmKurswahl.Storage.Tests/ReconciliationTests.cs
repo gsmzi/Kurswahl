@@ -31,7 +31,8 @@ public sealed class ReconciliationTests : IDisposable
         Assert.Equal(ReconciliationKind.OnlyInternal, preview.Items.Single(i => i.StudentId == "demo-002").Kind);
         Assert.Equal(ReconciliationKind.OnlyExternal, preview.Items.Single(i => i.StudentId == "demo-003").Kind);
         Assert.Single(store.History("demo-001")); Assert.Equal(2, store.Students().Length);
-        Assert.Single(service.Preview([External("DEMO-001")], Origin).Items, i => i.Kind == ReconciliationKind.InvalidIdentity);
+        Assert.Single(service.Preview([External(" ")], Origin).Items, i => i.Kind == ReconciliationKind.InvalidIdentity);
+        Assert.Equal(ReconciliationKind.Changed, service.Preview([External("DEMO-001")], Origin).Items.Single(i => i.StudentId == "demo-001").Kind);
         Assert.Throws<InvalidOperationException>(() => service.Confirm(preview, "demo-001", false, "Test"));
         Assert.Throws<InvalidOperationException>(() => service.Confirm(preview, "demo-003", true, "Test"));
         Assert.Contains(service.Preview([External(), External()], Origin).Items, i => i.Kind == ReconciliationKind.InvalidIdentity);
@@ -136,5 +137,25 @@ public sealed class ReconciliationTests : IDisposable
         var confirmed = service.Confirm(service.Preview([changedOral], Origin), "demo-001", true, "Mündliche Planung abgeglichen");
         Assert.Equal(new[] { "G", "M" }, confirmed.Snapshot.PlannedOralSubjects);
         Assert.Contains(confirmed.Snapshot.Selections, s => s.OfferId == "BIO-LF-BILI" && s.Variant == CourseVariant.Bilingual);
+    }
+
+    [Fact]
+    public void MixedCaseUuidReconcilesAgainstStoredLowercaseUuidWithoutInvalidIdentity()
+    {
+        var lower = "00000000-0000-0000-0000-00000000abcd";
+        var upper = "00000000-0000-0000-0000-00000000ABCD";
+        var workspace = new TeacherWorkspace(root);
+        workspace.Create(catalog, "Oberstufenberatung");
+        using var store = workspace.OpenActive();
+        store.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), lower, "Muster, Anna", "10a", 2029, DepartureStatus.Active, PriorEducation.Unknown),
+            "", "", true, 1, "Oberstufenberatung", DateTimeOffset.UtcNow, null), null);
+        new TeacherSession(store, catalog, "Oberstufenberatung").Save(TestData.Choice with { StudentId = lower }, null, RevisionSource.TeacherEdit, "Ursprung");
+        var service = new ChoiceReconciliation(store, catalog, "Oberstufenberatung");
+        var preview = service.Preview([External(upper)], Origin);
+        var item = Assert.Single(preview.Items);
+        Assert.Equal(ReconciliationKind.Changed, item.Kind);
+        Assert.Equal(lower, item.StudentId);
+        var confirmed = service.Confirm(preview, lower, true, "UUID-Abgleich");
+        Assert.Equal(lower, confirmed.StudentId);
     }
 }

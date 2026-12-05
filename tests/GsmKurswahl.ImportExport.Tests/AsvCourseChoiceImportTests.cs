@@ -217,4 +217,16 @@ public sealed class AsvCourseChoiceImportTests
         Assert.Equal("studentId", mixed["studentId"]);
         Assert.Equal("lastName", mixed["lastName"]);
     }
+
+    [Fact]
+    public void FourAndFivePrefixesAlsoMarkPlannedOralSubjects()
+    {
+        var catalog = FullCatalog();
+        var csv = ",Name mit Vornamen,ASV-ID,Fächer Kursstufe\r\n" +
+                  "KS1,\"Muster, Alex\",00000000-0000-0000-0000-000000000011,\"D [5];1-L-X-X-X-X;M [5];2-L-X-X-X-X;E [5];3-L-X-X-X-X;G [2];4-p-X-X-X-X;BIO [3];5-p-X-X-X-X;GEO [2];f-p-----X--;BK [2];x-p-X-X-X-X;ETH [2];x-p-X-X-X-X;SP [2];x-p-X-X-X-X;CH [3];x-p-X-X-X-X\"\r\n";
+        var imported = AsvCourseChoiceImport.Read(Encoding.UTF8.GetBytes(csv), "wahl.csv", catalog);
+        var row = Assert.Single(imported.Choices);
+        Assert.Equal(["G", "BIO"], row.PlannedOralSubjects.ToArray());
+        Assert.True(row.CompareOralSubjects);
+    }
 }

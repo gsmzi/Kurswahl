@@ -25,7 +25,7 @@ public static class AsvStudentImport
     private static readonly IReadOnlyDictionary<string, string> Religion = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     { ["ETH"] = "ETH", ["REV"] = "ER", ["RRK"] = "KR" };
     // Foreign languages attended in class 10 (ASV codes equal internal ids). English is always included by the rules.
-    private static readonly string[] Languages = ["E", "F", "L", "I", "GR"];
+    private static readonly string[] Languages = ["E", "F", "L", "I", "GR", "SPA", "RU", "POR"];
 
     public static readonly string[] OutputHeaders = ["studentId", "lastName", "firstName", "class", "year", "italian", "bridge", "imp", "bilingual", "religion", "languages"];
 

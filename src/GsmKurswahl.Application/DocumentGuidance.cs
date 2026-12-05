@@ -114,7 +114,8 @@ public static class DocumentGuidance
         var missingTaskSemesters = 0;
         foreach (var task in ChoiceWorkflow.Tasks(remaining, catalog, profile).Where(t => !t.IsSatisfied))
         {
-            missingTaskSemesters += task.Open * task.Semesters.Length;
+            if (!task.Id.StartsWith("PLAN-VARIANT-", StringComparison.Ordinal))
+                missingTaskSemesters += task.Open * task.Semesters.Length;
             var optionNames = task.OptionOfferIds
                 .Select(id => catalog.Offers.FirstOrDefault(o => o.Id == id))
                 .OfType<CourseOffer>()
@@ -134,7 +135,8 @@ public static class DocumentGuidance
         }
 
         var otherCourses = remaining.Selections.Where(s => s.Type != CourseType.Lf).Sum(s => s.Semesters.Length);
-        var projectedOther = otherCourses + missingRequiredSemesters + missingTaskSemesters;
+        var projectedTaskSemesters = missingLf > 0 ? Math.Max(0, missingTaskSemesters - missingLf * 4) : missingTaskSemesters;
+        var projectedOther = otherCourses + missingRequiredSemesters + projectedTaskSemesters;
         if (projectedOther < 30)
         {
             var missingExtra = 30 - projectedOther;
@@ -372,9 +374,9 @@ public static class DocumentGuidance
 
     private static string FormatRequiredMessage(RuleMessage message, OfferCatalog catalog)
     {
-        if (message.SubjectIds.Any(s => s is "BK" or "MU"))
+        if (message.SubjectIds.Length > 1 && message.SubjectIds.Any(s => s is "BK" or "MU"))
             return "Bildende Kunst oder Musik: Es fehlen durchgehend vier Halbjahreskurse (HJ 1–4) in einem der beiden Fächer.";
-        if (message.SubjectIds.Any(s => s is "ETH" or "ER" or "KR"))
+        if (message.SubjectIds.Length > 1 && message.SubjectIds.Any(s => s is "ETH" or "ER" or "KR"))
             return "Religion oder Ethik: In allen vier Halbjahren (HJ 1–4) muss Religion oder Ethik belegt sein.";
         if (message.SubjectIds.Length == 1)
         {

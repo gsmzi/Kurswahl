@@ -90,7 +90,10 @@ public static class StudentFolderCleanup
 
     private static void RemoveEmptyLock(FileStream lease)
     {
-        if (lease.Length == 0) File.Delete(lease.Name);
+        var path = lease.Name;
+        var empty = lease.Length == 0;
+        lease.Dispose();
+        if (empty && File.Exists(path)) File.Delete(path);
     }
 
     private static IEnumerable<string> RemoveProgram(SqliteAdministrationStore store, StudentRecord record)

@@ -21,6 +21,7 @@ public static class TableExport
         // Quote every cell and neutralize spreadsheet formulas, including leading whitespace.
         string Cell(string value)
         {
+            if (value == "-") return "\"-\"";
             if (value.TrimStart().FirstOrDefault() is '=' or '+' or '-' or '@' || value.StartsWith('\t') || value.StartsWith('\r')) value = "'" + value;
             return "\"" + value.Replace("\"", "\"\"") + "\"";
         }
@@ -45,11 +46,41 @@ public static class TableExport
             Add("xl/workbook.xml", new(new XElement(ns + "workbook", new XElement(ns + "sheets", new XElement(ns + "sheet", new XAttribute("name", "Export"), new XAttribute("sheetId", "1"), new XAttribute(rel + "id", "rId1"))))));
             Add("xl/_rels/workbook.xml.rels", new(new XElement(pkg + "Relationships", new XElement(pkg + "Relationship", new XAttribute("Id", "rId1"), new XAttribute("Type", rel.NamespaceName + "/worksheet"), new XAttribute("Target", "worksheets/sheet1.xml")))));
             string Column(int index) { var result = ""; for (var n = index + 1; n > 0; n = (n - 1) / 26) result = (char)('A' + (n - 1) % 26) + result; return result; }
-            Add("xl/worksheets/sheet1.xml", new(new XElement(ns + "worksheet", new XElement(ns + "sheetData",
-                new[] { table.Headers }.Concat(table.Rows).Select((row, r) => new XElement(ns + "row", new XAttribute("r", r + 1),
-                    row.Select((value, c) => new XElement(ns + "c", new XAttribute("r", Column(c) + (r + 1)), new XAttribute("t", "inlineStr"),
-                        new XElement(ns + "is", new XElement(ns + "t", new XAttribute(XNamespace.Xml + "space", "preserve"), value))))))))));
+            Add("xl/worksheets/sheet1.xml", new XDocument(
+                new XElement(ns + "worksheet",
+                    new XElement(ns + "sheetData",
+                        new[] { table.Headers }.Concat(table.Rows).Select((row, r) =>
+                            new XElement(ns + "row", new XAttribute("r", r + 1),
+                                row.Select((value, c) =>
+                                    new XElement(ns + "c",
+                                        new XAttribute("r", Column(c) + (r + 1)),
+                                        new XAttribute("t", "inlineStr"),
+                                        new XElement(ns + "is",
+                                            new XElement(ns + "t", new XAttribute(XNamespace.Xml + "space", "preserve"), StripInvalidXmlChars(value)))))))))));
         }
         return output.ToArray();
+    }
+
+    internal static string StripInvalidXmlChars(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return string.Empty;
+        var chars = new List<char>(value.Length);
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (char.IsHighSurrogate(c))
+            {
+                if (i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+                {
+                    chars.Add(c);
+                    chars.Add(value[++i]);
+                }
+                continue;
+            }
+            if (char.IsLowSurrogate(c)) continue;
+            if (c == '\t' || c == '\n' || c == '\r' || (c >= 0x20 && c <= 0xD7FF) || (c >= 0xE000 && c <= 0xFFFD))
+                chars.Add(c);
+        }
+        return new string(chars.ToArray());
     }
 }

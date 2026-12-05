@@ -17,6 +17,7 @@ public static class TeacherDashboardBuilder
         {
             var r = state.Record; var profile = store.LatestProfile(r.Student.ExternalStudentId)?.Profile;
             if (profile is null || profile.GraduationYear != r.Student.GraduationYear
+                || !string.Equals(profile.WindowsUsername, r.WindowsUsername, StringComparison.Ordinal)
                 || JsonSerializer.Serialize(profile.Prerequisites, DocumentJson.Options) != JsonSerializer.Serialize(r.Student.Prerequisites, DocumentJson.Options))
             { issue++; continue; }
             var last = logs.LastOrDefault(l => l.StudentId == r.Student.ExternalStudentId && l.ProfileRevision == profile.ProfileRevision);

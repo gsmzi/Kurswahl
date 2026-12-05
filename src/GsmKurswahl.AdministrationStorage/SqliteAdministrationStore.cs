@@ -46,14 +46,15 @@ public sealed partial class SqliteAdministrationStore : IAdministrationStore, IP
         // lease below keeps a second program instance – also on another computer – away from the same database.
         if (createNew) Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         lease = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString());
         try
         {
+            db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString());
             if (createNew)
             {
                 using var reserved = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             }
             db.Open();
+            Execute("PRAGMA busy_timeout=5000;");
             if (createNew)
                 Execute("BEGIN IMMEDIATE;" + Schema1 + $"PRAGMA application_id={ApplicationId}; PRAGMA user_version={CurrentSchema}; COMMIT;");
             Check(db);
@@ -61,7 +62,7 @@ public sealed partial class SqliteAdministrationStore : IAdministrationStore, IP
             Execute("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;");
             CreateAppendOnlyTriggers();
         }
-        catch { db.Dispose(); lease.Dispose(); throw; }
+        catch { db?.Dispose(); lease.Dispose(); throw; }
     }
     /// <summary>Accepts an existing administration database in format 1.0; everything else is rejected unchanged.</summary>
     internal static void Check(SqliteConnection connection)
@@ -106,10 +107,10 @@ public sealed partial class SqliteAdministrationStore : IAdministrationStore, IP
     public void SaveStudent(StudentRecord record, int? expectedVersion)
     {
         if (record.SchemaVersion != SchemaVersions.StudentRecord || record.Version != (expectedVersion ?? 0) + 1 || string.IsNullOrWhiteSpace(record.Actor)
-            || !record.Student.ExternalStudentId.StartsWith("demo-", StringComparison.Ordinal) || record.Student.Id == Guid.Empty
+            || string.IsNullOrWhiteSpace(record.Student.ExternalStudentId) || record.Student.Id == Guid.Empty
             || record.Student.GraduationYear is < 2000 or > 2200 || string.IsNullOrWhiteSpace(record.Student.DisplayName)
             || !Enum.IsDefined(record.Student.Departure))
-            throw new ArgumentException("Ungültige Stammdaten; dieser Entwicklungsstand erlaubt nur synthetische demo-IDs.");
+            throw new ArgumentException("Ungültige Stammdaten.");
         ModelGuard.PriorEducation(record.Student.Prerequisites);
         if (Path.IsPathFullyQualified(record.HomeDirectory)) record = record with { HomeDirectory = Path.GetFullPath(record.HomeDirectory) };
         var all = Students();

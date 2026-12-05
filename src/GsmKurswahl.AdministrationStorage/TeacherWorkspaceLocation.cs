@@ -29,12 +29,14 @@ public sealed class TeacherWorkspaceLocation(string settingsDirectory)
         var now = File.Exists(PathName) ? File.ReadAllBytes(PathName) : null;
         if ((before is null) != (now is null) || before is not null && !before.SequenceEqual(now!)) throw new IOException("Speicherort inzwischen geändert.");
         var temp = PathName + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var committed = false;
         try
         {
             using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             { output.Write(JsonSerializer.SerializeToUtf8Bytes(new Location(1, Path.GetFullPath(root)), DocumentJson.Options)); output.Flush(true); }
-            if (before is null) File.Move(temp, PathName); else File.Replace(temp, PathName, null);
+            WorkspaceTransfer.AdministrationFileIO.ReplaceWithRetry(temp, PathName, PathName + ".bak");
+            committed = true;
         }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
+        finally { if (!committed && File.Exists(temp)) try { File.Delete(temp); } catch { } }
     }
 }

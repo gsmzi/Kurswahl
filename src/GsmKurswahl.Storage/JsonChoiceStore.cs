@@ -13,8 +13,19 @@ public sealed class AtomicFileCommitter : IFileCommitter
 {
     public void Commit(string temporaryPath, string targetPath, bool exists)
     {
-        if (exists) File.Replace(temporaryPath, targetPath, targetPath + ".bak");
-        else File.Move(temporaryPath, targetPath, overwrite: false);
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                if (exists || File.Exists(targetPath)) File.Replace(temporaryPath, targetPath, targetPath + ".bak");
+                else File.Move(temporaryPath, targetPath, overwrite: false);
+                return;
+            }
+            catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(40 * (1 << attempt));
+            }
+        }
     }
 }
 
@@ -89,7 +100,7 @@ public sealed class JsonChoiceStore : IChoiceStore
         }
         finally
         {
-            if (File.Exists(temporary)) File.Delete(temporary);
+            if (File.Exists(temporary)) try { File.Delete(temporary); } catch { }
         }
     }
 

@@ -53,4 +53,29 @@ public sealed class ChoiceTableTests
         var xlsx = StudentTableImport.Xlsx(new MemoryStream(TableExport.Xlsx(table)));
         Assert.Equal("=1+1", xlsx.Rows[0][0]);
     }
+
+    [Fact]
+    public void CsvPreservesPlainDashAndExportsStripInvalidXmlControlChars()
+    {
+        var table = new ExportTable(["value"], [["-"], ["-1+1"], ["A\u0001B\u000BC\nD"]]);
+        var csvText = Encoding.UTF8.GetString(TableExport.Csv(table));
+        var csv = StudentTableImport.Csv(csvText);
+        Assert.Equal("-", csv.Rows[0][0]);
+        Assert.Equal("'-1+1", csv.Rows[1][0]);
+
+        var xlsx = StudentTableImport.Xlsx(new MemoryStream(TableExport.Xlsx(table)));
+        Assert.Equal("-", xlsx.Rows[0][0]);
+        Assert.Equal("ABC\nD", xlsx.Rows[2][0]);
+
+        var student = new StudentRecord(SchemaVersions.StudentRecord,
+            new(Guid.NewGuid(), "demo-xml", "Muster\u0001, Anna\u000B", "10a", 2029, DepartureStatus.Active, PriorEducation.Unknown),
+            "", "", true, 1, "Oberstufenberatung", DateTimeOffset.UtcNow, null);
+        var item = new ReselectionPrintItem(student, TestData.Choice with { StudentId = "demo-xml" }, ["BIO-LF"])
+        {
+            Steps = [new("Hinweis\u0001", "Text\u0007mit Steuerzeichen", "Option\u000B1")],
+            SummaryNote = "Fertig\u0002"
+        };
+        var docx = ReselectionWord.Render([item], TestData.WorkflowCatalog);
+        Assert.NotEmpty(docx);
+    }
 }

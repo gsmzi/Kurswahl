@@ -58,6 +58,12 @@ public class KurswahltestWebParityTests
         var catalogJs = File.ReadAllText(Path.Combine(webDir, "catalog.js"), Encoding.UTF8);
         Assert.Contains("window.GSM_DEFAULT_CATALOG", catalogJs);
         Assert.Contains(demoCatalog.Version, catalogJs);
+        var catalogFromJsJson = RunNodeInline(
+            $"const window = {{}};\n{catalogJs}\nprocess.stdout.write(JSON.stringify(window.GSM_DEFAULT_CATALOG));");
+        var catalogFromJs = JsonDocuments.ReadCatalog(Encoding.UTF8.GetBytes(catalogFromJsJson));
+        Assert.Equal(
+            JsonSerializer.Serialize(demoCatalog, DocumentJson.Options),
+            JsonSerializer.Serialize(catalogFromJs, DocumentJson.Options));
 
         var appJs = File.ReadAllText(Path.Combine(webDir, "kurswahltest.js"), Encoding.UTF8);
         Assert.Contains("Wenn du möchtest, kannst du sie als unverbindlichen Kontrollbogen drucken oder als PDF speichern.", appJs);
@@ -81,6 +87,8 @@ public class KurswahltestWebParityTests
             BuildSportExemptionAndSiaScenario(demoCatalog),
             BuildReligionSwitchAndBfLfPromotionScenario(demoCatalog),
             BuildItalianProfileScenario(demoCatalog),
+            BuildAuditEdgeCasesScenario(demoCatalog),
+            BuildOfficialModeTrustScenario(demoCatalog),
             BuildRandomWalkScenario(demoCatalog, seed: 20261116, steps: 45),
             BuildRandomWalkScenario(demoCatalog, seed: 20261117, steps: 45),
             BuildRandomWalkScenario(demoCatalog, seed: 20261118, steps: 45)
@@ -322,9 +330,94 @@ public class KurswahltestWebParityTests
         return new($"RandomWalk_{seed}", catalog, actions);
     }
 
+    private static ScenarioRun BuildAuditEdgeCasesScenario(OfferCatalog catalog) => new(
+        "AuditEdgeCases",
+        catalog,
+        [
+            // 1. Knowledge.Unknown + 0 languages + unknown INF -> AGVO-LANGUAGE-SCIENCE
+            ActionItem.SetPrerequisites(new PriorEducation(Knowledge.No, Knowledge.Unknown, Knowledge.Unknown, Knowledge.No, "ETH", [])
+            {
+                ContinuedLanguages = [],
+                ReligionEthicsPermission = Knowledge.Yes,
+                ReligionEthicsExamPermission = Knowledge.Yes,
+                PermanentSportExemption = Knowledge.No
+            }),
+            ActionItem.NextStep(),
+            ActionItem.SetSelection("D-LF", [1, 2, 3, 4]),
+            ActionItem.SetSelection("M-LF", [1, 2, 3, 4]),
+            ActionItem.SetSelection("CH-LF", [1, 2, 3, 4]),
+            ActionItem.NextStep(),
+            ActionItem.SetOral("G", true),
+            ActionItem.SetOral("BK", true),
+            ActionItem.NextStep(),
+            ActionItem.SetSelection("GK-BF", [1, 2, 3, 4]),
+            ActionItem.SetSelection("GEO-BF", [3, 4]),
+            ActionItem.SetSelection("ETH-BF", [1, 2, 3, 4]),
+            ActionItem.SetSelection("BIO-BF", [1, 2, 3, 4]),
+            ActionItem.SetSelection("PH-BF", [1, 2, 3, 4]),
+            ActionItem.SetSelection("SP-BF", [1, 2, 3, 4]),
+            ActionItem.NextStep(),
+
+            // 2. ExamPermission == No keeps grade 10 KR oral candidate, blocks ETH; SP exempt [1,2] + SIA shrinks CoursesForMinimum
+            ActionItem.SetPrerequisites(new PriorEducation(Knowledge.No, Knowledge.No, Knowledge.No, Knowledge.Yes, "KR", [1, 2])
+            {
+                ContinuedLanguages = ["E", "F"],
+                ReligionEthicsPermission = Knowledge.Yes,
+                ReligionEthicsExamPermission = Knowledge.No,
+                PermanentSportExemption = Knowledge.Yes
+            }),
+            ActionItem.SetSelection("ETH-BF", []),
+            ActionItem.SetSelection("KR-BF", [1, 2, 3, 4]),
+            ActionItem.SetSelection("SIA-SK", [1, 2]),
+            ActionItem.GoToStep(2),
+            ActionItem.SetOral("BK", false),
+            ActionItem.SetOral("KR", true),
+            ActionItem.SetSelection("KR-BF", []),
+            ActionItem.SetSelection("ETH-BF", [1, 2, 3, 4]),
+
+            // 3. Approved religion switch KR (1,2) + ETH (3,4) + full sport exemption + BIO bilingual switch while oral
+            ActionItem.SetPrerequisites(new PriorEducation(Knowledge.No, Knowledge.No, Knowledge.No, Knowledge.Yes, "KR", [1, 2, 3, 4])
+            {
+                ContinuedLanguages = ["E", "F"],
+                ReligionEthicsPermission = Knowledge.Yes,
+                ReligionEthicsExamPermission = Knowledge.Yes,
+                PermanentSportExemption = Knowledge.Yes
+            }),
+            ActionItem.SetSelection("SP-BF", []),
+            ActionItem.SetSelection("SIA-SK", []),
+            ActionItem.SetSelection("BIO-BF", []),
+            ActionItem.GoToStep(1),
+            ActionItem.SetSelection("CH-LF", []),
+            ActionItem.SetSelection("E-LF", [1, 2, 3, 4]),
+            ActionItem.NextStep(),
+            ActionItem.SetOral("KR", false),
+            ActionItem.SetOral("G", false),
+            ActionItem.SetOral("G", true),
+            ActionItem.SetOral("BIO", true),
+            ActionItem.NextStep(),
+            ActionItem.ChooseTask("PLAN-VARIANT-BIO", "BIO-BF-BILI", true),
+            ActionItem.SetSelection("PH-BF", []),
+            ActionItem.ChooseTask("PLAN-AREA-SCIENCE", "BIO-BF", true),
+            ActionItem.SetSelection("CH-BF", [1, 2, 3, 4]),
+            ActionItem.SetSelection("PH-BF", [1, 2, 3, 4]),
+            ActionItem.SetSelection("F-BF", [1, 2, 3, 4]),
+            ActionItem.SetSelection("KR-BF", [1, 2]),
+            ActionItem.SetSelection("ETH-BF", [3, 4]),
+            ActionItem.NextStep()
+        ]);
+
+    private static ScenarioRun BuildOfficialModeTrustScenario(OfferCatalog catalog) => new(
+        "OfficialModeTrust",
+        catalog,
+        [
+            ActionItem.SetSelection("D-LF", [1, 2, 3, 4]),
+            ActionItem.SetPrerequisites(PriorEducation.Unknown)
+        ],
+        AllowSelfService: false);
+
     private static List<StepSnapshot> RunInCSharp(ScenarioRun scenario)
     {
-        var session = new StudentSession(scenario.Catalog, "demo-testversion", new NullChoiceStore(), allowSelfServicePrerequisites: true);
+        var session = new StudentSession(scenario.Catalog, "demo-testversion", new NullChoiceStore(), allowSelfServicePrerequisites: scenario.AllowSelfService);
         var results = new List<StepSnapshot>(scenario.Actions.Count);
         foreach (var action in scenario.Actions)
         {
@@ -376,6 +469,8 @@ public class KurswahltestWebParityTests
             FirstStep: session.FirstStep,
             StepError: session.StepError,
             CountedCourses: session.CountedCourses,
+            CoursesForMinimum: GsmKurswahl.Rules.ChoiceWorkflow.CoursesForMinimum(session.Choice, session.Profile),
+            PlannedOralSubjects: [.. session.Choice.PlannedOralSubjects],
             LfChangeMessage: session.LfChangeMessage,
             AutomaticMessage: session.AutomaticMessage,
             Availabilities: [.. session.Catalog.Offers.Select(o =>
@@ -423,6 +518,7 @@ public class KurswahltestWebParityTests
             {
                 name = s.Name,
                 catalog = s.Catalog,
+                allowSelfServicePrerequisites = s.AllowSelfService,
                 actions = s.Actions
             }).ToArray();
             File.WriteAllText(inputPath, JsonSerializer.Serialize(payload, DocumentJson.Options), new UTF8Encoding(false));
@@ -448,6 +544,8 @@ function capture(session, error) {
     firstStep: session.firstStep,
     stepError: session.stepError,
     countedCourses: session.countedCourses,
+    coursesForMinimum: api.ChoiceWorkflow.coursesForMinimum(session.choice, session.profile),
+    plannedOralSubjects: session.choice.plannedOralSubjects.slice(),
     lfChangeMessage: session.lfChangeMessage,
     automaticMessage: session.automaticMessage,
     availabilities: session.catalog.offers.map((o) => {
@@ -503,7 +601,7 @@ function capture(session, error) {
 }
 
 const out = scenarios.map((sc) => {
-  const session = api.createSession(sc.catalog, { allowSelfServicePrerequisites: true });
+  const session = api.createSession(sc.catalog, { allowSelfServicePrerequisites: sc.allowSelfServicePrerequisites !== false });
   return sc.actions.map((a) => {
     let err = null;
     try {
@@ -557,6 +655,8 @@ process.stdout.write(JSON.stringify(out));
         Assert.Equal(cs.FirstStep, js.FirstStep);
         Assert.True(cs.StepError == js.StepError, $"{ctx}: StepError C#='{cs.StepError}' vs JS='{js.StepError}'");
         Assert.True(cs.CountedCourses == js.CountedCourses, $"{ctx}: CountedCourses C#={cs.CountedCourses} vs JS={js.CountedCourses}");
+        Assert.True(cs.CoursesForMinimum == js.CoursesForMinimum, $"{ctx}: CoursesForMinimum C#={cs.CoursesForMinimum} vs JS={js.CoursesForMinimum}");
+        Assert.Equal(cs.PlannedOralSubjects, js.PlannedOralSubjects);
         Assert.True(cs.LfChangeMessage == js.LfChangeMessage, $"{ctx}: LfChangeMessage C#='{cs.LfChangeMessage}' vs JS='{js.LfChangeMessage}'");
         Assert.True(cs.AutomaticMessage == js.AutomaticMessage, $"{ctx}: AutomaticMessage C#='{cs.AutomaticMessage}' vs JS='{js.AutomaticMessage}'");
         Assert.Equal(cs.Availabilities, js.Availabilities);
@@ -591,7 +691,30 @@ process.stdout.write(JSON.stringify(out));
             Task.FromResult(new StoredChoice(choice, "mem"));
     }
 
-    private sealed record ScenarioRun(string Name, OfferCatalog Catalog, List<ActionItem> Actions);
+    private static string RunNodeInline(string script)
+    {
+        var psi = new ProcessStartInfo("node", "-")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardInputEncoding = new UTF8Encoding(false),
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("node konnte nicht gestartet werden.");
+        proc.StandardInput.Write(script);
+        proc.StandardInput.Close();
+        var stdout = proc.StandardOutput.ReadToEnd();
+        var stderr = proc.StandardError.ReadToEnd();
+        proc.WaitForExit();
+        Assert.True(proc.ExitCode == 0, $"Node.js-Fehler (Exit {proc.ExitCode}): {stderr}");
+        return stdout;
+    }
+
+    private sealed record ScenarioRun(string Name, OfferCatalog Catalog, List<ActionItem> Actions, bool AllowSelfService = true);
 
     private sealed record ActionItem(
         string Op,
@@ -644,6 +767,8 @@ process.stdout.write(JSON.stringify(out));
         int FirstStep,
         string? StepError,
         int CountedCourses,
+        int CoursesForMinimum,
+        string[] PlannedOralSubjects,
         string LfChangeMessage,
         string AutomaticMessage,
         AvailabilitySnap[] Availabilities,

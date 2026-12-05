@@ -297,5 +297,50 @@ public sealed class AdministrationTests : IDisposable
         store.SaveStudent(current with { Version = 2, Student = current.Student with { Prerequisites = PriorEducation.Unknown with { InformaticsImp = Knowledge.Yes } } }, 1);
         Assert.True(StudentImportService.HasManualCorrections(store, store.Students().Single()));
     }
+
+    [Fact]
+    public void PartialReimportPreservesManualEditsConfirmedDirectoryVariantAndDetectsUsernameProfileChange()
+    {
+        using var store = SqliteAdministrationStore.CreateNew(DbPath);
+        var manualPrereq = new PriorEducation(Knowledge.No, Knowledge.Yes, Knowledge.No, Knowledge.No, "KR", [1, 2])
+        {
+            ContinuedLanguages = ["E", "F"],
+            ReligionEthicsPermission = Knowledge.Yes,
+            ReligionEthicsExamPermission = Knowledge.No,
+            PermanentSportExemption = Knowledge.Yes
+        };
+        var homeDir = Path.Combine(root, "homes", "10a", "Muster.Anna2");
+        var initial = new StudentRecord(SchemaVersions.StudentRecord,
+            new(Guid.NewGuid(), "demo-001", "Muster, Anna", "10a", 2029, DepartureStatus.ExpectedDeparture, manualPrereq),
+            "anna.muster", homeDir, true, 1, "Oberstufenberatung", DateTimeOffset.UtcNow, null);
+        store.SaveStudent(initial, null);
+
+        var distributor = new ProfileDistribution(store);
+        var issued = distributor.Issue(initial);
+        var asvCandidate = new StudentRecord(SchemaVersions.StudentRecord,
+            new(Guid.NewGuid(), "demo-001", "Muster, Anna", "10a", 2029, DepartureStatus.Active,
+                new PriorEducation(Knowledge.No, Knowledge.No, Knowledge.No, Knowledge.No, "KR", []) { ContinuedLanguages = ["E", "F", "SPA"] }),
+            "", "10a/Muster.Anna", false, 1, "Oberstufenberatung", DateTimeOffset.UtcNow,
+            new("asv.csv", "h1", "asv-gsm-kurswahl-v1", DateTimeOffset.UtcNow, "Oberstufenberatung"));
+        Assert.Equal("Voraussetzungen", StudentImportService.Differences(initial, asvCandidate));
+        Assert.True(StudentImportService.Confirm(store, asvCandidate, 1, true));
+        var merged = store.Students().Single();
+        Assert.True(merged.MappingConfirmed);
+        Assert.Equal("anna.muster", merged.WindowsUsername);
+        Assert.Equal(homeDir, merged.HomeDirectory);
+        Assert.Equal(DepartureStatus.ExpectedDeparture, merged.Student.Departure);
+        Assert.Equal([1, 2], merged.Student.Prerequisites.SportExemptSemesters);
+        Assert.Equal(Knowledge.Yes, merged.Student.Prerequisites.ReligionEthicsPermission);
+        Assert.Equal(Knowledge.No, merged.Student.Prerequisites.ReligionEthicsExamPermission);
+        Assert.Equal(Knowledge.Yes, merged.Student.Prerequisites.PermanentSportExemption);
+        Assert.Equal(["E", "F", "SPA"], merged.Student.Prerequisites.ContinuedLanguages.ToArray());
+
+        var renamedUser = merged with { Version = 3, WindowsUsername = "anna.neu" };
+        store.SaveStudent(renamedUser, 2);
+        Assert.Equal("veraltet", distributor.Distribute(renamedUser, issued).Status);
+        var summary = TeacherDashboardBuilder.Build(store, new TeacherSession(store, TestData.WorkflowCatalog, "Oberstufenberatung"));
+        Assert.Equal(1, summary.ProfilesToIssue);
+    }
+
     public void Dispose() => Directory.Delete(root, true);
 }

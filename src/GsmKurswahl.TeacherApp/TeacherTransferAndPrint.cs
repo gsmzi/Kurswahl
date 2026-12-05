@@ -155,10 +155,41 @@ public sealed partial class TeacherWindow
         Intro(panel, "Transportstand prüfen", $"Abitur {manifest.Year.Catalog.GraduationYear} · gesichert {manifest.CreatedAt.LocalDateTime:g} · Angebot {manifest.Year.Catalog.Version}");
         panel.Children.Add(Text(targetWorkspaceRoot is not null
             ? $"Dieser Stand stammt aus dem mitgelieferten Paket und wird lokal im Unterordner „{Path.GetFileName(targetWorkspaceRoot)}“ geöffnet. Nach dem Verteilen und abschließenden Einsammeln im pädagogischen Netz bitte die Rück-Transportdatei für das Verwaltungsnetz sichern und danach den gesamten Paketordner wieder löschen."
-            : "Dieser Stand wird als neuer lokaler Verwaltungsbestand geöffnet. Der bisherige Bestand bleibt erhalten. Es erfolgt keine Zusammenführung; nach der Übernahme nur mit dem neuen Stand weiterarbeiten."));
+            : workspace is not null
+                ? $"Dieser Stand wird für Abitur {manifest.Year.Catalog.GraduationYear} direkt in die aktuelle Arbeitsmappe übernommen. Alle übrigen Abiturjahrgänge bleiben unverändert erhalten. Ein bereits vorhandener Stand dieses Jahrgangs wird zuvor automatisch als .gsm-transfer im Unterordner „Sicherungen“ gesichert."
+                : "Dieser Stand wird als neuer lokaler Verwaltungsbestand geöffnet. Der bisherige Bestand bleibt erhalten."));
         panel.Children.Add(Primary(Button("Transportstand übernehmen und öffnen", () =>
         {
             if (collecting) throw new InvalidOperationException("Einsammeln läuft noch. Bitte kurz warten.");
+            if (targetWorkspaceRoot is null && workspace is not null)
+            {
+                var released = false;
+                try
+                {
+                    WorkspaceTransfer.ImportInto(workspace, path, manifest, () =>
+                    {
+                        released = true;
+                        collectionTimer.Stop();
+                        store?.Dispose();
+                        store = null;
+                        session = null;
+                    });
+                }
+                catch
+                {
+                    if (released && store is null) OpenActiveYear();
+                    throw;
+                }
+                OpenActiveYear();
+                if (workspace.Active?.Step == YearSetupStep.Complete && store is not null && session is not null)
+                {
+                    var summary = TeacherDashboardBuilder.Build(store, session);
+                    if (summary.Students > 0 && summary.Delivered < summary.Students)
+                        ShowPage("profiles");
+                }
+                SetStatus($"Transportstand für Abitur {manifest.Year.Catalog.GraduationYear} in die Arbeitsmappe übernommen. Vor Verteilung/Einsammeln das Schülerlaufwerk prüfen; bisherige Stände wurden gesichert.", FeedbackKind.Success);
+                return;
+            }
             var root = targetWorkspaceRoot ?? Path.Combine(TeacherWorkspace.DefaultRoot, "Netzwechsel", $"Abitur-{manifest.Year.Catalog.GraduationYear}-" + Guid.NewGuid().ToString("N"));
             if (targetWorkspaceRoot is not null && Directory.Exists(root) && !Directory.EnumerateFileSystemEntries(root).Any())
                 Directory.Delete(root);
@@ -186,8 +217,15 @@ public sealed partial class TeacherWindow
     private static void WriteNew(string path, byte[] bytes)
     {
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try { using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { stream.Write(bytes); stream.Flush(true); } File.Move(temp, path, false); }
-        finally { File.Delete(temp); }
+        var moved = false;
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { stream.Write(bytes); stream.Flush(true); }
+            if (File.Exists(path)) File.Replace(temp, path, path + ".bak");
+            else File.Move(temp, path, false);
+            moved = true;
+        }
+        finally { if (!moved && File.Exists(temp)) File.Delete(temp); }
     }
     private async Task PrintPlanning(PlanningDocument document)
     {

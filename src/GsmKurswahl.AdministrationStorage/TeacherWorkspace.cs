@@ -46,7 +46,7 @@ public sealed class TeacherWorkspace
         foreach (var year in value.Years)
         {
             ModelGuard.Catalog(year.Catalog);
-            if (!year.Catalog.IsDemo || !Enum.IsDefined(year.Step) || !Path.IsPathFullyQualified(year.DatabasePath) || string.IsNullOrWhiteSpace(year.Actor))
+            if (!Enum.IsDefined(year.Step) || !Path.IsPathFullyQualified(year.DatabasePath) || string.IsNullOrWhiteSpace(year.Actor))
                 throw new InvalidDataException("Ungültige Jahrgangseinstellungen.");
         }
         return value;
@@ -70,13 +70,15 @@ public sealed class TeacherWorkspace
         using var lease = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         if (Token(Read(path)) != token) throw new IOException("Jahrgangsverwaltung inzwischen geändert. Anwendung neu öffnen.");
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var committed = false;
         try
         {
             using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { output.Write(bytes); output.Flush(true); }
-            if (token is null) File.Move(temp, path); else File.Replace(temp, path, null);
+            WorkspaceTransfer.AdministrationFileIO.ReplaceWithRetry(temp, path, path + ".bak");
+            committed = true;
             Document = value; token = Token(bytes);
         }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
+        finally { if (!committed && File.Exists(temp)) try { File.Delete(temp); } catch { } }
     }
     public void Create(OfferCatalog catalog, string actor)
     {

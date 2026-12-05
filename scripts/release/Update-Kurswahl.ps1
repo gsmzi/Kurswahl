@@ -7,7 +7,7 @@
     2. entpackt es in einen Prüfordner und prüft alle Dateien gegen SHA256.json,
     3. bricht ab, solange das Lehrerprogramm läuft (Startsperre lehrerprogramm.sperre, auch an anderen Rechnern),
     4. verschiebt TeacherApp/StudentApp/docs in "Sicherung\<alte Version>_<Zeit>" und setzt die neuen Ordner ein,
-    5. übernimmt eine vorhandene TeacherApp\schulvorgaben.json (Schulvorgaben bleiben erhalten),
+    5. übernimmt vorhandene TeacherApp\schulvorgaben.json und StudentApp\appsettings.json (Schulvorgaben bleiben erhalten),
     6. prüft die eingesetzten Dateien erneut, protokolliert in Updates\update-protokoll.txt und legt das ZIP
        unter Updates\eingespielt ab. Bei einem Fehler wird der vorherige Stand wiederhergestellt.
   Verwaltungsdaten (Datenbank, Arbeitsstand, Schülerordner) liegen nicht im Programmordner und bleiben unberührt.
@@ -120,6 +120,8 @@ try {
     $verschoben = @()
     $schulvorgaben = Join-Path $Stammordner 'TeacherApp\schulvorgaben.json'
     $behalteVorgaben = Test-Path -LiteralPath $schulvorgaben
+    $schuelerEinstellungen = Join-Path $Stammordner 'StudentApp\appsettings.json'
+    $behalteSchuelerEinstellungen = Test-Path -LiteralPath $schuelerEinstellungen
     try {
         foreach ($teil in $ersetzt + $einzeldateien) {
             $quelle = Join-Path $Stammordner $teil
@@ -134,6 +136,11 @@ try {
             Copy-Item -LiteralPath (Join-Path $ziel 'TeacherApp\schulvorgaben.json') -Destination $schulvorgaben -Force
             $ignorieren += 'TeacherApp\schulvorgaben.json'
             Write-Log 'Bisherige Schulvorgaben (TeacherApp\schulvorgaben.json) übernommen.'
+        }
+        if ($behalteSchuelerEinstellungen) {
+            Copy-Item -LiteralPath (Join-Path $ziel 'StudentApp\appsettings.json') -Destination $schuelerEinstellungen -Force
+            $ignorieren += 'StudentApp\appsettings.json'
+            Write-Log 'Bisherige Schülereinstellungen (StudentApp\appsettings.json) übernommen.'
         }
         # _Update itself: replace the script last (PowerShell has already read this file).
         $neuesSkript = Join-Path $inhalt '_Update\Update-Kurswahl.ps1'

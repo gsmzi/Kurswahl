@@ -191,9 +191,9 @@ public sealed partial class TeacherWindow
         titles.Children.Add(headingRow);
         brand.Children.Add(titles);
 
-        var badge = new Border { Background = Brush.Parse("#FFF1D9"), CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 6), VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock { Text = "Erprobungsbetrieb", Foreground = Brush.Parse("#785311"), FontSize = 12, FontWeight = FontWeight.SemiBold } };
-        ToolTip.SetTip(badge, "Nur synthetische Daten. Fachliche Freigabe offen; keine verbindliche Abgabe.");
+        var badge = new Border { Background = Brush.Parse("#EEF0F8"), CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 6), VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock { Text = "Oberstufenberatung · GSM", Foreground = Accent, FontSize = 12, FontWeight = FontWeight.SemiBold } };
+        ToolTip.SetTip(badge, "Geschützte Lehrerverwaltung des Gymnasiums bei St. Michael.");
         var logoImage = new Image
         {
             Name = "SchoolLogo",
@@ -258,7 +258,7 @@ public sealed partial class TeacherWindow
         ApplyFeedbackStyle();
 
         var footer = new StackPanel { Spacing = 2, Margin = new Thickness(0, 8, 0, 0) };
-        footer.Children.Add(new TextBlock { Text = "Synthetische Daten · fachliche Freigabe offen · keine verbindliche Abgabe", FontSize = 11, Foreground = Muted });
+        footer.Children.Add(new TextBlock { Text = "GSM-Kurswahl · Oberstufenberatung · verbindliche Prüfung gegen den Schulbestand", FontSize = 11, Foreground = Muted });
         DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
 
         busyPanel.Children.Add(busyText); busyPanel.Children.Add(busyProgress);

@@ -19,7 +19,7 @@ public sealed partial class TeacherWindow : Window
 {
     private IAdministrationStore? store;
     private TeacherSession? session;
-    private readonly TextBlock status = new() { Text = "Lokalen Verwaltungsbestand und Jahrgangskatalog öffnen. Nur synthetische Daten verwenden.", TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock status = new() { Text = "Lokalen Verwaltungsbestand und Jahrgangskatalog öffnen.", TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel roster = new() { Spacing = 2 };
     private readonly Expander personEditor = new() { Header = "Person in der Liste links öffnen", HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
     private readonly StackPanel detail = new() { Spacing = 8 };
@@ -30,7 +30,7 @@ public sealed partial class TeacherWindow : Window
     private readonly TextBox filter = new() { Watermark = "Name, Klasse oder Schüler-ID" };
     private readonly CheckBox followupFilter = new() { Content = "Nur offene Nachwahlen" };
     private readonly ComboBox statusFilter = new() { ItemsSource = new[] { "Alle Prüfstände", "Ohne Wahl", "Regelverletzung", "Fachlich zu klären", "Formal gültig", "Religion/Ethik: Wechsel", "Feststellungsprüfung nötig" }, SelectedIndex = 0 };
-    private readonly TextBox actor = new() { Text = "demo-beratung", Watermark = "Bearbeiterkennung" };
+    private readonly TextBox actor = new() { Text = "Oberstufenberatung", Watermark = "Bearbeiterkennung" };
     private string Actor => actor.Text?.Trim() is { Length: > 0 } value ? value : throw new ArgumentException("Bearbeiterkennung fehlt. Unter Einstellungen eintragen.");
     private readonly ImportColumnPicker mapping = new();
     private ImportTable? table;
@@ -568,8 +568,7 @@ public sealed partial class TeacherWindow : Window
             "• Profil: „I“ = Italienisch-Profil, „IMP“ = IMP, „NWT“ = keins von beiden.\n" +
             $"• Unterrichtsfächer: REV → ER, RRK → KR, ETH → ETH; Fremdsprachen E, F, L, I, GR als Sprachlaufbahn; „{AsvStudentImport.BridgeCourseCode}“ = Informatik-Brückenkurs besucht, fehlt das Kürzel, gilt „nein“.\n\n" +
             "Leere Felder bleiben „unbekannt“. Mehrere Religions-/Ethikkürzel bei einer Person werden nicht geraten, sondern als Fehler in der Vorschau gezeigt. Sportbefreiungen und Freigaben führt dieses Format nicht; sie bleiben unbekannt und lassen sich in den Schülerdetails nachtragen.\n\n" +
-            "Andere Tabellen: Eine eigene Excel- oder CSV-Liste (Semikolon, UTF-8, genau ein Tabellenblatt, keine Formeln) kann über die Spaltenzuordnung unter 2 übernommen werden.\n" +
-            "Erprobungsbetrieb: Im aktuellen Stand sind nur synthetische demo-IDs zugelassen (z. B. samples/klasse10-demo.csv); echte ASV-IDs werden erst mit der Produktivfreigabe angenommen."));
+            "Andere Tabellen: Eine eigene Excel- oder CSV-Liste (Semikolon, UTF-8, genau ein Tabellenblatt, keine Formeln) kann über die Spaltenzuordnung unter 2 übernommen werden."));
         var mappingStack = new StackPanel { Spacing = 8 };
         mappingStack.Children.Add(Text("2 · Spalten zuordnen (nur nötig, wenn Überschriften nicht erkannt wurden): Wählen Sie rechts die passende Spalte Ihrer Tabelle. * = Pflichtfeld. Nicht zugeordnete Voraussetzungen bleiben „Unbekannt“; ein fehlender Abgängerstatus gilt als aktiv."));
         mappingStack.Children.Add(Help("Was bedeuten die Angaben?", "Schüler-ID: eindeutige Kennung einer Person. Windows-Benutzername: ihr Schulkonto (optional). Persönlicher Wahlordner: enthält später Profil und Kurswahl; ohne Angabe wird Klasse/Nachname.Vorname verwendet.\n\nVoraussetzungen wie IMP oder bilingual: ja/nein; leer bedeutet unbekannt. Sportbefreiung: z. B. 1,2 für die betroffenen Halbjahre, „keine“ für bestätigte Nichtbefreiung. Sprachen: Fachkürzel wie E,F. Religion/Ethik: ETH, ER oder KR.\n\nWeitere Erläuterungen erscheinen, wenn Sie mit der Maus über ein Feld fahren. Unbekannte Angaben sind weder erfüllt noch falsch."));
@@ -815,7 +814,7 @@ public sealed partial class TeacherWindow : Window
             CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8),
             Child = Text("Nach Beendigung des Einsammelns im pädagogischen Netz:\n1. Unten über „Stand für Verwaltungsnetz speichern …“ eine .gsm-transfer-Datei erzeugen und ins Verwaltungsnetz übertragen.\n2. Transportdatei im Verwaltungsnetz öffnen und prüfen.\n3. Sobald die Transportdatei sicher im Verwaltungsnetz angekommen und geöffnet ist, dieses Lehrerprogramm im pädagogischen Netz schließen und den gesamten entpackten Paketordner (samt Programm und lokalem Arbeitsstand) sowie die ZIP-Datei vollständig löschen.")
         };
-        finalStack.Children.Add(Help("Was passiert beim abschließenden Einsammeln?", "Nach dem Abgabetermin räumt das Programm die Wahlordner: Jede Datei wird vorher vollständig mit Prüfsumme im Lehrerbestand archiviert, erst dann gelöscht. Entfernt wird nur, was nachweislich eingesammelt ist; bei offenem Konflikt zuerst übernehmen oder verwerfen. Programmdateien werden nur gelöscht, wenn sie unverändert aus der eigenen Verteilung stammen. Startet eine Person das Programm danach erneut, entsteht eine neue Datei, die wie gewohnt eingesammelt wird."));
+        finalStack.Children.Add(Help("Was passiert beim abschließenden Einsammeln?", "Nach dem Abgabetermin räumt das Programm die Wahlordner: Jede Datei wird vorher vollständig mit Prüfsumme im Lehrerbestand archiviert, erst dann gelöscht. Entfernt wird nur, was nachweislich eingesammelt ist; bei offenem Konflikt zuerst übernehmen oder verwerfen. Programmdateien werden nur gelöscht, wenn sie unverändert aus der eigenen Verteilung stammen. Sobald die Dateien archiviert und geräumt sind, werden sie nicht erneut automatisch eingelesen; spätere Änderungen nimmt nur noch die Oberstufenberatung im Lehrerprogramm vor."));
         finalStack.Children.Add(finalConfirm); finalStack.Children.Add(finalErrorBox); finalStack.Children.Add(finalCollection); finalStack.Children.Add(cleanupHint);
         collectionPanel.Children.Add(new Expander
         {

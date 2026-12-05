@@ -377,15 +377,15 @@
         && ChoiceValidator.getAvailability(o, profile, catalog).canSelect);
 
       if (scienceCount < 1 || languageCount < 1 || !(languageCount >= 2 || scienceCount + (inf ? 1 : 0) >= 2)) {
-        const unknownAlternative = scienceCount > 0 && (
-          full.some((s) => {
-            const subj = catalog.subjects.find((x) => x.id === s);
-            const isLang = (s !== "E" && AcademicRules.isLanguageSubject(s)) || Boolean(subj && subj.isForeignLanguage);
-            return isLang && !languages.includes(s) && !AcademicRules.languageExcluded(s, profile, catalog);
-          }) || (full.includes("INF") && (profile.status !== "verified"
-            || profile.prerequisites.informaticsImp === "unknown"
-            || profile.prerequisites.informaticsBridge === "unknown"))
-        );
+        const hasUnknownLanguage = full.some((s) => {
+          const subj = catalog.subjects.find((x) => x.id === s);
+          const isLang = (s !== "E" && AcademicRules.isLanguageSubject(s)) || Boolean(subj && subj.isForeignLanguage);
+          return isLang && !languages.includes(s) && !AcademicRules.languageExcluded(s, profile, catalog);
+        });
+        const infUnknown = full.includes("INF") && !inf && (profile.status !== "verified"
+          || (profile.prerequisites.informaticsImp !== "yes" && profile.prerequisites.informaticsBridge !== "yes"
+            && (profile.prerequisites.informaticsImp === "unknown" || profile.prerequisites.informaticsBridge === "unknown")));
+        const unknownAlternative = scienceCount > 0 && (hasUnknownLanguage || (languageCount > 0 && infUnknown));
         add(unknownAlternative ? "AGVO-LANGUAGE-REVIEW" : "AGVO-LANGUAGE-SCIENCE",
           "Eine geeignete Sprache und BIO/CH/PH sind nötig; zusätzlich zweite geeignete Sprache oder zweite Naturwissenschaft (Informatik bei erfüllter Voraussetzung als Alternative). Italienisch-Profil allein ist keine Sprachlaufbahnbestätigung.");
       }
@@ -426,15 +426,19 @@
           : `Wechsel des Religionsfachs während der Kursstufe (${relSubjects.join(" -> ")}): höchstens zwei Kurse einer anderen Religionsgemeinschaft und nur mit Zustimmung beider Religionsgemeinschaften (AGVO § 11 Abs. 3). Religion kann dann nicht mündliches Prüfungsfach sein.`,
         relSubjects);
       } else if ((grade10 === "KR" || grade10 === "ER") && chosenRelEthics.includes("ETH")) {
-        add("AGVO-RELIGION",
-          "Die Abmeldung vom Religionsunterricht muss beantragt werden. Für eine mündliche Prüfung in Ethik ist eine Feststellungsprüfung notwendig."
-          + (AcademicRules.assessmentSubject(choice, profile) === "ETH" ? " Du planst Ethik mündlich: Die Feststellungsprüfung findet zu Beginn des 1. Halbjahres statt (AGVO § 21 Abs. 2 Nr. 5)." : "")
-          + " Bitte mit der Oberstufenberatung klären.",
-          ["ETH"]);
+        if (p.religionEthicsPermission !== "yes" || p.religionEthicsExamPermission !== "yes") {
+          add("AGVO-RELIGION",
+            "Die Abmeldung vom Religionsunterricht muss beantragt werden. Für eine mündliche Prüfung in Ethik ist eine Feststellungsprüfung notwendig."
+            + (AcademicRules.assessmentSubject(choice, profile) === "ETH" ? " Du planst Ethik mündlich: Die Feststellungsprüfung findet zu Beginn des 1. Halbjahres statt (AGVO § 21 Abs. 2 Nr. 5)." : "")
+            + " Bitte mit der Oberstufenberatung klären.",
+            ["ETH"]);
+        }
       } else if (switchedRelEthics) {
-        add("AGVO-RELIGION",
-          `Wechsel der Belegung gegenüber Klasse 10 (${grade10} -> ${chosenRelEthics.join("/")}): Für eine mündliche Prüfung im gewechselten Fach ist eine Feststellungsprüfung zu Beginn des 1. Halbjahres erforderlich (AGVO § 21 Abs. 2 Nr. 4/5). Bitte mit der Oberstufenberatung klären.`,
-          chosenRelEthics);
+        if (p.religionEthicsPermission !== "yes" || p.religionEthicsExamPermission !== "yes") {
+          add("AGVO-RELIGION",
+            `Wechsel der Belegung gegenüber Klasse 10 (${grade10} -> ${chosenRelEthics.join("/")}): Für eine mündliche Prüfung im gewechselten Fach ist eine Feststellungsprüfung zu Beginn des 1. Halbjahres erforderlich (AGVO § 21 Abs. 2 Nr. 4/5). Bitte mit der Oberstufenberatung klären.`,
+            chosenRelEthics);
+        }
       } else if (chosenRelEthics.length > 0 && (p.religionEthicsPermission === "no"
         || (p.religionEthicsPermission === "unknown"
           && !((grade10 === "KR" || grade10 === "ER" || grade10 === "ETH") && chosenRelEthics.every((s) => s === grade10))))) {
@@ -450,6 +454,12 @@
           add("AGVO-REQUIRED", "Sportbelegung in nicht befreiten Halbjahren fehlt.", ["SP"], requiredSport);
         }
         if (exemptions.length > 0) {
+          const exemptSelected = sortNumbers(distinct(
+            choice.selections.filter((s) => s.subjectId === "SP").flatMap((s) => s.semesters).filter((h) => exemptions.includes(h))
+          ));
+          if (exemptSelected.length > 0) {
+            add("AGVO-SPORT", "Sport ist in befreiten Halbjahren noch als belegt eingetragen und zählt dort nicht als Kurs.", ["SP"], exemptSelected);
+          }
           add("AGVO-SPORT", `${exemptions.length} ${exemptions.length === 1 ? "Ersatzkurs" : "Ersatzkurse"} nötig. Ersatzkurse als ganze Schuljahre (HJ 1+2 bzw. HJ 3+4) zusätzlich wählen; ein Kurs mehr als nötig schadet nicht. Umfang administrativ bestätigen; SIA ist kein Ersatz.`, ["SP"], exemptions);
           const totalWithoutSia = ChoiceWorkflow.coursesForMinimum(choice, profile);
           const extras = AcademicRules.maximumSportReplacementCourses(choice, profile, catalog);
@@ -494,37 +504,38 @@
       }
       const full = choice.selections.filter(AcademicRules.four).map((s) => s.subjectId);
       const arts = full.filter((s) => s === "BK" || s === "MU");
-      if (arts.length === 0) arts.push("BK");
-      const religions = full.filter((s) => s === "ETH" || s === "ER" || s === "KR");
-      if (religions.length === 0) religions.push("ETH");
+      if (arts.length === 0) arts.push("__ART");
+      const religionSemesters = [];
+      for (const s of choice.selections.filter((sel) => sel.subjectId === "ETH" || sel.subjectId === "ER" || sel.subjectId === "KR")) {
+        for (const h of s.semesters) religionSemesters.push(`${s.subjectId}|${h}`);
+      }
       const allowedLangs = AcademicRules.languages(profile, catalog);
       const languages = full.filter((s) => allowedLangs.includes(s));
-      if (languages.length === 0) languages.push("E");
+      if (languages.length === 0) languages.push("__LANG1");
       const allowedSciences = AcademicRules.scienceSubjects(catalog);
       const sciences = full.filter((s) => allowedSciences.includes(s));
-      if (sciences.length === 0) sciences.push("BIO");
+      if (sciences.length === 0) sciences.push("__SCI1");
 
       let max = 0;
       for (const art of arts) {
-        for (const religion of religions) {
-          for (const language of languages) {
-            for (const science of sciences) {
-              const seconds = full.filter((s) => (allowedLangs.includes(s) && s !== language)
-                || (allowedSciences.includes(s) && s !== science)
-                || (s === "INF" && profile.status === "verified"
-                  && (profile.prerequisites.informaticsBridge === "yes" || profile.prerequisites.informaticsImp === "yes")));
-              if (seconds.length === 0) seconds.push("CH");
-              for (const second of seconds) {
-                const reserved = new Set(mandatory);
-                for (const s of [art, religion, language, science, second]) {
-                  for (const h of [1, 2, 3, 4]) reserved.add(`${s}|${h}`);
-                }
-                let count = 0;
-                for (const item of available) {
-                  if (!reserved.has(item)) count++;
-                }
-                if (count > max) max = count;
+        for (const language of languages) {
+          for (const science of sciences) {
+            const seconds = full.filter((s) => (allowedLangs.includes(s) && s !== language)
+              || (allowedSciences.includes(s) && s !== science)
+              || (s === "INF" && profile.status === "verified"
+                && (profile.prerequisites.informaticsBridge === "yes" || profile.prerequisites.informaticsImp === "yes")));
+            if (seconds.length === 0) seconds.push("__BREADTH2");
+            for (const second of seconds) {
+              const reserved = new Set(mandatory);
+              for (const item of religionSemesters) reserved.add(item);
+              for (const s of [art, language, science, second]) {
+                for (const h of [1, 2, 3, 4]) reserved.add(`${s}|${h}`);
               }
+              let count = 0;
+              for (const item of available) {
+                if (!reserved.has(item)) count++;
+              }
+              if (count > max) max = count;
             }
           }
         }
@@ -685,7 +696,11 @@
         });
       };
       if (profile.status !== "verified") {
-        add("PROFILE-TRUST", "Kein verifiziertes persönliches Profil; Profilstatus: " + profile.status, "Oberstufenberatung kontaktieren. Entwurf bleibt vorläufig.");
+        const statusLabel = profile.status === "missing" ? "Missing"
+          : profile.status === "unverified" ? "Unverified"
+          : profile.status === "profile_invalid" ? "ProfileInvalid"
+          : "Verified";
+        add("PROFILE-TRUST", "Kein verifiziertes persönliches Profil; Profilstatus: " + statusLabel, "Oberstufenberatung kontaktieren. Entwurf bleibt vorläufig.");
       }
       if (choice.graduationYear !== catalog.graduationYear || choice.offerVersion !== catalog.version || choice.ruleVersion !== ChoiceValidator.Version) {
         add("OFFER-VERSION", "Jahrgang, Angebotsversion oder Regelversion weicht ab.", "Vorhandenen Entwurf erhalten und Version durch Oberstufenberatung klären lassen.");
@@ -796,7 +811,8 @@
         && !(o.subjectId === "SP" && ctx.status === "verified"
           && (ctx.prerequisites.permanentSportExemption === "yes" || (Array.isArray(ctx.prerequisites.sportExemptSemesters) && ctx.prerequisites.sportExemptSemesters.length > 0)))
         && !((o.subjectId === "ETH" || o.subjectId === "ER" || o.subjectId === "KR") && ctx.status === "verified"
-          && ctx.prerequisites.religionEthicsExamPermission === "no")
+          && ctx.prerequisites.religionEthicsExamPermission === "no"
+          && ctx.prerequisites.religionEthicsGrade10 !== o.subjectId)
         && ChoiceWorkflow.oralSemesters(choice, o.subjectId).every((h) => o.schedule.some((s) => s.semester === h)))
         .map((o) => o.subjectId);
       return distinct(ids);
@@ -876,8 +892,10 @@
       return profile.status === "verified" && (profile.prerequisites.sportExemptSemesters || []).length > 0;
     },
     coursesForMinimum(choice, profile) {
-      return ChoiceWorkflow.countWithoutSeminar(profile) ? choice.selections.filter((s) => s.type !== "seminar")
-        .reduce((count, s) => count + s.semesters.length, 0) : ChoiceWorkflow.countedCourses(choice);
+      if (!ChoiceWorkflow.countWithoutSeminar(profile)) return ChoiceWorkflow.countedCourses(choice);
+      const exempt = profile.prerequisites.sportExemptSemesters || [];
+      return choice.selections.filter((s) => s.type !== "seminar")
+        .reduce((count, s) => count + (s.subjectId === "SP" ? s.semesters.filter((h) => !exempt.includes(h)).length : s.semesters.length), 0);
     },
     countedCourses(choice) {
       return choice.selections.reduce((sum, s) => sum + s.semesters.length, 0);
@@ -1340,8 +1358,11 @@
       },
       replacesTaskAnswer(task) {
         const selected = session.selectedTaskOptions(task);
-        return task.isExclusive && selected.length <= 1
-          && !selected.some((id) => session.isRequiredSubject(catalog.offers.find((o) => o.id === id).subjectId));
+        if (!task.isExclusive || selected.length > 1) return false;
+        if (selected.length === 0) return true;
+        const selectedOffer = catalog.offers.find((o) => o.id === selected[0]);
+        return !session.isRequiredSubject(selectedOffer.subjectId)
+          || task.optionOfferIds.some((id) => id !== selected[0] && catalog.offers.find((o) => o.id === id).subjectId === selectedOffer.subjectId);
       },
       setTestPrerequisites(prerequisites) {
         if (!allowSelfServicePrerequisites) {
@@ -1385,7 +1406,7 @@
           const forced = ChoiceWorkflow.forcedOral(choice);
           const candidates = ChoiceWorkflow.oralCandidates(choice, catalog, profile);
           const oral = distinct([...forced, ...choice.plannedOralSubjects.filter((s) => candidates.includes(s))]).slice(0, 2);
-          if (!arraysEqual(oral, choice.plannedOralSubjects)) {
+          if (oral.length !== choice.plannedOralSubjects.length || oral.some((s) => !choice.plannedOralSubjects.includes(s))) {
             choice = { ...choice, plannedOralSubjects: oral, updatedAt: new Date().toISOString() };
             isDirty = true;
           }
@@ -1541,14 +1562,21 @@
         if (task.semesters.every((h) => existing.includes(h))) return;
         const snapshot = JSON.parse(JSON.stringify(choice));
         try {
+          const sameSubjectVariant = choice.selections.find((s) => s.offerId !== offerId && s.subjectId === offer.subjectId
+            && s.type === "bf" && offer.type === "bf") || null;
           if (session.replacesTaskAnswer(task)) {
             for (const prev of session.selectedTaskOptions(task).filter((id) => id !== offerId)) {
               session.setSelection(prev, []);
             }
-          } else if (!task.isExclusive && task.chosenOfferIds.length >= task.choose) {
+          } else if (!task.isExclusive && task.chosenOfferIds.length >= task.choose && sameSubjectVariant === null) {
             throw new Error("Zuerst eine gewählte Option abwählen oder weitere Kurse in Schritt 4 ergänzen.");
           }
-          session.setSelection(offerId, distinct([...existing, ...task.semesters]));
+          let nextSemesters = distinct([...existing, ...task.semesters]);
+          if (sameSubjectVariant !== null && choice.selections.some((s) => s.offerId === sameSubjectVariant.offerId)) {
+            nextSemesters = distinct([...nextSemesters, ...sameSubjectVariant.semesters]);
+            session.setSelection(sameSubjectVariant.offerId, []);
+          }
+          session.setSelection(offerId, nextSemesters);
           if (task.rule.id === "PLAN-REQUIRED") {
             applyRequired();
             emit();
@@ -1589,7 +1617,8 @@
           return false;
         }
         const parsed = JSON.parse(raw);
-        if (!parsed || !parsed.choice || parsed.choice.graduationYear !== catalog.graduationYear) {
+        if (!parsed || !parsed.choice || parsed.choice.graduationYear !== catalog.graduationYear
+          || !Array.isArray(parsed.choice.selections) || !Array.isArray(parsed.choice.plannedOralSubjects)) {
           throw new Error("Gespeicherter Entwurf passt nicht zu diesem Fachangebot.");
         }
         if (allowSelfServicePrerequisites && parsed.prerequisites) {
@@ -1599,6 +1628,7 @@
             prerequisites: normalizePriorEducation(parsed.prerequisites)
           };
         }
+        const versionUpdated = parsed.choice.offerVersion !== catalog.version || parsed.choice.ruleVersion !== RULE_VERSION;
         choice = {
           ...parsed.choice,
           offerVersion: catalog.version,
@@ -1610,8 +1640,10 @@
         lfChangeSubject = null;
         displacedBasics.clear();
         hasSavedFile = true;
-        isDirty = false;
-        message = `Entwurf aus dem Browser geladen (Revision ${choice.revision}).`;
+        isDirty = versionUpdated;
+        message = versionUpdated
+          ? `Entwurf geladen (Revision ${choice.revision}) und an aktuellen Angebots-/Regelstand angepasst. Bitte Wahl prüfen und speichern.`
+          : `Entwurf aus dem Browser geladen (Revision ${choice.revision}).`;
         emit();
         return true;
       },
@@ -1780,10 +1812,10 @@
         return "Kursanzahl: Insgesamt werden 12 Leistungsfachkurse und mindestens 30 weitere Halbjahreskurse (zusammen mindestens 42 Kurse) benötigt. Die Schüler-Ingenieur-Akademie (SIA) zählt dabei mit ihren zwei Halbjahren.";
       }
       case "AGVO-REQUIRED": {
-        if (m.subjectIds.some((s) => s === "BK" || s === "MU")) {
+        if (m.subjectIds.length > 1 && m.subjectIds.some((s) => s === "BK" || s === "MU")) {
           return "Bildende Kunst oder Musik: Es fehlen durchgehend vier Halbjahreskurse (HJ 1–4) in einem der beiden Fächer.";
         }
-        if (m.subjectIds.some((s) => s === "ETH" || s === "ER" || s === "KR")) {
+        if (m.subjectIds.length > 1 && m.subjectIds.some((s) => s === "ETH" || s === "ER" || s === "KR")) {
           return "Religion oder Ethik: In allen vier Halbjahren (HJ 1–4) muss Religion oder Ethik belegt sein.";
         }
         if (m.subjectIds.length === 1) {
@@ -2195,7 +2227,9 @@
             const offer = session.catalog.offers.find((o) => o.id === offerId);
             const chosen = selected.includes(offerId);
             const locked = chosen && session.isRequiredSubject(offer.subjectId);
-            const disabled = locked || !(chosen || task.optionOfferIds.includes(offerId));
+            const canSwitchVariant = !chosen && task.optionOfferIds.includes(offerId)
+              && selected.some((id) => session.catalog.offers.find((o) => o.id === id).subjectId === offer.subjectId);
+            const disabled = locked || !(chosen || task.optionOfferIds.includes(offerId)) || (locked && !canSwitchVariant);
             const input = el("input", {
               type: replaces ? "radio" : "checkbox",
               name: replaces ? task.id : undefined,

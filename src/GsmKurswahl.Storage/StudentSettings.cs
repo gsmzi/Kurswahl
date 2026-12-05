@@ -12,9 +12,9 @@ public sealed record StudentSettings(int SchemaVersion, string HomeDirectory, st
             throw new ArgumentException("Konfigurationspfad muss absolut sein.");
         var settings = JsonSerializer.Deserialize<StudentSettings>(File.ReadAllBytes(file), JsonDocuments.Options)
             ?? throw new JsonException("Leere Anwendungskonfiguration.");
-        if (settings.SchemaVersion is not (1 or 2) || (settings.SchemaVersion == 1 && !settings.DemoStudentId.StartsWith("demo-", StringComparison.Ordinal))
+        if (settings.SchemaVersion is not (1 or 2) || (settings.SchemaVersion == 1 && string.IsNullOrWhiteSpace(settings.DemoStudentId))
             || (settings.SchemaVersion == 2 && settings.DemoStudentId.Length != 0))
-            throw new ArgumentException("Konfigurationsschema 1 benötigt eine demo-ID; Schema 2 ermittelt die ID aus dem persönlichen Profil.");
+            throw new ArgumentException("Konfigurationsschema 1 benötigt eine Schüler-ID; Schema 2 ermittelt die ID aus dem persönlichen Profil.");
         return settings;
     }
 

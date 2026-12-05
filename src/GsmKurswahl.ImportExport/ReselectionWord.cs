@@ -21,16 +21,17 @@ public static class ReselectionWord
     private static readonly XNamespace Rel = "http://schemas.openxmlformats.org/package/2006/relationships";
     private static XElement E(string name, params object[] content) => new(W + name, content);
     private static XAttribute A(string name, object value) => new(W + name, value);
+    private static string S(string value) => TableExport.StripInvalidXmlChars(value);
     private static XElement P(string text, string? style = null, bool keep = false) => E("p",
         E("pPr", style is null ? Array.Empty<object>() : new object[] { E("pStyle", A("val", style)) },
-            keep ? new object[] { E("keepNext") } : Array.Empty<object>(), E("spacing", A("after", "100"))), E("r", E("t", new XAttribute(XNamespace.Xml + "space", "preserve"), text)));
+            keep ? new object[] { E("keepNext") } : Array.Empty<object>(), E("spacing", A("after", "100"))), E("r", E("t", new XAttribute(XNamespace.Xml + "space", "preserve"), S(text))));
     private static XElement BulletStep(ReselectionStep step) => E("p",
         E("pPr", E("keepNext"), E("spacing", A("after", string.IsNullOrWhiteSpace(step.Options) ? "100" : "40"))),
-        E("r", E("rPr", E("b")), E("t", new XAttribute(XNamespace.Xml + "space", "preserve"), "• " + step.Heading + ": ")),
-        E("r", E("t", new XAttribute(XNamespace.Xml + "space", "preserve"), step.Text)));
+        E("r", E("rPr", E("b")), E("t", new XAttribute(XNamespace.Xml + "space", "preserve"), S("• " + step.Heading + ": "))),
+        E("r", E("t", new XAttribute(XNamespace.Xml + "space", "preserve"), S(step.Text))));
     private static XElement StepOptions(string options) => E("p",
         E("pPr", E("ind", A("left", "240")), E("spacing", A("after", "100"))),
-        E("r", E("rPr", E("sz", A("val", "18")), E("color", A("val", "505050"))), E("t", new XAttribute(XNamespace.Xml + "space", "preserve"), options)));
+        E("r", E("rPr", E("sz", A("val", "18")), E("color", A("val", "505050"))), E("t", new XAttribute(XNamespace.Xml + "space", "preserve"), S(options))));
     private static XElement Table(IEnumerable<string[]> rows)
     {
         int[] widths = [4200, 1750, 3120];
@@ -45,7 +46,7 @@ public static class ReselectionWord
             table.Add(E("tr", E("trPr", E("cantSplit"), header ? new object[] { E("tblHeader") } : Array.Empty<object>()),
                 row.Select((value, i) => E("tc", E("tcPr", E("tcW", A("w", widths[i]), A("type", "dxa")),
                     header ? new object[] { E("shd", A("fill", "F0F0F0")) } : Array.Empty<object>()),
-                    E("p", E("pPr", E("spacing", A("after", "0"))), E("r", header ? E("rPr", E("b")) : E("rPr"), E("t", value))))).ToArray()));
+                    E("p", E("pPr", E("spacing", A("after", "0"))), E("r", header ? E("rPr", E("b")) : E("rPr"), E("t", S(value)))))).ToArray()));
         }
         return table;
     }

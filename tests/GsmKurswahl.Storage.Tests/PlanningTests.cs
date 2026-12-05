@@ -188,4 +188,33 @@ public sealed class PlanningTests : IDisposable
         Assert.True(store.Reselection(biliStudent.Record.Student.ExternalStudentId).Required);
         Assert.Contains("Nachwahl erforderlich", store.Reselection(biliStudent.Record.Student.ExternalStudentId).Note);
     }
+
+    [Fact]
+    public void RestorationPreviewDoesNotMarkUnrelatedOffersAndReplacementsExcludeConflictsAndSportExempt()
+    {
+        var fullCatalog = GsmKurswahl.Storage.JsonDocuments.ReadCatalog(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "../../../../../samples/fachangebot-demo.json")));
+        using var store = SqliteAdministrationStore.CreateNew(Database);
+        var cohort = DemoCohort.Create(fullCatalog);
+        var first = cohort.First();
+        var exemptPrereq = first.Record.Student.Prerequisites with { SportExemptSemesters = [1, 2, 3, 4], PermanentSportExemption = Knowledge.Yes };
+        var studentRecord = first.Record with { Student = first.Record.Student with { Prerequisites = exemptPrereq } };
+        var selections = first.Choice.Selections.Where(s => s.SubjectId is not ("ETH" or "ER" or "KR" or "SP"))
+            .Append(new CourseSelection("ETH-BF", "ETH", CourseType.Bf, CourseVariant.Normal, [1, 2, 3, 4])).ToImmutableArray();
+        var choice = first.Choice with { Selections = selections };
+        store.SaveStudent(studentRecord, null);
+        new TeacherSession(store, fullCatalog, "Oberstufenberatung").Save(choice, null, RevisionSource.StudentSubmission, "Abgabe");
+
+        var basis = CoursePlanning.Capture(store, fullCatalog, "Oberstufenberatung", "Basis", true);
+        var cancel = CoursePlanning.PreviewCancellation(basis, ["GEO-BF"]);
+        var change = Assert.Single(cancel.Changes);
+        Assert.DoesNotContain("ER-BF", change.ReplacementOffers);
+        Assert.DoesNotContain("KR-BF", change.ReplacementOffers);
+        Assert.DoesNotContain("SP-BF", change.ReplacementOffers);
+
+        var restoredBasis = CoursePlanning.Capture(store, cancel.Catalog, "Oberstufenberatung", "Wiederherstellung", true);
+        var restoration = CoursePlanning.PreviewOfferRestoration(restoredBasis, basis);
+        Assert.All(restoration.Catalog.Offers, o => Assert.Equal(OfferStatus.Offered, o.Status));
+        Assert.Empty(restoration.CancelledOffers);
+        Assert.All(restoration.Changes, c => Assert.Empty(c.RemovedOffers));
+    }
 }

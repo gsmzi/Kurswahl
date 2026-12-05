@@ -23,7 +23,7 @@ public static class ChoiceTableImport
             {
                 if (row.Length > table.Headers.Length) throw new ArgumentException("Mehr Werte als Spalten.");
                 var id = Value("studentId");
-                if (!id.StartsWith("demo-", StringComparison.Ordinal)) throw new ArgumentException("Nur synthetische demo-IDs erlaubt; keine Namenszuordnung.");
+                if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Schüler-ID fehlt; keine Namenszuordnung.");
                 if (!int.TryParse(Value("year"), out var year) || year != catalog.GraduationYear) throw new ArgumentException("Abiturjahrgang stimmt nicht überein.");
                 var type = Value("type").ToLowerInvariant() switch { "lf" => CourseType.Lf, "bf" => CourseType.Bf, "elective" => CourseType.Elective, "seminar" => CourseType.Seminar, _ => throw new ArgumentException("Kursart: Lf, Bf, Elective oder Seminar erforderlich.") };
                 var variant = Value("variant").ToLowerInvariant() switch { "normal" => CourseVariant.Normal, "bilingual" => CourseVariant.Bilingual, _ => throw new ArgumentException("Variante Normal oder Bilingual erforderlich.") };

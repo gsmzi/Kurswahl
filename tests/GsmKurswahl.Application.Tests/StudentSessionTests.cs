@@ -135,8 +135,11 @@ public class StudentSessionTests
         var error = Assert.Throws<InvalidOperationException>(() => session.SetSelection(offer.Id, [1, 2, 3, 4]));
         Assert.Contains("CATALOG-", error.Message);
     }
-    [Fact] public void ProductionCatalogRejected() => Assert.Throws<ArgumentException>(() =>
-        new StudentSession(TestData.Catalog with { IsDemo = false }, "demo-001", new MemoryStore()));
+    [Fact] public void ProductionCatalogAndUuidStudentAccepted()
+    {
+        var session = new StudentSession(TestData.Catalog with { IsDemo = false }, "11111111-1111-4111-8111-111111111111", new MemoryStore());
+        Assert.Equal("11111111-1111-4111-8111-111111111111", session.Choice.StudentId);
+    }
 
     [Fact] public async Task UpdatedCatalogOrRuleVersionLoadsDraftAndAllowsReplacingCancelledOffer()
     {
@@ -239,6 +242,66 @@ public class StudentSessionTests
         Assert.Equal(1, session.FirstStep);
         Assert.Equal(1, session.Step);
         Assert.Throws<InvalidOperationException>(() => session.SetTestPrerequisites(PriorEducation.Unknown));
+    }
+
+    [Fact]
+    public void BioNormalAndBilingualSwitchWorksWhileBioIsPlannedOrally()
+    {
+        var bioNormal = TestData.Offer("BIO-BF", "BIO");
+        var bioBili = TestData.Offer("BIO-BF-BILI", "BIO") with { Variant = CourseVariant.Bilingual, Requirements = [Requirement.ContinuousBilingual] };
+        var d = TestData.Offer("D-LF", "D", CourseType.Lf);
+        var m = TestData.Offer("M-LF", "M", CourseType.Lf);
+        var e = TestData.Offer("E-LF", "E", CourseType.Lf);
+        var g = TestData.Offer("G-BF", "G");
+        var ch = TestData.Offer("CH-BF", "CH");
+        var catalog = TestData.Catalog with
+        {
+            Subjects = [new("D", "Deutsch"), new("M", "Mathematik"), new("E", "Englisch"), new("G", "Geschichte"), new("BIO", "Biologie"), new("CH", "Chemie")],
+            Offers = [d, m, e, g, bioNormal, bioBili, ch]
+        };
+        var profile = new ProfileContext(ProfileStatus.Verified, PriorEducation.Unknown with
+        {
+            ContinuousBilingual = Knowledge.Yes,
+            ContinuedLanguages = ["E"]
+        });
+        var session = new StudentSession(catalog, "11111111-1111-4111-8111-111111111111", new MemoryStore(), profile);
+        session.SetSelection(d.Id, [1, 2, 3, 4]);
+        session.SetSelection(m.Id, [1, 2, 3, 4]);
+        session.SetSelection(e.Id, [1, 2, 3, 4]);
+        session.NextStep();
+        session.SetOral("G", true);
+        session.SetOral("BIO", true);
+        session.NextStep();
+        Assert.Contains("BIO", session.Choice.PlannedOralSubjects);
+
+        session.ChooseTaskOption("PLAN-VARIANT-BIO", bioBili.Id, true);
+        Assert.Contains(session.Choice.Selections, s => s.OfferId == bioBili.Id);
+        Assert.DoesNotContain(session.Choice.Selections, s => s.OfferId == bioNormal.Id);
+        Assert.Contains("BIO", session.Choice.PlannedOralSubjects);
+
+        var switchBackTask = session.Tasks.First(t => t.OptionOfferIds.Contains(bioNormal.Id));
+        session.ChooseTaskOption(switchBackTask.Id, bioNormal.Id, true);
+        Assert.Contains(session.Choice.Selections, s => s.OfferId == bioNormal.Id);
+        Assert.DoesNotContain(session.Choice.Selections, s => s.OfferId == bioBili.Id);
+        Assert.Contains("BIO", session.Choice.PlannedOralSubjects);
+    }
+
+    [Fact]
+    public async Task UpdatedAtNeverPrecedesCreatedAtOnClockSkew()
+    {
+        var createdInFuture = DateTimeOffset.UtcNow.AddHours(1);
+        var existing = TestData.Choice with
+        {
+            CreatedAt = createdInFuture,
+            UpdatedAt = createdInFuture
+        };
+        var store = new MemoryStore { Value = new(existing, "tok-1") };
+        var session = new StudentSession(TestData.Catalog, existing.StudentId, store);
+        await session.LoadAsync();
+        session.SetSelection("D-BF", [1, 2, 3, 4]);
+        Assert.True(session.Choice.UpdatedAt >= createdInFuture);
+        await session.SaveAsync();
+        Assert.True(store.Value!.Choice.UpdatedAt >= createdInFuture);
     }
 
     private sealed class MemoryStore : IChoiceStore

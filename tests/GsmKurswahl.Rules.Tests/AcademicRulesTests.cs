@@ -401,5 +401,147 @@ public class AcademicRulesTests
         Assert.Equal(AcademicRules.MinimumCredits(Complete, ["BIO", "G"], Profile),
             AcademicRules.MinimumCredits(oldPlan, ["BIO", "G"], Profile));
     }
+
+    [Fact]
+    public void ZeroLanguagesWithUnknownInformaticsIsErrorNotReview()
+    {
+        var chLf = TestData.Offer("CH-LF", "CH", CourseType.Lf);
+        var phBf = TestData.Offer("PH-BF", "PH");
+        var catalog = TestData.WorkflowCatalog with
+        {
+            Subjects = [.. TestData.WorkflowCatalog.Subjects.Where(s => s.Id is not ("CH" or "PH")),
+                new("CH", "Chemie"), new("PH", "Physik")],
+            Offers = [.. TestData.WorkflowCatalog.Offers.Where(o => o.Id is not ("CH-LF" or "PH-BF")), chLf, phBf]
+        };
+        var choice = TestData.Choice with
+        {
+            Selections =
+            [
+                TestData.Select(catalog.Offers.Single(o => o.Id == "D-LF")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "M-LF")),
+                TestData.Select(chLf),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "G-BF")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "GK-BF")),
+                new("GEO-BF", "GEO", CourseType.Bf, CourseVariant.Normal, [3, 4]),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "BK-BF")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "ETH-BF")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "BIO-BF")),
+                TestData.Select(phBf),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "SP-BF"))
+            ]
+        };
+        var profile = new ProfileContext(ProfileStatus.Verified, new PriorEducation(Knowledge.No, Knowledge.Unknown, Knowledge.Unknown, Knowledge.No, "ETH", [])
+        {
+            ContinuedLanguages = [],
+            ReligionEthicsPermission = Knowledge.Yes,
+            ReligionEthicsExamPermission = Knowledge.Yes,
+            PermanentSportExemption = Knowledge.No
+        });
+        var result = Check(choice, profile, catalog);
+        Assert.Equal(ReviewStatus.Invalid, result.Status);
+        Assert.Contains(result.Messages, m => m.Rule.Id == "AGVO-LANGUAGE-SCIENCE" && m.Rule.Severity == ReviewStatus.Invalid);
+        Assert.DoesNotContain(result.Messages, m => m.Rule.Id == "AGVO-LANGUAGE-REVIEW");
+    }
+
+    [Fact]
+    public void ReligionSwitchAndSportExemptionDoNotOvercountOrCollideWithChemistry()
+    {
+        var kr = TestData.Offer("KR-BF", "KR");
+        var ch = TestData.Offer("CH-BF", "CH");
+        var ph = TestData.Offer("PH-BF", "PH");
+        var fBf = TestData.Offer("F-BF", "F");
+        var catalog = TestData.WorkflowCatalog with
+        {
+            Subjects = [.. TestData.WorkflowCatalog.Subjects.Where(s => s.Id is not ("KR" or "CH" or "PH" or "F")),
+                new("KR", "Katholische Religionslehre"), new("CH", "Chemie"), new("PH", "Physik"), new("F", "Französisch")],
+            Offers = [.. TestData.WorkflowCatalog.Offers.Where(o => o.Id is not ("KR-BF" or "CH-BF" or "PH-BF" or "F-BF")), kr, ch, ph, fBf]
+        };
+        var baseProfile = Profile with
+        {
+            Prerequisites = Profile.Prerequisites with
+            {
+                ContinuedLanguages = ["E", "F"],
+                ReligionEthicsGrade10 = "KR",
+                ReligionEthicsPermission = Knowledge.Yes,
+                ReligionEthicsExamPermission = Knowledge.Yes,
+                SportExemptSemesters = [1, 2, 3, 4],
+                PermanentSportExemption = Knowledge.Yes
+            }
+        };
+        var midCourse = TestData.Choice with
+        {
+            PlannedOralSubjects = ["G", "GK"],
+            Selections =
+            [
+                TestData.Select(catalog.Offers.Single(o => o.Id == "D-LF")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "M-LF")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "E-LF")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "G-BF")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "GK-BF")),
+                new("GEO-BF", "GEO", CourseType.Bf, CourseVariant.Normal, [3, 4]),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "BK-BF")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "BIO-BF")),
+                TestData.Select(ch),
+                TestData.Select(ph),
+                TestData.Select(fBf),
+                new("KR-BF", "KR", CourseType.Bf, CourseVariant.Normal, [1, 2]),
+                new("ETH-BF", "ETH", CourseType.Bf, CourseVariant.Normal, [3, 4])
+            ]
+        };
+        var midResult = Check(midCourse, baseProfile, catalog);
+        Assert.DoesNotContain(midResult.Messages, m => m.Rule.Severity == ReviewStatus.Invalid);
+        Assert.DoesNotContain(midResult.Messages, m => m.Rule.Id == "GSM-SPORT-REPLACEMENT");
+        Assert.DoesNotContain(midResult.Messages, m => m.Rule.Id == "AGVO-LANGUAGE-REVIEW");
+
+        var fullSwitch = midCourse with
+        {
+            Selections =
+            [
+                TestData.Select(catalog.Offers.Single(o => o.Id == "D-LF")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "M-LF")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "E-LF")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "G-BF")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "GK-BF")),
+                new("GEO-BF", "GEO", CourseType.Bf, CourseVariant.Normal, [3, 4]),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "BK-BF")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "BIO-BF")),
+                TestData.Select(ch),
+                TestData.Select(ph),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "ETH-BF")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "SP-BF"))
+            ]
+        };
+        var nonExemptProfile = baseProfile with
+        {
+            Prerequisites = baseProfile.Prerequisites with
+            {
+                SportExemptSemesters = [],
+                PermanentSportExemption = Knowledge.No
+            }
+        };
+        var fullResult = Check(fullSwitch, nonExemptProfile, catalog);
+        Assert.DoesNotContain(fullResult.Messages, m => m.Rule.Id == "AGVO-RELIGION");
+        Assert.DoesNotContain(fullResult.Messages, m => m.Rule.Severity == ReviewStatus.Invalid);
+        Assert.True(fullResult.Messages.All(m => m.Rule.Id == "PLAN-HOURS"));
+    }
+
+    [Fact]
+    public void SelectedSportInExemptSemesterEmitsNeedsReviewAndExcludesFromMinimum()
+    {
+        var seminar = TestData.Offer("SIA-SK", "SIA", CourseType.Seminar) with { Schedule = [new(1, 2), new(2, 2)] };
+        var catalog = TestData.WorkflowCatalog with
+        {
+            Subjects = TestData.WorkflowCatalog.Subjects.Add(new("SIA", "Seminarkurs")),
+            Offers = TestData.WorkflowCatalog.Offers.Add(seminar)
+        };
+        var profile = Profile with
+        {
+            Prerequisites = Profile.Prerequisites with { SportExemptSemesters = [1, 2], PermanentSportExemption = Knowledge.Yes }
+        };
+        var choice = Complete with { Selections = [.. Complete.Selections, new("SIA-SK", "SIA", CourseType.Seminar, CourseVariant.Normal, [1, 2])] };
+        var result = Check(choice, profile, catalog);
+        Assert.Contains(result.Messages, m => m.Rule.Id == "AGVO-SPORT" && m.Rule.Severity == ReviewStatus.NeedsReview);
+        Assert.Equal(ChoiceWorkflow.CountedCourses(choice) - 4, ChoiceWorkflow.CoursesForMinimum(choice, profile));
+    }
 }
 

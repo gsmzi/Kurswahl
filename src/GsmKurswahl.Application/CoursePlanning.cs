@@ -68,7 +68,10 @@ public static class CoursePlanning
             || !basis.Catalog.Offers.Select(o => o.Id).Order().SequenceEqual(previous.Catalog.Offers.Select(o => o.Id).Order()))
             throw new ArgumentException("Planungsstände enthalten unterschiedliche Jahrgänge oder Angebotskennungen.");
         var catalog = previous.Catalog with { Version = "plan-" + Guid.NewGuid().ToString("N") };
-        var cancelled = catalog.Offers.Where(o => o.Status is not (OfferStatus.Offered or OfferStatus.Established)).Select(o => o.Id).ToImmutableArray();
+        var cancelled = catalog.Offers
+            .Where(o => o.Status is not (OfferStatus.Offered or OfferStatus.Established)
+                && basis.Catalog.Offers.Any(b => b.Id == o.Id && b.Status is OfferStatus.Offered or OfferStatus.Established))
+            .Select(o => o.Id).ToImmutableArray();
         return BuildPreview(basis, catalog, cancelled, true);
     }
 
@@ -88,7 +91,8 @@ public static class CoursePlanning
             var languages = AcademicRules.Languages(profile, catalog);
             // Suggestions are only personally permitted offers, never an automatic replacement or a promise of a legal complete choice.
             var replacements = catalog.Offers.Where(o => o.Status is OfferStatus.Offered or OfferStatus.Established
-                && !choice.Selections.Any(s => s.SubjectId == o.SubjectId)
+                && !choice.Selections.Any(s => s.SubjectId == o.SubjectId || AcademicRules.MutuallyExclusiveSubjects(s.SubjectId, o.SubjectId))
+                && !(o.SubjectId == "SP" && profile.Prerequisites.SportExemptSemesters is { Length: 4 })
                 && (o.SubjectId is "E" or "F" or "L" || !AcademicRules.IsLanguageSubject(o.SubjectId) || languages.Contains(o.SubjectId))
                 && new ChoiceValidator().GetAvailability(o, profile, catalog).CanSelect)
                 .OrderByDescending(o => removedOffers.Any(r => r.SubjectId == o.SubjectId && r.Type == o.Type))
@@ -117,8 +121,9 @@ public static class CoursePlanning
     {
         if (!confirmed) throw new ArgumentException("Bitte die geprüfte Vorschau mit dem Kontrollkästchen bestätigen.");
         if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Die Bearbeiterkennung fehlt. Bitte unter Einstellungen ergänzen.");
-        if (string.IsNullOrWhiteSpace(reason)) reason = (preview.Restoring ? "Angebotsstand wiederhergestellt" : "Angebote gestrichen")
-            + ": " + string.Join(", ", preview.CancelledOffers);
+        if (string.IsNullOrWhiteSpace(reason)) reason = preview.Restoring
+            ? (preview.CancelledOffers.IsEmpty ? "Angebotsstand wiederhergestellt" : "Angebotsstand wiederhergestellt (entfallen: " + string.Join(", ", preview.CancelledOffers) + ")")
+            : "Angebote gestrichen: " + string.Join(", ", preview.CancelledOffers);
         var revisions = preview.Changes.Where(c => !c.RemovedOffers.IsEmpty).Select(c => new ChoiceRevision(Guid.NewGuid(), c.ExpectedActive, c.StudentId, DateTimeOffset.UtcNow, actor,
             ActorRole.Teacher, preview.Restoring ? RevisionSource.Restoration : RevisionSource.OfferCancellation, reason.Trim(), preview.Catalog.Version, ChoiceValidator.Version, c.Choice,
             [.. c.RemovedOffers.Select(id => new SelectionChange(id, preview.Basis.Choices.Single(r => r.StudentId == c.StudentId).Snapshot.Selections.Single(s => s.OfferId == id).Semesters, []))], null)).ToImmutableArray();

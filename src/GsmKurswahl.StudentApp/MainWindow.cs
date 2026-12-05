@@ -72,7 +72,7 @@ public sealed class MainWindow : Window
         };
         Title = session.AllowSelfServicePrerequisites
             ? $"GSM-Kurswahl {ProgramVersion.Short} | Testversion (Selbstauskunft)"
-            : $"GSM-Kurswahl {ProgramVersion.Short} | Schülerprogramm · Demo";
+            : $"GSM-Kurswahl {ProgramVersion.Short} | Schülerprogramm";
         Width = 1440; Height = 900; MinWidth = 900; MinHeight = 600;
         WindowState = WindowState.Maximized;
         RequestedThemeVariant = ThemeVariant.Light;
@@ -91,15 +91,16 @@ public sealed class MainWindow : Window
         var badge = stateBadge; badge.Name = "StateBadge";
         badge.VerticalAlignment = VerticalAlignment.Center;
         badge.Margin = new Thickness(12, 4, 0, 4);
-        ToolTip.SetTip(badge, "Die automatische Prüfung unterstützt deine Planung. Die Oberstufenberatung muss den Regelstand für deinen Abiturjahrgang fachlich freigeben und offene Einzelfragen klären. In dieser Demo ist keine verbindliche Abgabe möglich.");
+        ToolTip.SetTip(badge, "Die automatische Prüfung unterstützt deine Planung. Die Oberstufenberatung prüft abschließend gegen die Schuldaten und offene Einzelfragen.");
         titleLine.Children.Add(badge);
         title.Children.Add(titleLine);
         var identityText = session.AllowSelfServicePrerequisites
             ? "Unverbindliche Testversion (Selbstauskunft)"
             : string.IsNullOrWhiteSpace(session.Profile.DisplayName)
-                ? $"Synthetische Person {session.Choice.StudentId}"
+                ? $"Schüler-ID {session.Choice.StudentId}"
                 : $"{session.Profile.DisplayName}" + (string.IsNullOrWhiteSpace(session.Profile.ClassName) ? "" : $" · Klasse {session.Profile.ClassName}") + $" ({session.Choice.StudentId})";
-        title.Children.Add(Text($"{identityText} · Abitur {session.Catalog.GraduationYear} · Demoangebot ohne schulische Freigabe", 13, color: Muted));
+        var subtitleSuffix = session.AllowSelfServicePrerequisites ? " · Testangebot ohne schulische Freigabe" : "";
+        title.Children.Add(Text($"{identityText} · Abitur {session.Catalog.GraduationYear}{subtitleSuffix}", 13, color: Muted));
         if (session.Catalog.SubmissionDeadline is { } deadline)
         {
             var overdue = DateOnly.FromDateTime(DateTime.Today) > deadline;
@@ -556,8 +557,11 @@ public sealed class MainWindow : Window
             var offer = session.Catalog.Offers.Single(o => o.Id == offerId);
             var chosen = selected.Contains(offerId);
             var locked = chosen && session.IsRequiredSubject(offer.SubjectId);
+            var canSwitchVariant = !chosen && task.OptionOfferIds.Contains(offerId)
+                && selected.Any(id => session.Catalog.Offers.Single(o => o.Id == id).SubjectId == offer.SubjectId);
             CreateToggle(out var toggle, replaces, ControlName("Option", offerId), OfferLabel(offer) + (locked ? " · durch Prüfungsplanung gesetzt" : ""), chosen, task.Id);
-            toggle.IsEnabled = !session.IsBusy && !locked && (chosen || task.OptionOfferIds.Contains(offerId));
+            toggle.IsEnabled = !session.IsBusy && !locked && (chosen || task.OptionOfferIds.Contains(offerId))
+                && (!locked || canSwitchVariant);
             toggle.IsCheckedChanged += (_, _) =>
             {
                 // A radio group unchecks the previous answer itself; ChooseTaskOption replaces it in the model.
