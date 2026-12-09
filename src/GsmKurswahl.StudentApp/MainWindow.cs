@@ -422,12 +422,12 @@ public sealed class MainWindow : Window
 
         var relGroup = new StackPanel { Spacing = 6 };
         relGroup.Children.Add(Text("Besuchter Religions- bzw. Ethikunterricht in Klasse 10", 15, FontWeight.SemiBold));
+        AddRadio(relGroup, "Prereq_Rel_ETH", "Prereq_Rel", "Ethik (ETH)", p.ReligionEthicsGrade10 == "ETH",
+            () => UpdatePrior(x => x with { ReligionEthicsGrade10 = "ETH", ReligionEthicsPermission = Knowledge.Yes, ReligionEthicsExamPermission = Knowledge.Unknown }));
         AddRadio(relGroup, "Prereq_Rel_ER", "Prereq_Rel", "Evangelische Religion (ER)", p.ReligionEthicsGrade10 == "ER",
             () => UpdatePrior(x => x with { ReligionEthicsGrade10 = "ER", ReligionEthicsPermission = Knowledge.Yes, ReligionEthicsExamPermission = Knowledge.Unknown }));
         AddRadio(relGroup, "Prereq_Rel_KR", "Prereq_Rel", "Katholische Religion (KR)", p.ReligionEthicsGrade10 == "KR",
             () => UpdatePrior(x => x with { ReligionEthicsGrade10 = "KR", ReligionEthicsPermission = Knowledge.Yes, ReligionEthicsExamPermission = Knowledge.Unknown }));
-        AddRadio(relGroup, "Prereq_Rel_ETH", "Prereq_Rel", "Ethik (ETH)", p.ReligionEthicsGrade10 == "ETH",
-            () => UpdatePrior(x => x with { ReligionEthicsGrade10 = "ETH", ReligionEthicsPermission = Knowledge.Yes, ReligionEthicsExamPermission = Knowledge.Unknown }));
         AddRadio(relGroup, "Prereq_Rel_Unknown", "Prereq_Rel", "Keiner / Wechsel / Sonderfall prüfen", p.ReligionEthicsGrade10 is not ("ER" or "KR" or "ETH"),
             () => UpdatePrior(x => x with { ReligionEthicsGrade10 = null, ReligionEthicsPermission = Knowledge.Unknown, ReligionEthicsExamPermission = Knowledge.Unknown }));
         panel.Children.Add(GroupCard(relGroup));
@@ -483,7 +483,7 @@ public sealed class MainWindow : Window
         var free = 2 - planned.Length;
         panel.Children.Add(Text(free > 0 ? (free == 1 ? "Noch 1 Fach wählen" : "Noch 2 Fächer wählen") : "Beide Prüfungsfächer geplant", 15, FontWeight.SemiBold));
         if (planned.Length == 2 && session.StepError is { } stepError) panel.Children.Add(Notice(PlainText(stepError), WarnSoft, Warn));
-        foreach (var subject in planned.Where(s => !session.ForcedOral.Contains(s)).Concat(session.UsefulOralCandidates).Distinct())
+        foreach (var subject in session.OrderSubjects(planned.Where(s => !session.ForcedOral.Contains(s)).Concat(session.UsefulOralCandidates).Distinct()))
         {
             var p = session.Profile.Prerequisites;
             var assessment = session.Profile.Status == ProfileStatus.Verified && subject is "ETH" or "ER" or "KR" && p.ReligionEthicsGrade10 is { } grade10
@@ -492,7 +492,7 @@ public sealed class MainWindow : Window
             box.IsCheckedChanged += (_, _) => Edit(() => session.SetOral(subject, box.IsChecked == true));
             panel.Children.Add(Option(box, box.IsChecked == true));
         }
-        var hidden = session.OralCandidates.Except(session.UsefulOralCandidates).Except(planned).Select(session.SubjectName).ToArray();
+        var hidden = session.OrderSubjects(session.OralCandidates.Except(session.UsefulOralCandidates).Except(planned)).Select(session.SubjectName).ToArray();
         if (hidden.Length > 0 && free > 0)
             panel.Children.Add(new Expander
             {
@@ -545,7 +545,7 @@ public sealed class MainWindow : Window
         var replaces = session.ReplacesTaskAnswer(task);
         if (selected.Length > 1)
             card.Children.Add(Text("Du hast mehrere passende Kurse belegt. Abwählen entfernt den jeweiligen Kurs; andere Kurse bleiben erhalten.", 13, color: Muted));
-        foreach (var offerId in task.OptionOfferIds.Union(task.ChosenOfferIds))
+        foreach (var offerId in session.OrderOffers(task.OptionOfferIds.Union(task.ChosenOfferIds).Select(id => session.Catalog.Offers.Single(o => o.Id == id))).Select(o => o.Id))
         {
             var offer = session.Catalog.Offers.Single(o => o.Id == offerId);
             var chosen = selected.Contains(offerId);
@@ -579,12 +579,14 @@ public sealed class MainWindow : Window
         panel.Children.Add(Text(Progress(), 15, FontWeight.SemiBold, ProgressCourses >= ChoiceWorkflow.MinimumCourses ? Done : null));
         var adjustable = session.Choice.Selections.Where(s => s.Type != CourseType.Lf).Select(s => (Selection: s, Offer: session.Catalog.Offers.FirstOrDefault(o => o.Id == s.OfferId)))
             .Where(x => x.Offer is not null && (!session.LockedSemesters(x.Selection.OfferId).Any() || x.Offer.Schedule.Length > session.LockedSemesters(x.Selection.OfferId).Length)).ToArray();
+        var adjustableOrder = session.OrderOffers(adjustable.Select(x => x.Offer!)).Select(o => o.Id).ToList();
+        adjustable = [.. adjustable.OrderBy(x => adjustableOrder.IndexOf(x.Offer!.Id))];
         if (adjustable.Length > 0)
         {
             panel.Children.Add(Text("Deine Kurse anpassen", 15, FontWeight.SemiBold));
             foreach (var (selection, offer) in adjustable) panel.Children.Add(SelectionRow(selection, offer!));
         }
-        var extras = session.ExtraOffers;
+        var extras = session.OrderOffers(session.ExtraOffers);
         if (extras.Length > 0)
         {
             panel.Children.Add(Text("Kurs hinzufügen", 15, FontWeight.SemiBold));
@@ -740,7 +742,7 @@ public sealed class MainWindow : Window
         panel.Children.Add(table);
 
         var exams = new StackPanel { Spacing = 4 };
-        foreach (var exam in session.ExamOptions)
+        foreach (var exam in session.OrderedExamOptions)
             exams.Children.Add(Text($"{session.SubjectName(exam.First)} + {session.SubjectName(exam.Second)} · vorläufige Mindestanrechnung {exam.MinimumCredits}", 13));
         if (session.ExamOptions.IsEmpty) exams.Children.Add(Text("Noch keine passende Kombination aus den belegten Kursen. Pflichtbelegung und offene Punkte prüfen.", 13));
         exams.Children.Add(Text("Die mündlichen Prüfungsfächer legst du erst in der Kursstufe verbindlich fest. Die Oberstufenberatung bestätigt die persönlichen Prüfungsvoraussetzungen und die endgültige Anrechnung.", 12, color: Muted));
@@ -867,7 +869,8 @@ public sealed class MainWindow : Window
     {
         if (offers.Length == 0) return;
         var list = new StackPanel { Spacing = 4 };
-        foreach (var (offer, explanation) in offers) list.Children.Add(Text($"{OfferLabel(offer)}: {explanation}", 12, color: Muted));
+        foreach (var offer in session.OrderOffers(offers.Select(x => x.Offer)))
+            list.Children.Add(Text($"{OfferLabel(offer)}: {offers.First(x => x.Offer.Id == offer.Id).Explanation}", 12, color: Muted));
         panel.Children.Add(new Expander { Header = $"{header} ({offers.Length})", Content = list, HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 12 });
     }
 

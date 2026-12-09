@@ -191,3 +191,31 @@ Die AGVO-Datei `docs/Rechtsgrundlage AGVO BW GymAbiPrV_BW_2018.pdf` wurde durch 
 - Die Regelversion bleibt `m2-2`. Bestehende Wahlen ändern ihr Ergebnis nicht, weil nur ein neues Angebot dazukommt.
 - **Tests:** `CatalogRuleViolationIsReportedAndBlocksOffer` (lut-lf, lut-3h, lut-wf), `LiteratureTheatreIsOralCandidateWithoutTaskField`, `KurswahltestWebParityTests` (Demokatalog und LuT-Szenario).
 - **Nicht umgesetzt:** eine ASV-Fachkennung für LuT. Ohne anonymisierte Musterdatei ist das ASV-Kürzel unbekannt.
+
+### Religion nach Ethik in Klasse 10 (Nutzerentscheidung 09.12.2026)
+
+**Ziel:** Wer in Klasse 10 Ethik besucht hat, kann in der Kursstufe evangelische **oder** katholische Religion wählen. Es gibt dazu keinen Kommentar zur Konfession. Gewählte Religion löst einen Hinweis auf die Ummeldung und die Feststellungsprüfung aus, analog zum Wechsel Religion → Ethik.
+
+**Rechtliche Prüfung** anhand von AGVO und KOE 2026 (Stand 05.02.2026, nur intern, nicht im Repository):
+- AGVO **§ 11 Abs. 2**: Religionslehre grundsätzlich entsprechend der Religionszugehörigkeit. Ohne Zugehörigkeit nur mit Zustimmung der Religionsgemeinschaft.
+- AGVO **§ 13 Abs. 4**: Ethik nur für alle, die keinen Religionsunterricht besuchen.
+- AGVO **§ 21 Abs. 2 Nr. 4**: Für die mündliche Prüfung in Religion genügt Unterricht in der Einführungsphase **oder** eine Überprüfung zu Beginn von HJ 1, dazu vier Kurse.
+- **KOE Kap. 3.3** (S. 6) regelt ausschließlich den Wechsel **Religion → Ethik** während der Kursstufe (§ 100 SchG). Zur Richtung Ethik → Religion zu Beginn der Kursstufe enthält er keine Aussage.
+- **KOE Kap. 8.6.3** (S. 35) bestätigt die Überprüfung zu Beginn von HJ 1.
+- Ergebnis: Weder AGVO noch KOE verbieten die Wahl. Die bisherige Sperre war eine reine GSM-Festlegung vom 11.11.2026.
+
+**Umsetzung** (Regelversion bleibt `m2-2`):
+- **`GSM-RELIGION-CONFESSION`**:
+  - Quelle: GSM-Nutzerfestlegungen 11.11.2026 und 09.12.2026.
+  - Sperrt jetzt nur noch den Wechsel zwischen ER und KR gegenüber Klasse 10.
+  - Nach `ETH` in Klasse 10 sind `ER` und `KR` wählbar, sowohl in der Pflichtbereichsfrage als auch als mündliche Kandidaten.
+  - Geltungsbereich und Schweregrad (`invalid`) bleiben unverändert.
+- **`AGVO-RELIGION`** (`needs_review`), neuer Hinweis bei `ETH` in Klasse 10 und gewählter Religion:
+  - „Die Ummeldung vom Ethik- zum Religionsunterricht muss beantragt werden. Für eine mündliche Prüfung in Religion ist eine Feststellungsprüfung notwendig.“
+  - Bei mündlicher Planung von Religion zusätzlich der Termin zu Beginn von HJ 1 (AGVO § 21 Abs. 2 Nr. 4).
+  - Der Hinweis entfällt, wenn im Lehrerbestand Belegungs- und Prüfungsfreigabe bestätigt sind (wie beim Wechsel Religion → Ethik).
+- **Wechsel Ethik → Religion erst während der Kursstufe:** Hinweis auf die Ummeldung. Weil keines der beiden Fächer vier Kurse hat, ist keines mündlich prüfbar (AGVO § 21 Abs. 2 Nr. 2).
+- **Tests:**
+  - `EthicsInGradeTenOffersBothReligionsWithReregistrationAndAssessmentHint` (ER, KR)
+  - angepasst: `ConfirmedGradeTenSubjectDeterminesAvailability`, `StoredMismatchingReligionIsReportedAndNeverProposed`, `TeacherEditorRestrictsReligionAndPreservesInvalidEntriesForRemoval`
+  - Paritätsszenario `EthicsToReligion`

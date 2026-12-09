@@ -11,7 +11,7 @@ public sealed class ChoiceValidator
     public static readonly ImmutableArray<RuleDefinition> Definitions =
     [
         .. AcademicRules.Definitions,
-        new("GSM-RELIGION-CONFESSION", "Religionswahl nur passend zum bestätigten Klasse-10-Fach", "GSM-Nutzerfestlegung 11.11.2026", "ER/KR: Angebot, Belegung und Prüfungsplanung beider Programme", Version, ReviewStatus.Invalid),
+        new("GSM-RELIGION-CONFESSION", "Kein Wechsel zwischen evangelischer und katholischer Religion gegenüber Klasse 10", "GSM-Nutzerfestlegungen 11.11.2026 und 09.12.2026", "ER/KR: Angebot, Belegung und Prüfungsplanung beider Programme", Version, ReviewStatus.Invalid),
         new("PROFILE-TRUST", "Vertrauenswürdiges Einzelprofil fehlt", "Pflichtenheft §5a", "Alle Schülerwahlen", Version, ReviewStatus.NeedsReview),
         new("OFFER-VERSION", "Jahrgang und Angebots-/Regelversion", "Pflichtenheft §§4,8", "Alle Wahlen", Version, ReviewStatus.Invalid),
         new("OFFER-SELECTION", "Angebot, Variante und Halbjahre", "Pflichtenheft §§4,8", "Jede Belegung", Version, ReviewStatus.Invalid),
@@ -39,8 +39,10 @@ public sealed class ChoiceValidator
         {
             if (ReligionSubjectUnknown(profile))
                 return new(true, ReviewStatus.NeedsReview, "Religion/Ethik-Fach aus Klasse 10 ist unbekannt oder nicht bestätigt. Beide Religionsfächer und Ethik bleiben vorläufig wählbar; bitte mit der Oberstufenberatung klären.");
-            if (profile.Prerequisites.ReligionEthicsGrade10 != offer.SubjectId)
-                return new(false, ReviewStatus.Invalid, "Religion ist nur passend zum bestätigten Fach aus Klasse 10 wählbar. Ethik bleibt wählbar. Stimmt die Profilangabe nicht, bitte an die Oberstufenberatung wenden.");
+            // Nutzerentscheidung 09.12.2026: nach Ethik in Klasse 10 sind beide Religionsfächer wählbar
+            // (AGVO § 11 Abs. 2, § 21 Abs. 2 Nr. 4; KOE 2026 Kap. 3.3/8.6.3). Hinweis über AGVO-RELIGION.
+            if (profile.Prerequisites.ReligionEthicsGrade10 is "ER" or "KR" && profile.Prerequisites.ReligionEthicsGrade10 != offer.SubjectId)
+                return new(false, ReviewStatus.Invalid, "Nach evangelischer Religion in Klasse 10 ist katholische Religion nicht wählbar und umgekehrt. Ethik bleibt wählbar. Stimmt die Profilangabe nicht, bitte an die Oberstufenberatung wenden.");
         }
         if (offer.Requirements.IsEmpty) return new(true, ReviewStatus.NeedsReview, "Vorläufig wählbar; fachliche Freigabe für den Jahrgang steht aus.");
         if (profile.Status != ProfileStatus.Verified)

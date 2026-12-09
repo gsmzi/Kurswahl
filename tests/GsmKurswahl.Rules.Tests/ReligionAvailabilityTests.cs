@@ -3,7 +3,8 @@ using GsmKurswahl.Tests;
 
 namespace GsmKurswahl.Rules.Tests;
 
-// GSM-Nutzerfestlegung 11.11.2026: bestätigtes Klasse-10-Fach bestimmt die Religion, Ethik bleibt frei.
+// GSM-Nutzerfestlegungen 11.11.2026 und 09.12.2026: kein Wechsel ER <-> KR gegenüber Klasse 10;
+// nach Ethik in Klasse 10 sind beide Religionsfächer wählbar, Ethik bleibt frei.
 public class ReligionAvailabilityTests
 {
     [Theory]
@@ -11,8 +12,8 @@ public class ReligionAvailabilityTests
     [InlineData("ER", "KR", false)]
     [InlineData("KR", "ER", false)]
     [InlineData("KR", "KR", true)]
-    [InlineData("ETH", "ER", false)]
-    [InlineData("ETH", "KR", false)]
+    [InlineData("ETH", "ER", true)]
+    [InlineData("ETH", "KR", true)]
     [InlineData("ER", "ETH", true)]
     [InlineData("KR", "ETH", true)]
     [InlineData("ETH", "ETH", true)]
@@ -57,7 +58,6 @@ public class ReligionAvailabilityTests
     [Theory]
     [InlineData("ER", "KR")]
     [InlineData("KR", "ER")]
-    [InlineData("ETH", "KR")]
     public void StoredMismatchingReligionIsReportedAndNeverProposed(string grade10, string subject)
     {
         var profile = new ProfileContext(ProfileStatus.Verified, PriorEducation.Unknown with
@@ -77,6 +77,43 @@ public class ReligionAvailabilityTests
         Assert.Contains(task.Restricted, r => r.OfferId == offer.Id);
         Assert.False(task.IsSatisfied);
         Assert.Equal(before, choice.Selections);
+    }
+
+    [Theory]
+    [InlineData("ER")]
+    [InlineData("KR")]
+    public void EthicsInGradeTenOffersBothReligionsWithReregistrationAndAssessmentHint(string subject)
+    {
+        // AGVO § 11 Abs. 2, § 21 Abs. 2 Nr. 4; KOE 2026 Kap. 3.3 regelt nur Religion -> Ethik, Kap. 8.6.3 die Überprüfung.
+        var profile = new ProfileContext(ProfileStatus.Verified, PriorEducation.Unknown with
+        { ReligionEthicsGrade10 = "ETH", ReligionEthicsPermission = Knowledge.Unknown, ReligionEthicsExamPermission = Knowledge.Unknown });
+        var er = TestData.Offer("ER-BF", "ER"); var kr = TestData.Offer("KR-BF", "KR"); var eth = TestData.Offer("ETH-BF", "ETH");
+        var catalog = TestData.WorkflowCatalog with
+        {
+            Subjects = [.. TestData.WorkflowCatalog.Subjects.Where(s => s.Id is not ("ER" or "KR" or "ETH")), new("ER", "Evangelische Religion"), new("KR", "Katholische Religion"), new("ETH", "Ethik")],
+            Offers = [.. TestData.WorkflowCatalog.Offers.Where(o => o.Id is not ("ER-BF" or "KR-BF" or "ETH-BF")), er, kr, eth]
+        };
+        var task = ChoiceWorkflow.Tasks(TestData.Choice, catalog, profile).Single(t => t.Id == "PLAN-AREA-RELIGION");
+        Assert.Equal(new[] { "ER-BF", "ETH-BF", "KR-BF" }, task.OptionOfferIds.Order());
+        Assert.Empty(task.Restricted);
+
+        var offer = subject == "ER" ? er : kr;
+        var choice = TestData.Choice with { Selections = [TestData.Select(offer)] };
+        var result = new ChoiceValidator().Validate(choice, catalog, profile);
+        Assert.DoesNotContain(result.Messages, m => m.Rule.Id is "GSM-RELIGION-CONFESSION" or "PREREQUISITE-UNKNOWN");
+        var hint = Assert.Single(result.Messages.Where(m => m.Rule.Id == "AGVO-RELIGION"));
+        Assert.Equal(ReviewStatus.NeedsReview, hint.Rule.Severity);
+        Assert.Contains("Ummeldung vom Ethik- zum Religionsunterricht", hint.Explanation);
+        Assert.Contains("Feststellungsprüfung", hint.Explanation);
+        Assert.Contains(subject, ChoiceWorkflow.OralCandidates(choice, catalog, profile));
+        var planned = choice with { PlannedOralSubjects = [subject] };
+        Assert.Equal(subject, AcademicRules.AssessmentSubject(planned, profile));
+        Assert.Contains("Du planst Religion mündlich", new ChoiceValidator().Validate(planned, catalog, profile).Messages.Single(m => m.Rule.Id == "AGVO-RELIGION").Explanation);
+
+        // Wechsel Ethik -> Religion erst während der Kursstufe: keines der Fächer mit vier Kursen, daher nicht mündlich.
+        var midway = TestData.Choice with { Selections = [TestData.Select(eth) with { Semesters = [1, 2] }, TestData.Select(offer) with { Semesters = [3, 4] }] };
+        Assert.Contains(new ChoiceValidator().Validate(midway, catalog, profile).Messages,
+            m => m.Rule.Id == "AGVO-RELIGION" && m.Explanation.StartsWith("Wechsel während der Kursstufe (ETH -> " + subject + "): Die Ummeldung"));
     }
 
     [Fact]

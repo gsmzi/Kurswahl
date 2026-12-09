@@ -79,7 +79,7 @@ public sealed class StudentSession
                 new("BILI", "Durchgängig bilingualer Bildungsgang", Value(p.ContinuousBilingual), Offers(Requirement.ContinuousBilingual, "Im Angebot nicht vorhanden."), verified),
                 new("REL", "Religion/Ethik in Klasse 10",
                     verified && p.ReligionEthicsGrade10 is { } subject ? $"{SubjectName(subject)} (Belegung/Prüfung: {Value(p.ReligionEthicsPermission)} / {Value(p.ReligionEthicsExamPermission)})" : "ungeprüft",
-                    "Bestimmt die angebotene Religion. Bei unbekannten oder ungeprüften Angaben sind beide Religionsfächer vorläufig wählbar; bitte mit der Oberstufenberatung klären. Ethik bleibt wählbar; bei Wechsel kann für die mündliche Prüfung eine Feststellungsprüfung nötig sein.", verified),
+                    "Bestimmt die angebotene Religion (nach Ethik beide Religionsfächer). Bei unbekannten oder ungeprüften Angaben sind beide Religionsfächer vorläufig wählbar; bitte mit der Oberstufenberatung klären. Ethik bleibt wählbar; bei Wechsel kann für die mündliche Prüfung eine Feststellungsprüfung nötig sein.", verified),
                 new("SP", "Sportbefreiung",
                     verified && p.SportExemptSemesters is { } semesters ? (semesters.IsEmpty ? "keine" : "HJ " + string.Join(", ", semesters)) + $" (dauerhaft: {Value(p.PermanentSportExemption)})" : "ungeprüft",
                     "Bei Befreiung sind Ersatzkurse nötig und Sport entfällt als LF/mündliches Prüfungsfach; Prüfung durch die Oberstufenberatung.", verified)
@@ -121,6 +121,20 @@ public sealed class StudentSession
 
     public ImmutableArray<CourseOffer> LfOffers => [.. Catalog.Offers.Where(o => o.Type == CourseType.Lf && Availability(o).CanSelect)];
 
+    // Anzeige-Reihenfolge aller Fächerlisten (Nutzerwunsch 09.12.2026): Deutsch, Mathematik, dann alphabetisch
+    // nach Fachname; bei gleichem Fach LF vor BF/Wahlfach/Seminar und normal vor bilingual.
+    private static readonly StringComparer GermanOrder = StringComparer.Create(new System.Globalization.CultureInfo("de-DE"), ignoreCase: true);
+    private static int SubjectRank(string subjectId) => subjectId switch { "D" => 0, "M" => 1, _ => 2 };
+    public ImmutableArray<string> OrderSubjects(IEnumerable<string> subjectIds) =>
+        [.. subjectIds.OrderBy(SubjectRank).ThenBy(SubjectName, GermanOrder).ThenBy(id => id, StringComparer.Ordinal)];
+    public ImmutableArray<CourseOffer> OrderOffers(IEnumerable<CourseOffer> offers) =>
+        [.. offers.OrderBy(o => SubjectRank(o.SubjectId)).ThenBy(o => SubjectName(o.SubjectId), GermanOrder)
+            .ThenBy(o => o.Type).ThenBy(o => o.Variant).ThenBy(o => o.Id, StringComparer.Ordinal)];
+    public ImmutableArray<ExamOption> OrderedExamOptions =>
+        [.. ExamOptions.Select(e => OrderSubjects([e.First, e.Second]) is var pair ? e with { First = pair[0], Second = pair[1] } : e)
+            .OrderBy(e => SubjectRank(e.First)).ThenBy(e => SubjectName(e.First), GermanOrder)
+            .ThenBy(e => SubjectRank(e.Second)).ThenBy(e => SubjectName(e.Second), GermanOrder)];
+
     public const string CoreLfHeading = "Deutsch, Mathematik, fortgeführte Fremdsprachen und Naturwissenschaften";
     public const string OtherLfHeading = "Gesellschaftswissenschaften, Kunst, Musik und Sport";
 
@@ -130,13 +144,12 @@ public sealed class StudentSession
     {
         var chosen = Choice.Selections.Where(s => s.Type == CourseType.Lf).Select(s => s.OfferId).ToHashSet();
         var offers = LfOffers.Concat(Catalog.Offers.Where(o => o.Type == CourseType.Lf && chosen.Contains(o.Id))).DistinctBy(o => o.Id).ToArray();
-        var german = StringComparer.Create(new System.Globalization.CultureInfo("de-DE"), ignoreCase: true);
         int Rank(CourseOffer o, bool core) => core
             ? o.SubjectId switch { "D" => 0, "M" => 1, _ => 2 }
             : AcademicRules.Field(o.SubjectId, Profile, Catalog) == 2 ? 0 : o.SubjectId switch { "BK" => 1, "MU" => 2, "SP" => 3, _ => 4 };
         ImmutableArray<CourseOffer> Sorted(bool core) => [.. offers
             .Where(o => ChoiceWorkflow.IsCoreLfSubject(o.SubjectId, Catalog, Profile) == core)
-            .OrderBy(o => Rank(o, core)).ThenBy(o => SubjectName(o.SubjectId), german).ThenBy(o => o.Variant == CourseVariant.Bilingual)];
+            .OrderBy(o => Rank(o, core)).ThenBy(o => SubjectName(o.SubjectId), GermanOrder).ThenBy(o => o.Variant)];
         return [.. new[] { new LfOfferGroup(CoreLfHeading, Sorted(true)), new LfOfferGroup(OtherLfHeading, Sorted(false)) }.Where(g => !g.Offers.IsEmpty)];
     }
 

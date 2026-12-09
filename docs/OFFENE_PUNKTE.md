@@ -189,3 +189,17 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 - Offen (ASV): Fachkürzel für LuT im ASV-Export. Bis dahin ordnet der ASV-Abgleich LuT keinem Fach zu.
 - Offen (Schule): Weitere Wahl- oder Pflichtbereichsfächer am GSM, die im Demokatalog fehlen (z. B. Spanisch, NwT, Philosophie, Astronomie).
 - Umgesetzt (Nutzerentscheidung 09.12.2026): **Latein wird nicht als Leistungsfach angeboten.** Das Angebot `L-LF` ist aus dem Demo-Fachangebot entfernt (`demo-2029-v6`); Latein bleibt als dreistündiges Basisfach erhalten. Dafür gibt es keine feste Regel: Im Lehrerprogramm lässt sich das Angebot je Jahrgang wieder anpassen.
+
+## Religion nach Ethik in Klasse 10 und alphabetische Listen (09.12.2026)
+
+- **Umgesetzt (Religion):** Nach Ethik in Klasse 10 sind ER und KR wählbar. Es gibt keinen Konfessionskommentar, aber einen Hinweis auf Ummeldung und Feststellungsprüfung. Die Rechtsprüfung steht in `RECHTSQUELLEN.md`.
+- **Offen:** Das Programm speichert die Konfession nicht. Ob die gewählte Religion der Religionszugehörigkeit entspricht bzw. ob eine Zustimmung der Religionsgemeinschaft nötig ist (AGVO § 11 Abs. 2), klärt die Oberstufenberatung bei der Ummeldung.
+- **Umgesetzt (Anzeige):** Alle Fächerlisten der Schülerwahl sind in beiden Programmen und in der Browserversion geordnet: Deutsch, Mathematik, dann alphabetisch. Bei gleichem Fach steht LF vor BF/Wahlfach/Seminar und normal vor bilingual. Das betrifft:
+  - mündliche Prüfungsfächer,
+  - Pflichtbereichsfragen,
+  - weitere Kurse und eigene Kurse,
+  - nicht wählbare Angebote,
+  - mögliche mündliche Kombinationen,
+  - Religion/Ethik in den Vorinfos.
+
+  Ausnahme ist die LF-Wahl mit ihrer eigenen Gruppierung. Druckbögen, Lehrerprogramm-Tabellen und „Dein Plan“ behalten ihre bisherige Reihenfolge.

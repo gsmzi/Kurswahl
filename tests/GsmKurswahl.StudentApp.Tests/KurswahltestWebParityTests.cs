@@ -92,6 +92,7 @@ public class KurswahltestWebParityTests
             BuildReligionSwitchAndBfLfPromotionScenario(demoCatalog),
             BuildItalianProfileScenario(demoCatalog),
             BuildLiteratureTheatreOralScenario(demoCatalog),
+            BuildEthicsToReligionScenario(demoCatalog),
             BuildAuditEdgeCasesScenario(demoCatalog),
             BuildOfficialModeTrustScenario(demoCatalog),
             BuildRandomWalkScenario(demoCatalog, seed: 20261116, steps: 45),
@@ -148,6 +149,36 @@ public class KurswahltestWebParityTests
             process.stdout.write(JSON.stringify(s.lfOfferGroups().map((g) => g.heading + ": " + g.offers.map((o) => o.id).join(" "))));
             """);
         Assert.Equal(cs, JsonSerializer.Deserialize<string[]>(js));
+    }
+
+    [Fact]
+    public void SubjectListsAreAlphabeticalAfterGermanAndMathematicsInBothEngines()
+    {
+        // Nutzerwunsch 09.12.2026: alle Fächerlisten D, M, dann alphabetisch; LF vor BF/Wahlfach/Seminar, normal vor bilingual.
+        var repo = FindRepoRoot();
+        var catalogPath = Path.Combine(repo, "samples", "fachangebot-demo.json");
+        var catalog = JsonDocuments.ReadCatalog(File.ReadAllBytes(catalogPath));
+        var session = new StudentSession(catalog, "demo-testversion", new NullChoiceStore(), allowSelfServicePrerequisites: true);
+        var offers = session.OrderOffers(catalog.Offers.Reverse()).Select(o => o.Id).ToArray();
+        var subjects = session.OrderSubjects(catalog.Subjects.Reverse().Select(s => s.Id)).ToArray();
+        Assert.Equal(new[] { "D", "M", "BK", "BIO", "CH", "E", "ETH", "ER", "F", "GK", "GEO", "G", "INF", "I", "KR", "L", "LUT", "MU", "PH", "PSY", "SIA", "SP", "W" }, subjects);
+        Assert.Equal(new[] { "BIO-LF", "BIO-LF-BILI", "BIO-BF", "BIO-BF-BILI" }, offers.Where(id => id.StartsWith("BIO")).ToArray());
+        Assert.Equal(["D-LF", "D-BF", "M-LF", "M-BF"], offers.Take(4));
+
+        var jsPath = Path.Combine(repo, "web", "Kurswahltest", "kurswahltest.js").Replace("\\", "/");
+        var js = RunNodeInline($$"""
+            const k = require({{JsonSerializer.Serialize(jsPath)}});
+            const fs = require("fs");
+            const catalog = k.normalizeCatalog(JSON.parse(fs.readFileSync({{JsonSerializer.Serialize(catalogPath.Replace("\\", "/"))}}, "utf8")));
+            const s = k.createSession(catalog, {});
+            process.stdout.write(JSON.stringify({
+              offers: s.orderOffers([...catalog.offers].reverse()).map((o) => o.id),
+              subjects: s.orderSubjects([...catalog.subjects].reverse().map((x) => x.id))
+            }));
+            """);
+        using var doc = JsonDocument.Parse(js);
+        Assert.Equal(offers, doc.RootElement.GetProperty("offers").EnumerateArray().Select(e => e.GetString()!).ToArray());
+        Assert.Equal(subjects, doc.RootElement.GetProperty("subjects").EnumerateArray().Select(e => e.GetString()!).ToArray());
     }
 
     private static ScenarioRun BuildAvailabilityAndDefaultScenario(OfferCatalog catalog)
@@ -318,6 +349,29 @@ public class KurswahltestWebParityTests
             ActionItem.NextStep()
         };
         return new("LiteratureTheatreOral", catalog, actions);
+    }
+
+    // Nutzerentscheidung 09.12.2026: nach Ethik in Klasse 10 sind ER und KR wählbar (Hinweis Ummeldung/Feststellungsprüfung).
+    private static ScenarioRun BuildEthicsToReligionScenario(OfferCatalog catalog)
+    {
+        var actions = new List<ActionItem>
+        {
+            ActionItem.SetPrerequisites(new PriorEducation(Knowledge.No, Knowledge.No, Knowledge.No, Knowledge.No, "ETH", [])
+                { ContinuedLanguages = ["E", "F"], ReligionEthicsPermission = Knowledge.Yes, PermanentSportExemption = Knowledge.No }),
+            ActionItem.NextStep(),
+            ActionItem.SetSelection("D-LF", [1, 2, 3, 4]),
+            ActionItem.SetSelection("M-LF", [1, 2, 3, 4]),
+            ActionItem.SetSelection("E-LF", [1, 2, 3, 4]),
+            ActionItem.NextStep(),
+            ActionItem.SetOral("ER", true),
+            ActionItem.SetOral("BIO", true),
+            ActionItem.NextStep(),
+            ActionItem.ChooseTask("PLAN-AREA-RELIGION", "KR-BF", true),
+            ActionItem.ChooseTask("PLAN-AREA-ART", "MU-BF", true),
+            ActionItem.NextStep(),
+            ActionItem.NextStep()
+        };
+        return new("EthicsToReligion", catalog, actions);
     }
 
     private static ScenarioRun BuildRandomWalkScenario(OfferCatalog catalog, int seed, int steps)

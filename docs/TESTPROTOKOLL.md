@@ -1212,3 +1212,34 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
   Neu ist `LfOfferGroupsHaveRequestedOrderInBothEngines` (ohne und mit Bili-Vorbildung): Er prüft die exakte Reihenfolge in C# und den Gleichstand mit der Browser-Engine (Node 22).
 - **Sichtprüfung:** Browser-Testversion in Chromium (Playwright) geöffnet, Schritt „Leistungsfächer“ angezeigt. Überschriften und Reihenfolge stimmen, keine Skriptfehler.
 - **Nicht geprüft:** Das Avalonia-Fenster unter Windows wurde nicht sichtgeprüft. `scripts/Test.ps1 -LockedMode` steht unter Windows noch aus.
+
+## 09.12.2026 – Religion nach Ethik in Klasse 10, alphabetische Fächerlisten
+
+- **Änderung:**
+  - Nach Ethik in Klasse 10 sind ER und KR wählbar. Neuer `AGVO-RELIGION`-Hinweis zu Ummeldung und Feststellungsprüfung.
+  - `GSM-RELIGION-CONFESSION` sperrt nur noch ER ↔ KR.
+  - Alle Fächerlisten der Schülerwahl sind sortiert (`StudentSession.OrderSubjects`/`OrderOffers`/`OrderedExamOptions` bzw. `orderSubjects`/`orderOffers`/`orderedExamOptions`).
+  - Religions-Optionen in den Vorinfos: Ethik, Ev., Kath., Sonderfall.
+  - Texte im Lehrerprogramm, in den Dokumenttexten und in der Browserversion angepasst.
+- **Umgebung:** Linux, SDK 10.0.115, Kopie ohne `global.json`, kein `pwsh`.
+- **Release-Build:** 0 Warnungen, 0 Fehler.
+- **Gesamtsuite** (vor dem Paritätsszenario `EthicsToReligion`): **455 bestanden, 0 fehlgeschlagen, 4 übersprungen** (nur unter Windows lauffähig). Ergebnisse je Projekt:
+
+  | Projekt | Bestanden |
+  |---|---|
+  | Domain | 8 |
+  | Application | 61 |
+  | ImportExport | 41 |
+  | Rules | 112 |
+  | Storage | 141 |
+  | StudentApp | 92 |
+
+- **Bestehende Tests angepasst:** Drei Rules-Fälle und ein TeacherWindow-Fall schrieben die alte Sperre ETH → Religion fest. Vor der Anpassung schlugen sie erwartungsgemäß fehl.
+- **Danach:** `KurswahltestWebParityTests` mit neuem Szenario `EthicsToReligion` und neuem Sortiertest erneut ausgeführt: **5/5 bestanden**.
+- **Browser-Sichtprüfung (Playwright/Chromium):**
+  - Vorinfos zeigen Ethik, Ev., Kath., Sonderfall.
+  - Mündliche Kandidaten erscheinen alphabetisch, mit Feststellungsprüfungs-Hinweis bei ER/KR.
+  - Die Pflichtbereichsfrage bietet Ethik, Ev., Kath. an.
+  - Nach Wahl von ER erscheint der Ummeldungs-Hinweis.
+  - Keine Skriptfehler.
+- **Nicht geprüft:** Avalonia-Fenster unter Windows nicht sichtgeprüft. `scripts/Test.ps1 -LockedMode` ist unter Windows nachzuholen.

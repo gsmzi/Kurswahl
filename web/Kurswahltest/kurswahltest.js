@@ -424,7 +424,9 @@
       const switchedRelEthics = Boolean(grade10) && chosenRelEthics.some((s) => s !== grade10);
 
       if (relSubjects.length > 1 && conflictingSemesters.length === 0) {
-        add("AGVO-RELIGION", relSubjects.includes("ETH")
+        add("AGVO-RELIGION", relSubjects[0] === "ETH"
+          ? `Wechsel während der Kursstufe (${relSubjects.join(" -> ")}): Die Ummeldung vom Ethik- zum Religionsunterricht muss beantragt werden. Da weder Religion noch Ethik in allen vier Halbjahren belegt ist, kann keines der beiden Fächer mündliches Prüfungsfach sein (AGVO § 21 Abs. 2 Nr. 2).`
+          : relSubjects.includes("ETH")
           ? `Wechsel während der Kursstufe (${relSubjects.join(" -> ")}): Die Abmeldung vom Religionsunterricht muss beantragt werden. Danach kann weder Religion noch Ethik mündliches Prüfungsfach sein (KOE 2026 Kap. 3.3); eine Feststellungsprüfung ist dafür nicht vorgesehen.`
           : `Wechsel des Religionsfachs während der Kursstufe (${relSubjects.join(" -> ")}): höchstens zwei Kurse einer anderen Religionsgemeinschaft und nur mit Zustimmung beider Religionsgemeinschaften (AGVO § 11 Abs. 3). Religion kann dann nicht mündliches Prüfungsfach sein.`,
         relSubjects);
@@ -435,6 +437,15 @@
             + (AcademicRules.assessmentSubject(choice, profile) === "ETH" ? " Du planst Ethik mündlich: Die Feststellungsprüfung findet zu Beginn des 1. Halbjahres statt (AGVO § 21 Abs. 2 Nr. 5)." : "")
             + " Bitte mit der Oberstufenberatung klären.",
             ["ETH"]);
+        }
+      } else if (grade10 === "ETH" && chosenRelEthics.some((s) => s === "ER" || s === "KR")) {
+        if (p.religionEthicsPermission !== "yes" || p.religionEthicsExamPermission !== "yes") {
+          const assessed = AcademicRules.assessmentSubject(choice, profile);
+          add("AGVO-RELIGION",
+            "Die Ummeldung vom Ethik- zum Religionsunterricht muss beantragt werden. Für eine mündliche Prüfung in Religion ist eine Feststellungsprüfung notwendig."
+            + (assessed === "ER" || assessed === "KR" ? " Du planst Religion mündlich: Die Feststellungsprüfung findet zu Beginn des 1. Halbjahres statt (AGVO § 21 Abs. 2 Nr. 4)." : "")
+            + " Bitte mit der Oberstufenberatung klären.",
+            chosenRelEthics);
         }
       } else if (switchedRelEthics) {
         if (p.religionEthicsPermission !== "yes" || p.religionEthicsExamPermission !== "yes") {
@@ -632,7 +643,7 @@
     Version: RULE_VERSION,
     Definitions: [
       ...AcademicRules.Definitions,
-      makeRule("GSM-RELIGION-CONFESSION", "Religionswahl nur passend zum bestätigten Klasse-10-Fach", "GSM-Nutzerfestlegung 11.11.2026", "ER/KR: Angebot, Belegung und Prüfungsplanung beider Programme", RULE_VERSION, "invalid"),
+      makeRule("GSM-RELIGION-CONFESSION", "Kein Wechsel zwischen evangelischer und katholischer Religion gegenüber Klasse 10", "GSM-Nutzerfestlegungen 11.11.2026 und 09.12.2026", "ER/KR: Angebot, Belegung und Prüfungsplanung beider Programme", RULE_VERSION, "invalid"),
       makeRule("PROFILE-TRUST", "Vertrauenswürdiges Einzelprofil fehlt", "Pflichtenheft §5a", "Alle Schülerwahlen", RULE_VERSION, "needs_review"),
       makeRule("OFFER-VERSION", "Jahrgang und Angebots-/Regelversion", "Pflichtenheft §§4,8", "Alle Wahlen", RULE_VERSION, "invalid"),
       makeRule("OFFER-SELECTION", "Angebot, Variante und Halbjahre", "Pflichtenheft §§4,8", "Jede Belegung", RULE_VERSION, "invalid"),
@@ -665,8 +676,10 @@
         if (religionSubjectUnknown(profile)) {
           return { canSelect: true, status: "needs_review", explanation: "Religion/Ethik-Fach aus Klasse 10 ist unbekannt oder nicht bestätigt. Beide Religionsfächer und Ethik bleiben vorläufig wählbar; bitte mit der Oberstufenberatung klären." };
         }
-        if (profile.prerequisites.religionEthicsGrade10 !== offer.subjectId) {
-          return { canSelect: false, status: "invalid", explanation: "Religion ist nur passend zum bestätigten Fach aus Klasse 10 wählbar. Ethik bleibt wählbar. Stimmt die Profilangabe nicht, bitte an die Oberstufenberatung wenden." };
+        // Nutzerentscheidung 09.12.2026: nach Ethik in Klasse 10 sind beide Religionsfächer wählbar.
+        const grade10Religion = profile.prerequisites.religionEthicsGrade10;
+        if ((grade10Religion === "ER" || grade10Religion === "KR") && grade10Religion !== offer.subjectId) {
+          return { canSelect: false, status: "invalid", explanation: "Nach evangelischer Religion in Klasse 10 ist katholische Religion nicht wählbar und umgekehrt. Ethik bleibt wählbar. Stimmt die Profilangabe nicht, bitte an die Oberstufenberatung wenden." };
         }
       }
       if (offer.requirements.length === 0) {
@@ -952,7 +965,7 @@
       const tasks = [
         area("PLAN-AREA-ART", "Kunst oder Musik", "Wähle eines der beiden Fächer für HJ 1–4.", ["BK", "MU"], 1),
         area("PLAN-AREA-RELIGION", "Religion oder Ethik",
-          "Wähle ein Fach für HJ 1–4. Religion wird passend zum bestätigten Klasse-10-Fach angeboten. Bei unbekannten oder ungeprüften Angaben bleiben beide Religionsfächer vorläufig wählbar; bitte mit der Oberstufenberatung klären. Ethik bleibt wählbar; Wechsel und mündliche Prüfung ggf. klären.",
+          "Wähle ein Fach für HJ 1–4. Nach evangelischer bzw. katholischer Religion in Klasse 10 wird nur dieselbe Religion angeboten, nach Ethik beide Religionsfächer. Bei unbekannten oder ungeprüften Angaben bleiben beide Religionsfächer vorläufig wählbar; bitte mit der Oberstufenberatung klären. Ethik bleibt wählbar; Wechsel und mündliche Prüfung ggf. klären.",
           ["ER", "KR", "ETH"], 1),
         area("PLAN-AREA-LANGUAGE", "Mindestens eine Fremdsprache",
           "Englisch, Französisch oder Latein für HJ 1–4. Eine passende LF-Belegung erfüllt die Pflicht bereits. Italienisch nur mit bestätigter geeigneter Sprachlaufbahn.",
@@ -1062,6 +1075,9 @@
       return notes;
     }
   };
+
+  const subjectRank = (id) => (id === "D" ? 0 : id === "M" ? 1 : 2);
+  const compareNames = (a, b) => a.localeCompare(b, "de", { sensitivity: "base" });
 
   function createSession(rawCatalog, options = {}) {
     const catalog = normalizeCatalog(rawCatalog);
@@ -1176,6 +1192,26 @@
       get countedCourses() { return ChoiceWorkflow.countedCourses(choice); },
       get examOptions() { return AcademicRules.examOptions(choice, catalog, profile); },
       get lfOffers() { return catalog.offers.filter((o) => o.type === "lf" && availability(o).canSelect); },
+      // Anzeige-Reihenfolge aller Fächerlisten (Nutzerwunsch 09.12.2026): Deutsch, Mathematik, dann alphabetisch
+      // nach Fachname; bei gleichem Fach LF vor BF/Wahlfach/Seminar und normal vor bilingual.
+      orderSubjects(subjectIds) {
+        return [...subjectIds].sort((a, b) => subjectRank(a) - subjectRank(b)
+          || compareNames(this.subjectName(a), this.subjectName(b)) || (a < b ? -1 : a > b ? 1 : 0));
+      },
+      orderOffers(offers) {
+        const typeRank = { lf: 0, bf: 1, elective: 2, seminar: 3 };
+        return [...offers].sort((a, b) => subjectRank(a.subjectId) - subjectRank(b.subjectId)
+          || compareNames(this.subjectName(a.subjectId), this.subjectName(b.subjectId))
+          || typeRank[a.type] - typeRank[b.type]
+          || (a.variant === "bilingual") - (b.variant === "bilingual")
+          || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      },
+      get orderedExamOptions() {
+        return this.examOptions
+          .map((e) => { const [first, second] = this.orderSubjects([e.first, e.second]); return { ...e, first, second }; })
+          .sort((a, b) => subjectRank(a.first) - subjectRank(b.first) || compareNames(this.subjectName(a.first), this.subjectName(b.first))
+            || subjectRank(a.second) - subjectRank(b.second) || compareNames(this.subjectName(a.second), this.subjectName(b.second)));
+      },
       // Darstellung der LF-Wahl (Nutzerwunsch 09.12.2026): oben D, M, dann alphabetisch; unten die
       // Gesellschaftswissenschaften alphabetisch, dann BK, MU, SP. Keine farbliche Hervorhebung.
       lfOfferGroups() {
@@ -1192,7 +1228,7 @@
         const sorted = (core) => offers
           .filter((o) => ChoiceWorkflow.isCoreLfSubject(o.subjectId, catalog, profile) === core)
           .sort((a, b) => rank(a, core) - rank(b, core)
-            || name(a.subjectId).localeCompare(name(b.subjectId), "de", { sensitivity: "base" })
+            || compareNames(name(a.subjectId), name(b.subjectId))
             || (a.variant === "bilingual") - (b.variant === "bilingual"));
         return [
           { heading: "Deutsch, Mathematik, fortgeführte Fremdsprachen und Naturwissenschaften", offers: sorted(true) },
@@ -1258,7 +1294,7 @@
             value: verified && p.religionEthicsGrade10
               ? `${subjectName(p.religionEthicsGrade10)} (Belegung/Prüfung: ${val(p.religionEthicsPermission)} / ${val(p.religionEthicsExamPermission)})`
               : "ungeprüft",
-            effect: "Bestimmt die angebotene Religion. Bei unbekannten oder ungeprüften Angaben sind beide Religionsfächer vorläufig wählbar; bitte mit der Oberstufenberatung klären. Ethik bleibt wählbar; bei Wechsel kann für die mündliche Prüfung eine Feststellungsprüfung nötig sein.",
+            effect: "Bestimmt die angebotene Religion (nach Ethik beide Religionsfächer). Bei unbekannten oder ungeprüften Angaben sind beide Religionsfächer vorläufig wählbar; bitte mit der Oberstufenberatung klären. Ethik bleibt wählbar; bei Wechsel kann für die mündliche Prüfung eine Feststellungsprüfung nötig sein.",
             isVerified: verified
           },
           {
@@ -1868,7 +1904,7 @@
       case "GSM-RELIGION-EXCLUSIVE":
         return "Religion oder Ethik: Ethik und Religion sowie verschiedene Religionsfächer dürfen nicht gleichzeitig belegt werden. Bitte nur ein Fach wählen.";
       case "GSM-RELIGION-CONFESSION":
-        return "Religionswahl: Evangelische bzw. Katholische Religion ist nur passend zum in Klasse 10 besuchten Fach wählbar (Ethik bleibt wählbar). Bei Fragen bitte an die Oberstufenberatung wenden.";
+        return "Religionswahl: Nach evangelischer Religion in Klasse 10 ist katholische Religion nicht wählbar und umgekehrt (Ethik bleibt wählbar). Bei Fragen bitte an die Oberstufenberatung wenden.";
       case "PLAN-ORAL": {
         if (m.explanation.includes("Aufgabenfelder")) {
           return "Mündliche Prüfungsfächer: Zusammen mit den drei Leistungsfächern und zwei mündlichen Prüfungsfächern müssen Deutsch, Mathematik und alle drei Aufgabenfelder abgedeckt sein.";
@@ -2022,7 +2058,7 @@
     function addRestricted(parent, offers, header, explanations = null) {
       if (offers.length === 0) return;
       const body = el("div", { className: "expander-body" });
-      for (const offer of offers) {
+      for (const offer of session.orderOffers(offers)) {
         body.appendChild(el("p", {
           className: "small-muted",
           textContent: displayText(`${offerLabel(offer)}: ${explanations ? explanations[offers.indexOf(offer)] : session.availability(offer).explanation}`)
@@ -2112,12 +2148,12 @@
       const relGroup = el("div", { className: "prereq-group" }, [
         el("h3", { className: "section-heading", style: "margin-top:0;", textContent: "Besuchter Religions- bzw. Ethikunterricht in Klasse 10" })
       ]);
+      addRadio(relGroup, "Prereq_Rel_ETH", "Prereq_Rel", "Ethik (ETH)", p.religionEthicsGrade10 === "ETH",
+        () => updatePrior((x) => ({ ...x, religionEthicsGrade10: "ETH", religionEthicsPermission: "yes", religionEthicsExamPermission: "unknown" })));
       addRadio(relGroup, "Prereq_Rel_ER", "Prereq_Rel", "Evangelische Religion (ER)", p.religionEthicsGrade10 === "ER",
         () => updatePrior((x) => ({ ...x, religionEthicsGrade10: "ER", religionEthicsPermission: "yes", religionEthicsExamPermission: "unknown" })));
       addRadio(relGroup, "Prereq_Rel_KR", "Prereq_Rel", "Katholische Religion (KR)", p.religionEthicsGrade10 === "KR",
         () => updatePrior((x) => ({ ...x, religionEthicsGrade10: "KR", religionEthicsPermission: "yes", religionEthicsExamPermission: "unknown" })));
-      addRadio(relGroup, "Prereq_Rel_ETH", "Prereq_Rel", "Ethik (ETH)", p.religionEthicsGrade10 === "ETH",
-        () => updatePrior((x) => ({ ...x, religionEthicsGrade10: "ETH", religionEthicsPermission: "yes", religionEthicsExamPermission: "unknown" })));
       addRadio(relGroup, "Prereq_Rel_Unknown", "Prereq_Rel", "Keiner / Wechsel / Sonderfall prüfen", !["ER", "KR", "ETH"].includes(p.religionEthicsGrade10),
         () => updatePrior((x) => ({ ...x, religionEthicsGrade10: null, religionEthicsPermission: "unknown", religionEthicsExamPermission: "unknown" })));
       container.appendChild(relGroup);
@@ -2183,7 +2219,7 @@
         textContent: free > 0 ? (free === 1 ? "Noch 1 Fach wählen" : "Noch 2 Fächer wählen") : "Beide Prüfungsfächer geplant"
       }));
       if (planned.length === 2 && session.stepError) container.appendChild(noticeBox(plainText(session.stepError, session.catalog), "warn"));
-      const list = distinct([...planned.filter((s) => !session.forcedOral.includes(s)), ...session.usefulOralCandidates]);
+      const list = session.orderSubjects(distinct([...planned.filter((s) => !session.forcedOral.includes(s)), ...session.usefulOralCandidates]));
       for (const subject of list) {
         const p = session.profile.prerequisites;
         const assessment = session.profile.status === "verified" && ["ETH", "ER", "KR"].includes(subject)
@@ -2201,8 +2237,8 @@
         ]);
         container.appendChild(optionBox(lbl, isChecked));
       }
-      const hidden = session.oralCandidates
-        .filter((s) => !session.usefulOralCandidates.includes(s) && !planned.includes(s))
+      const hidden = session.orderSubjects(session.oralCandidates
+        .filter((s) => !session.usefulOralCandidates.includes(s) && !planned.includes(s)))
         .map((s) => session.subjectName(s));
       if (hidden.length > 0 && free > 0) {
         container.appendChild(el("details", { className: "expander" }, [
@@ -2242,7 +2278,7 @@
           if (selected.length > 1) {
             card.appendChild(el("p", { className: "muted-text", textContent: "Du hast mehrere passende Kurse belegt. Abwählen entfernt den jeweiligen Kurs; andere Kurse bleiben erhalten." }));
           }
-          for (const offerId of distinct([...task.optionOfferIds, ...task.chosenOfferIds])) {
+          for (const offerId of session.orderOffers(distinct([...task.optionOfferIds, ...task.chosenOfferIds]).map((id) => session.catalog.offers.find((o) => o.id === id))).map((o) => o.id)) {
             const offer = session.catalog.offers.find((o) => o.id === offerId);
             const chosen = selected.includes(offerId);
             const locked = chosen && session.isRequiredSubject(offer.subjectId);
@@ -2313,6 +2349,8 @@
         .filter((s) => s.type !== "lf")
         .map((s) => ({ selection: s, offer: session.catalog.offers.find((o) => o.id === s.offerId) }))
         .filter((x) => x.offer && (session.lockedSemesters(x.selection.offerId).length === 0 || x.offer.schedule.length > session.lockedSemesters(x.selection.offerId).length));
+      const adjustableOrder = session.orderOffers(adjustable.map((x) => x.offer)).map((o) => o.id);
+      adjustable.sort((a, b) => adjustableOrder.indexOf(a.offer.id) - adjustableOrder.indexOf(b.offer.id));
 
       if (adjustable.length > 0) {
         container.appendChild(el("p", { className: "section-heading", textContent: "Deine Kurse anpassen" }));
@@ -2354,7 +2392,7 @@
         }
       }
 
-      const extras = session.extraOffers;
+      const extras = session.orderOffers(session.extraOffers);
       if (extras.length > 0) {
         container.appendChild(el("p", { className: "section-heading", textContent: "Kurs hinzufügen" }));
         for (const offer of extras) {
@@ -2600,7 +2638,7 @@
       container.appendChild(sumTable);
 
       const examsBody = el("div", { className: "expander-body" });
-      for (const exam of session.examOptions) {
+      for (const exam of session.orderedExamOptions) {
         examsBody.appendChild(el("p", { style: "margin:0; font-size:13px;", textContent: `${session.subjectName(exam.first)} + ${session.subjectName(exam.second)} · vorläufige Mindestanrechnung ${exam.minimumCredits}` }));
       }
       if (session.examOptions.length === 0) {

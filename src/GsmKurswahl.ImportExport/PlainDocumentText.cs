@@ -86,7 +86,7 @@ internal static class PlainDocumentText
         "AGVO-SEMESTERS" => FormatSemestersMessage(message, catalog),
         "GSM-GK-CONTINUITY" => "Gemeinschaftskunde: Bei Leistungsfach Wirtschaft darf Gemeinschaftskunde nach einer Pause in HJ 2 nicht in HJ 3 und 4 weiterbelegt werden. Für Gemeinschaftskunde in HJ 3 und 4 bitte auch HJ 2 wählen.",
         "GSM-RELIGION-EXCLUSIVE" => "Religion oder Ethik: Ethik und Religion sowie verschiedene Religionsfächer dürfen nicht gleichzeitig belegt werden. Bitte nur ein Fach wählen.",
-        "GSM-RELIGION-CONFESSION" => "Religionswahl: Evangelische bzw. Katholische Religion ist nur passend zum in Klasse 10 besuchten Fach wählbar (Ethik bleibt wählbar). Bei Fragen bitte an die Oberstufenberatung wenden.",
+        "GSM-RELIGION-CONFESSION" => "Religionswahl: Nach evangelischer Religion in Klasse 10 ist katholische Religion nicht wählbar und umgekehrt (Ethik bleibt wählbar). Bei Fragen bitte an die Oberstufenberatung wenden.",
         "PLAN-ORAL" => FormatOralMessage(message.Explanation, catalog),
         "AGVO-EXAM" => "Prüfungsfächer: Aus den aktuell belegten Kursen ergibt sich noch keine zulässige Kombination aus drei Leistungsfächern und zwei mündlichen Prüfungsfächern für Deutsch, Mathematik und alle drei Aufgabenfelder.",
         "PLAN-HOURS" => FormatHoursMessage(message.Explanation, catalog),

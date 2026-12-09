@@ -64,7 +64,7 @@ public class TeacherWindowTests
                 first.IsChecked = false;
                 Assert.False(first.IsEnabled);
             }
-            else if (grade10 is null)
+            else if (grade10 is null or "ETH")
             {
                 Assert.Equal(4, wrong.Length);
                 Assert.All(wrong, b => Assert.True(b.IsEnabled));
@@ -74,7 +74,7 @@ public class TeacherWindowTests
             foreach (var box in window.GetLogicalDescendants().OfType<ComboBox>().Where(b => b.Name is "OralSubject1" or "OralSubject2"))
             {
                 var items = box.Items.OfType<ComboBoxItem>().ToArray();
-                if (grade10 is null)
+                if (grade10 is null or "ETH")
                     Assert.Contains(items, i => i.Content?.ToString() == "Katholische Religion" && i.IsEnabled);
                 else Assert.DoesNotContain(items, i => i.Content?.ToString() == (other == "ER" ? "Evangelische Religion" : "Katholische Religion") && i.IsEnabled);
                 if (stored && box.Name == "OralSubject1") Assert.False(((ComboBoxItem)box.SelectedItem!).IsEnabled);

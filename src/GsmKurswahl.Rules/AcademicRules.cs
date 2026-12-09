@@ -167,7 +167,9 @@ public static class AcademicRules
             .OrderBy(s => s.Semesters.Min()).Select(s => s.SubjectId).Distinct().ToArray();
         var switchedRelEthics = p.ReligionEthicsGrade10 is { } grade10 && chosenRelEthics.Any(s => s != grade10);
         if (relSubjects.Length > 1 && conflictingSemesters.Length == 0)
-            Add("AGVO-RELIGION", relSubjects.Contains("ETH")
+            Add("AGVO-RELIGION", relSubjects[0] == "ETH"
+                ? $"Wechsel während der Kursstufe ({string.Join(" -> ", relSubjects)}): Die Ummeldung vom Ethik- zum Religionsunterricht muss beantragt werden. Da weder Religion noch Ethik in allen vier Halbjahren belegt ist, kann keines der beiden Fächer mündliches Prüfungsfach sein (AGVO § 21 Abs. 2 Nr. 2)."
+                : relSubjects.Contains("ETH")
                 ? $"Wechsel während der Kursstufe ({string.Join(" -> ", relSubjects)}): Die Abmeldung vom Religionsunterricht muss beantragt werden. Danach kann weder Religion noch Ethik mündliches Prüfungsfach sein (KOE 2026 Kap. 3.3); eine Feststellungsprüfung ist dafür nicht vorgesehen."
                 : $"Wechsel des Religionsfachs während der Kursstufe ({string.Join(" -> ", relSubjects)}): höchstens zwei Kurse einer anderen Religionsgemeinschaft und nur mit Zustimmung beider Religionsgemeinschaften (AGVO § 11 Abs. 3). Religion kann dann nicht mündliches Prüfungsfach sein.", relSubjects);
         else if (p.ReligionEthicsGrade10 is "KR" or "ER" && chosenRelEthics.Contains("ETH"))
@@ -176,6 +178,13 @@ public static class AcademicRules
                 Add("AGVO-RELIGION", "Die Abmeldung vom Religionsunterricht muss beantragt werden. Für eine mündliche Prüfung in Ethik ist eine Feststellungsprüfung notwendig."
                     + (AssessmentSubject(choice, profile) == "ETH" ? " Du planst Ethik mündlich: Die Feststellungsprüfung findet zu Beginn des 1. Halbjahres statt (AGVO § 21 Abs. 2 Nr. 5)." : "")
                     + " Bitte mit der Oberstufenberatung klären.", ["ETH"]);
+        }
+        else if (p.ReligionEthicsGrade10 == "ETH" && chosenRelEthics.Any(s => s is "ER" or "KR"))
+        {
+            if (p.ReligionEthicsPermission != Knowledge.Yes || p.ReligionEthicsExamPermission != Knowledge.Yes)
+                Add("AGVO-RELIGION", "Die Ummeldung vom Ethik- zum Religionsunterricht muss beantragt werden. Für eine mündliche Prüfung in Religion ist eine Feststellungsprüfung notwendig."
+                    + (AssessmentSubject(choice, profile) is "ER" or "KR" ? " Du planst Religion mündlich: Die Feststellungsprüfung findet zu Beginn des 1. Halbjahres statt (AGVO § 21 Abs. 2 Nr. 4)." : "")
+                    + " Bitte mit der Oberstufenberatung klären.", chosenRelEthics);
         }
         else if (switchedRelEthics)
         {
