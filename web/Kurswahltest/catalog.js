@@ -1,6 +1,6 @@
 window.GSM_DEFAULT_CATALOG = {
   "schemaVersion": 2,
-  "version": "demo-2029-v5",
+  "version": "demo-2029-v6",
   "graduationYear": 2029,
   "isDemo": true,
   "subjects": [
@@ -1065,32 +1065,6 @@ window.GSM_DEFAULT_CATALOG = {
         },
         {
           "weeklyHours": 3,
-          "semester": 4
-        }
-      ],
-      "requirements": []
-    },
-    {
-      "id": "L-LF",
-      "subjectId": "L",
-      "type": "lf",
-      "variant": "normal",
-      "status": "offered",
-      "schedule": [
-        {
-          "weeklyHours": 5,
-          "semester": 1
-        },
-        {
-          "weeklyHours": 5,
-          "semester": 2
-        },
-        {
-          "weeklyHours": 5,
-          "semester": 3
-        },
-        {
-          "weeklyHours": 5,
           "semester": 4
         }
       ],

@@ -16,11 +16,11 @@ public static class DemoCohort
             ["D-LF", "M-LF", "E-LF"], ["D-LF", "M-LF", "BIO-LF"],
             ["E-LF", "BIO-LF", "W-LF"], ["M-LF", "PH-LF", "G-LF"],
             ["D-LF", "F-LF", "BK-LF"], ["M-LF", "CH-LF", "E-LF"],
-            ["E-LF", "BIO-LF-BILI", "G-LF"], ["D-LF", "L-LF", "MU-LF"],
+            ["E-LF", "BIO-LF-BILI", "G-LF"], ["D-LF", "CH-LF", "MU-LF"],
             ["M-LF", "BIO-LF", "GK-LF"], ["D-LF", "E-LF", "W-LF"],
             ["M-LF", "PH-LF", "SP-LF"], ["E-LF", "F-LF", "GEO-LF"],
             ["D-LF", "CH-LF", "BIO-LF"], ["M-LF", "E-LF", "BK-LF"],
-            ["D-LF", "BIO-LF-BILI", "G-LF"], ["M-LF", "L-LF", "W-LF"] ];
+            ["D-LF", "BIO-LF-BILI", "G-LF"], ["M-LF", "F-LF", "W-LF"] ];
         var result = ImmutableArray.CreateBuilder<DemoStudent>();
         var time = DateTimeOffset.UtcNow;
         for (var index = 0; index < 80; index++)

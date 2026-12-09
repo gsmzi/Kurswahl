@@ -57,6 +57,7 @@ public class KurswahltestWebParityTests
         var lut = webCatalog.Offers.Single(o => o.Id == "LUT-BF");
         Assert.Equal((OfferStatus.Offered, CourseType.Bf), (lut.Status, lut.Type));
         Assert.All(lut.Schedule, s => Assert.Equal(2, s.WeeklyHours));
+        Assert.DoesNotContain(webCatalog.Offers, o => o.SubjectId == "L" && o.Type == CourseType.Lf); // Nutzerentscheidung 09.12.2026
 
         var catalogJs = File.ReadAllText(Path.Combine(webDir, "catalog.js"), Encoding.UTF8);
         Assert.Contains("window.GSM_DEFAULT_CATALOG", catalogJs);

@@ -1165,3 +1165,25 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
   Darin enthalten sind die neuen Fälle `CatalogRuleViolationIsReportedAndBlocksOffer` (lut-lf, lut-3h, lut-wf) und `LiteratureTheatreIsOralCandidateWithoutTaskField`. Die beiden Tests in `KurswahltestWebParityTests` haben bestanden, einschließlich des neuen Szenarios `LiteratureTheatreOral` (Node 22).
 - **Node-Stichprobe:** Mit den LF D/M/E enthalten `oralCandidates` und `usefulOralCandidates` den Eintrag `LUT`, und `LUT-BF` steht unter den Zusatzangeboten.
 - **Nicht ausgeführt:** Schemaprüfung (`Test-Schemas.ps1`), Locked-Mode-Restore und ein Test unter Windows. Beides ist am Windows-Arbeitsplatz mit `scripts/Test.ps1 -LockedMode` nachzuholen.
+
+## 09.12.2026 – Latein nicht mehr als Leistungsfach
+
+- **Änderung:**
+  - `L-LF` aus dem Demo-Fachangebot entfernt (`demo-2029-v6`), Browser-Testversion nachgezogen.
+  - Im synthetischen Demojahrgang (`DemoCohort`) die LF-Kombinationen D/L/MU → D/CH/MU und M/L/W → M/F/W ersetzt.
+  - `DemoWorkspaceTests` prüft die Nachfrage nach `L-BF` statt nach `L-LF`.
+  - Der Paritätstest prüft, dass es kein Latein-LF gibt.
+- **Umgebung:** wie im Eintrag davor (Linux, SDK 10.0.115, Kopie ohne `global.json`, kein `pwsh`).
+- **Release-Build:** erfolgreich, 0 Warnungen, 0 Fehler.
+- **Tests:** **451 bestanden, 0 fehlgeschlagen, 4 übersprungen** (nur unter Windows lauffähig). Ergebnisse je Projekt:
+
+  | Projekt | Bestanden |
+  |---|---|
+  | Domain | 8 |
+  | Application | 61 |
+  | ImportExport | 41 |
+  | Rules | 111 |
+  | Storage | 141 |
+  | StudentApp inkl. Paritätstests und Headless-UI | 89 |
+
+- **Nachzuholen unter Windows:** `scripts/Test.ps1 -LockedMode` (Locked-Mode-Restore und Schemaprüfung).

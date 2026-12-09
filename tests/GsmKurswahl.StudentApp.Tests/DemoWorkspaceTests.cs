@@ -50,7 +50,7 @@ public sealed class DemoWorkspaceTests
                     File.WriteAllBytes(Path.Combine(pdfFolder, "nachwahl-gesamt.docx"), GsmKurswahl.ImportExport.ReselectionWord.Render(items, preview.Catalog));
                 }
                 Assert.Equal(16, analysis.Combinations.Length); Assert.NotEmpty(analysis.Overlaps);
-                foreach (var id in new[] { "BIO-LF-BILI", "BIO-BF-BILI", "INF-BF", "PSY-WF", "SIA-SK", "F-LF", "L-LF" })
+                foreach (var id in new[] { "BIO-LF-BILI", "BIO-BF-BILI", "INF-BF", "PSY-WF", "SIA-SK", "F-LF", "L-BF" })
                     Assert.Contains(analysis.Demand, d => d.OfferId == id && d.All > 0);
                 Assert.Equal(80, TeacherDashboardBuilder.Build(store, session).Delivered);
                 var r = states[0].Record;

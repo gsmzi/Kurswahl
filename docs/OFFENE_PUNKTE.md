@@ -188,3 +188,4 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 - Offen (Schule): Halbjahre bestätigen. Angenommen ist HJ 1–4; bei nur einzelnen Halbjahren wäre keine mündliche Prüfung möglich.
 - Offen (ASV): Fachkürzel für LuT im ASV-Export. Bis dahin ordnet der ASV-Abgleich LuT keinem Fach zu.
 - Offen (Schule): Weitere Wahl- oder Pflichtbereichsfächer am GSM, die im Demokatalog fehlen (z. B. Spanisch, NwT, Philosophie, Astronomie).
+- Umgesetzt (Nutzerentscheidung 09.12.2026): **Latein wird nicht als Leistungsfach angeboten.** Das Angebot `L-LF` ist aus dem Demo-Fachangebot entfernt (`demo-2029-v6`); Latein bleibt als dreistündiges Basisfach erhalten. Dafür gibt es keine feste Regel: Im Lehrerprogramm lässt sich das Angebot je Jahrgang wieder anpassen.
