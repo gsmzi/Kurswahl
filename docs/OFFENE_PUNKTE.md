@@ -180,3 +180,10 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 - Offen (Betrieb): Hosting (Schulserver oder Dienstleister), Erreichbarkeit nur im Schulnetz oder auch von außen, Zuständigkeit für Updates und Sicherung.
 - Offen (Freigaben): Schulleitung, Datenschutzbeauftragte(r), Verarbeitungsverzeichnis, ggf. Datenschutz-Folgenabschätzung, Information von Schülern und Eltern.
 - Offen: Desktop-Schülerprogramm als Rückfallebene parallel erhalten (Empfehlung ja) und Umgang mit Wahlen aus beiden Wegen.
+
+## Fachangebot: Literatur und Theater (09.12.2026)
+
+- Die AGVO-Fundstellen sind ausgewertet (siehe `RECHTSQUELLEN.md`, Abschnitt „Literatur und Theater“). Danach ist LuT ein zweistündiges Basisfach des Wahlbereichs, kein Leistungsfach und kein Ersatz für Bildende Kunst oder Musik. Als mündliches Prüfungsfach ist es möglich, deckt dabei aber kein Aufgabenfeld ab.
+- Offen (Schule): Bietet das GSM LuT in der Kursstufe an? Wenn ja, in welchen Halbjahren (HJ 1–4 oder nur einzelne)?
+- Offen (Schule): Gibt es weitere Wahlbereichs- oder Pflichtbereichsfächer am GSM, die im Demokatalog fehlen (z. B. Spanisch, NwT, Philosophie, Astronomie)?
+- Offen (Technik): Bei Aufnahme von LuT muss die Prüfungsfachlogik (`PLAN-ORAL`, mündliche Kandidaten) ein Fach ohne Aufgabenfeld unterstützen. Das gilt in C# und in der Browser-Testversion.

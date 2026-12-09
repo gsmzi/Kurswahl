@@ -168,3 +168,18 @@ Die Regeln `M2-RELEASE`, `AGVO-CREDIT` und `AGVO-ELECTION` sind entfernt. Sie er
 - **Abgelehnte Feststellungsprüfung bei Fortführung (`OralCandidates`):** `religionEthicsExamPermission = no` sperrt nur gewechselte Fächer (`subject != religionEthicsGrade10`) für die mündliche Prüfungsplanung; das in Klasse 10 besuchte Fach bleibt mündlich wählbar.
 - **Sportbefreiung und Ersatzkurse (`AGVO-SPORT`, `MaximumSportReplacementCourses`, `CoursesForMinimum`):** Wird `SP` trotz bestätigter Befreiung in einem befreiten Halbjahr weiterhin belegt, erscheint ausdrücklich ein `needs_review`-Hinweis (`AGVO-SPORT`); in `CoursesForMinimum` (bei `CountWithoutSeminar`) werden `SP`-Kurse in befreiten Halbjahren zusätzlich nicht als reguläre Kurse gezählt. In `MaximumSportReplacementCourses` werden alle gewählten `ETH`/`ER`/`KR`-Halbjahre direkt reserviert (kein Doppelzählen bei Wechsel `KR` HJ 1–2 + `ETH` HJ 3–4) und interne Platzhalter kollidieren nicht mehr mit regulären Fachkennungen wie `CH`.
 - **Browser-Testversion (`web/Kurswahltest/`):** Sämtliche beschriebenen Anpassungen einschließlich `BIO`-Variantenwechsel bei mündlicher Planung (`ReplacesTaskAnswer`/`chooseTaskOption`) und `PROFILE-TRUST`-Prüfung wurden paritätisch in `kurswahltest.js` nachgezogen.
+
+### Literatur und Theater – Fundstellen in der AGVO (09.12.2026)
+
+Die AGVO-Datei `docs/Rechtsgrundlage AGVO BW GymAbiPrV_BW_2018.pdf` wurde durch den Abruf vom 09.12.2026 ersetzt. Der Rechtsstand ist unverändert (letzte Änderung durch Art. 14 der Verordnung vom 4. Februar 2025, GBl. 2025 Nr. 7). Ein wortweiser Textvergleich mit dem Abruf vom 26.10.2026 zeigt nur Unterschiede im Abrufdatum und im Seitenumbruch. Zu Literatur und Theater (LuT) enthält die AGVO folgende Fundstellen:
+
+- **§ 9 Abs. 3:** LuT gehört zum **Wahlbereich**. Es ist kein Fach des Pflichtbereichs und keinem der drei Aufgabenfelder in § 9 Abs. 2 zugeordnet.
+- **§ 10 Abs. 2 Nr. 3:** LuT fällt unter die „übrigen Basisfächer“ und ist damit **zweistündig**. § 7 Abs. 2 behandelt LuT ausdrücklich als Basisfachkurs: In HJ 3 und 4 kann die Klassenarbeit durch eine fachpraktische Arbeit ersetzt werden.
+- **§ 12 Abs. 2:** Ein Leistungsfach muss aus dem Pflichtbereich stammen. **LuT ist daher kein Leistungsfach.**
+- **§ 13 Abs. 1 Nr. 4:** Die Belegpflicht nennt ausschließlich „Bildende Kunst oder Musik“. **LuT ersetzt diese Pflicht nicht.**
+- **§ 13 Abs. 3:** LuT steht nicht in der Liste der Fächer, die auf zwei zweistündige Kurse begrenzt sind. Vier Kurse (HJ 1–4) sind damit möglich.
+- **§ 21 Abs. 2 Nr. 7:** LuT kann **mündliches Prüfungsfach** sein, wenn die Voraussetzungen der Nummern 1 bis 6 vorliegen. Dazu gehören Nr. 1 (die drei Aufgabenfelder sowie Deutsch und Mathematik sind abgedeckt; LuT deckt als Wahlbereichsfach kein Aufgabenfeld ab) und Nr. 2 (vier Kurse durchgängig besucht).
+- **§ 23 Abs. 6:** Die mündliche Prüfung besteht aus einem mündlichen Teil (einfach gewichtet) und einem fachpraktischen Teil (doppelt gewichtet).
+- **§ 15 Abs. 3** (Leistungsfeststellung ohne Kursbesuch): zusätzlich eine fachpraktische Leistungsfeststellung.
+
+Diese Auswertung ist noch nicht umgesetzt: Es gibt **keine Regel und kein Katalogangebot** für LuT. Vor einer Aufnahme müssen das GSM-Angebot und die Abdeckungslogik für die mündliche Prüfung geklärt sein (siehe `OFFENE_PUNKTE.md`).

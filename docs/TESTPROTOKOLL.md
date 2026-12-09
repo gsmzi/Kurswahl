@@ -1133,3 +1133,9 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
 - **Bereitstellung:** Mit `robocopy` (`ExitCode = 1`) nach `Kurswahl-Testversion\2026-12-05_16-54` kopiert. 15 `.cmd`-Starter, `LIESMICH.txt` und `_system` liegen direkt auf oberster Ebene. Alle 5 Unterverzeichnisse (`DIR_DIFF=0`) und **488 Dateien** (`214.847.420 Bytes`, `MISSING=0`, `EXTRA=0`, `HASH_MISMATCH=0`) stimmen per SHA-256 mit dem Bauordner überein.
 - **Versionsbereinigung:** `2026-11-30_23-48` bleibt als unmittelbare Vorversion erhalten. Der ältere Stand `2026-11-29_22-54` enthielt genau die erwarteten 488 Paketdateien ohne zusätzliche Laufzeitdaten und wurde nach Pfadprüfung entfernt. Getrennte lokale Testläufe unter `%LOCALAPPDATA%\GSM-Kurswahl-Testpaket` bleiben erhalten.
 - **Prüfumfang:** Automatisierte Paketprüfung und Headless-UI auf einem Entwicklungsrechner; manueller Windows-Fenster- und Schulnetztest stehen weiterhin aus.
+
+## 09.12.2026 – AGVO-Datei aktualisiert, Fundstellen zu Literatur und Theater
+
+- Nur Dokumentation und Quellendatei geändert. Code, Regeln, Katalog und Browser-Testversion sind unverändert.
+- Mit `pdftotext` und einem wortweisen `diff` verglichen: Die neue AGVO-PDF (Abruf 09.12.2026) und die bisherige (Abruf 26.10.2026) unterscheiden sich nur im Abrufdatum und in der Seitenanordnung. Der Rechtsstand ist in beiden Dateien die Änderung vom 04.02.2025.
+- Tests: In dieser Cloud-Umgebung sind weder `dotnet` noch `pwsh` installiert, deshalb wurden **keine Tests ausgeführt**. Die Änderung betrifft keine Regel-IDs. Die Dokumentationsprüfung der Regel-IDs (`RECHTSQUELLEN.md`) ist am nächsten Windows-Arbeitsplatz mit `scripts/Test.ps1 -LockedMode` nachzuholen.

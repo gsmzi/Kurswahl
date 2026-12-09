@@ -289,7 +289,7 @@ Bei jedem Meilenstein Tests ausführen, beobachtbare Ergebnisse dokumentieren un
 
 ## 19. Relevante Quellen für die Implementierung
 
-- AGVO: `AGVO Abiturverordnung GymAbiPrV_BW_2018.pdf` (bereitgestellte Fassung, laut Deckblatt zuletzt geändert 04.02.2025), insbesondere Paragraphen 9-15, 17 und 21.
+- AGVO: `docs/Rechtsgrundlage AGVO BW GymAbiPrV_BW_2018.pdf` (Abruf 09.12.2026, laut Deckblatt zuletzt geändert 04.02.2025), insbesondere Paragraphen 9-15, 17 und 21.
 - KOE: `Kursstufenorganisationserlasse (KOE) 2026_KOE_05.02.2026.pdf`, insbesondere Abschnitte 2, 3 und 8.6.2/8.6.3; nur intern entsprechend schulischem Berechtigungskreis nutzen.
 - Leitfaden: `2025-12-16-Leitfaden-ABI-2028.pdf`, insbesondere Kurswahlen, Abiturprüfungsfächer und Musterwahlbogen.
 - GSM-Prozessbeschreibung: `01_Prozessbeschreibung_Oberstufenberatung.docx`, insbesondere Klasse 10: Vorwahl, Auswertung, ASV-Transfer, Kontrollbogen und Umwahl.
