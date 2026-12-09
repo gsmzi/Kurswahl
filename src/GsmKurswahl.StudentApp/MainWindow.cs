@@ -450,30 +450,23 @@ public sealed class MainWindow : Window
 
     private Control LfStep()
     {
-        var panel = Step("Wähle drei Leistungsfächer", "Wähle mindestens zwei Fächer aus der markierten Gruppe. Auch das dritte Fach darf aus dieser Gruppe kommen. Alle drei laufen über HJ 1–4.");
+        var panel = Step("Wähle drei Leistungsfächer", "Wähle mindestens zwei Fächer aus der oberen Gruppe. Auch das dritte Fach darf aus dieser Gruppe kommen. Alle drei laufen über HJ 1–4.");
         if (session.Choice.Selections.Any(s => s.Type != CourseType.Lf))
             panel.Children.Add(Text("Wenn du ein bisheriges Basisfach als Leistungsfach wählst, wird seine Basisfachbelegung automatisch entfernt. Gehe anschließend die weiteren Schritte erneut durch.", 13, color: Muted));
         if (session.LfChangeMessage.Length > 0) panel.Children.Add(Notice(session.LfChangeMessage, WarnSoft, Warn));
         var chosen = session.Choice.Selections.Where(s => s.Type == CourseType.Lf).ToArray();
         panel.Children.Add(Text(chosen.Length < 3 ? $"{chosen.Length} von 3 gewählt – noch {3 - chosen.Length}" : $"{chosen.Length} von 3 gewählt · zum Tauschen zuerst ein Leistungsfach abwählen", 15, FontWeight.SemiBold));
         if (chosen.Length >= 3 && session.StepError is { } stepError) panel.Children.Add(Notice(PlainText(stepError), WarnSoft, Warn));
-        var offers = session.LfOffers.Concat(session.Catalog.Offers.Where(o => o.Type == CourseType.Lf && chosen.Any(s => s.OfferId == o.Id))).Distinct();
-        foreach (var group in offers.GroupBy(o => ChoiceWorkflow.IsCoreLfSubject(o.SubjectId, session.Catalog, session.Profile)).OrderByDescending(g => g.Key))
+        foreach (var group in session.LfOfferGroups())
         {
-            panel.Children.Add(Text(group.Key ? "Deutsch, Mathematik, fortgeführte Fremdsprachen und Naturwissenschaften" : "Weitere Leistungsfächer", 15, FontWeight.SemiBold));
-            foreach (var offer in group)
+            panel.Children.Add(Text(group.Heading, 15, FontWeight.SemiBold));
+            foreach (var offer in group.Offers)
             {
                 var isChosen = chosen.Any(s => s.OfferId == offer.Id);
                 // A fourth LF cannot be checked; otherwise its basic course would be removed by accident.
                 var box = new CheckBox { Name = ControlName("Offer", offer.Id), Content = OfferLabel(offer), IsChecked = isChosen, IsEnabled = !session.IsBusy && (isChosen || chosen.Length < 3) };
                 box.IsCheckedChanged += (_, _) => Edit(() => session.SetSelection(offer.Id, box.IsChecked == true ? offer.Schedule.Select(h => h.Semester) : []));
-                var row = Option(box, isChosen);
-                if (group.Key)
-                {
-                    row.BorderThickness = new Thickness(4, row.BorderThickness.Top, row.BorderThickness.Right, row.BorderThickness.Bottom);
-                    if (!isChosen) row.BorderBrush = Brush("#62749A");
-                }
-                panel.Children.Add(row);
+                panel.Children.Add(Option(box, isChosen));
             }
         }
         AddRestricted(panel, session.RestrictedOffers(lf: true), "Derzeit nicht wählbare Leistungsfach-Angebote");

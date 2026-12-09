@@ -1187,3 +1187,28 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
   | StudentApp inkl. Paritätstests und Headless-UI | 89 |
 
 - **Nachzuholen unter Windows:** `scripts/Test.ps1 -LockedMode` (Locked-Mode-Restore und Schemaprüfung).
+
+## 09.12.2026 – Darstellung der Leistungsfachwahl
+
+- **Änderung** (Nutzerwunsch), gleich umgesetzt in `StudentSession.LfOfferGroups()` (C#, beide Desktopprogramme über `MainWindow`) und `session.lfOfferGroups()` (Browser):
+  - Die Kernfächer sind farblich nicht mehr hervorgehoben (C#-Rahmen und CSS-Klasse `core-lf` entfernt).
+  - Obere Gruppe: Deutsch, Mathematik, dann alphabetisch.
+  - Untere Gruppe heißt jetzt „Gesellschaftswissenschaften, Kunst, Musik und Sport“: erst die Gesellschaftswissenschaften alphabetisch, dann Bildende Kunst, Musik, Sport.
+  - Hinweistext „aus der markierten Gruppe“ → „aus der oberen Gruppe“.
+  - Regeln und Wahlprüfung sind unverändert.
+- **Umgebung:** Linux, SDK 10.0.115, Kopie ohne `global.json`, kein `pwsh`.
+- **Release-Build:** 0 Warnungen, 0 Fehler.
+- **Tests:** **453 bestanden, 0 fehlgeschlagen, 4 übersprungen** (nur unter Windows lauffähig). Ergebnisse je Projekt:
+
+  | Projekt | Bestanden |
+  |---|---|
+  | Domain | 8 |
+  | Application | 61 |
+  | ImportExport | 41 |
+  | Rules | 111 |
+  | Storage | 141 |
+  | StudentApp | 91 |
+
+  Neu ist `LfOfferGroupsHaveRequestedOrderInBothEngines` (ohne und mit Bili-Vorbildung): Er prüft die exakte Reihenfolge in C# und den Gleichstand mit der Browser-Engine (Node 22).
+- **Sichtprüfung:** Browser-Testversion in Chromium (Playwright) geöffnet, Schritt „Leistungsfächer“ angezeigt. Überschriften und Reihenfolge stimmen, keine Skriptfehler.
+- **Nicht geprüft:** Das Avalonia-Fenster unter Windows wurde nicht sichtgeprüft. `scripts/Test.ps1 -LockedMode` steht unter Windows noch aus.

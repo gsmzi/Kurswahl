@@ -117,6 +117,39 @@ public class KurswahltestWebParityTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LfOfferGroupsHaveRequestedOrderInBothEngines(bool bilingual)
+    {
+        // Nutzerwunsch 09.12.2026: oben D, M, dann alphabetisch; unten Gesellschaftswissenschaften alphabetisch, dann BK, MU, SP.
+        var repo = FindRepoRoot();
+        var catalog = JsonDocuments.ReadCatalog(File.ReadAllBytes(Path.Combine(repo, "samples", "fachangebot-demo.json")));
+        var session = new StudentSession(catalog, "demo-testversion", new NullChoiceStore(), allowSelfServicePrerequisites: true);
+        session.SetTestPrerequisites(new PriorEducation(Knowledge.No, Knowledge.No, Knowledge.No, bilingual ? Knowledge.Yes : Knowledge.No, "ETH", [])
+        { ContinuedLanguages = ["E", "F"], ReligionEthicsPermission = Knowledge.Yes, PermanentSportExemption = Knowledge.No });
+        var cs = session.LfOfferGroups().Select(g => g.Heading + ": " + string.Join(" ", g.Offers.Select(o => o.Id))).ToArray();
+        var core = bilingual ? "D-LF M-LF BIO-LF BIO-LF-BILI CH-LF E-LF F-LF PH-LF" : "D-LF M-LF BIO-LF CH-LF E-LF F-LF PH-LF";
+        Assert.Equal(new[]
+        {
+            StudentSession.CoreLfHeading + ": " + core,
+            "Gesellschaftswissenschaften, Kunst, Musik und Sport: GK-LF GEO-LF G-LF W-LF BK-LF MU-LF SP-LF"
+        }, cs);
+
+        var jsPath = Path.Combine(repo, "web", "Kurswahltest", "kurswahltest.js").Replace("\\", "/");
+        var catalogPath = Path.Combine(repo, "samples", "fachangebot-demo.json").Replace("\\", "/");
+        var js = RunNodeInline($$"""
+            const k = require({{JsonSerializer.Serialize(jsPath)}});
+            const fs = require("fs");
+            const catalog = k.normalizeCatalog(JSON.parse(fs.readFileSync({{JsonSerializer.Serialize(catalogPath)}}, "utf8")));
+            const s = k.createSession(catalog, {});
+            s.setTestPrerequisites({ ...k.createDefaultTestPrerequisites(),
+              continuousBilingual: {{(bilingual ? "\"yes\"" : "\"no\"")}}, religionEthicsPermission: "yes" });
+            process.stdout.write(JSON.stringify(s.lfOfferGroups().map((g) => g.heading + ": " + g.offers.map((o) => o.id).join(" "))));
+            """);
+        Assert.Equal(cs, JsonSerializer.Deserialize<string[]>(js));
+    }
+
     private static ScenarioRun BuildAvailabilityAndDefaultScenario(OfferCatalog catalog)
     {
         var profiles = new[]

@@ -1176,6 +1176,29 @@
       get countedCourses() { return ChoiceWorkflow.countedCourses(choice); },
       get examOptions() { return AcademicRules.examOptions(choice, catalog, profile); },
       get lfOffers() { return catalog.offers.filter((o) => o.type === "lf" && availability(o).canSelect); },
+      // Darstellung der LF-Wahl (Nutzerwunsch 09.12.2026): oben D, M, dann alphabetisch; unten die
+      // Gesellschaftswissenschaften alphabetisch, dann BK, MU, SP. Keine farbliche Hervorhebung.
+      lfOfferGroups() {
+        const chosenIds = new Set(choice.selections.filter((s) => s.type === "lf").map((s) => s.offerId));
+        const offers = [];
+        const seen = new Set();
+        for (const o of [...this.lfOffers, ...catalog.offers.filter((x) => x.type === "lf" && chosenIds.has(x.id))]) {
+          if (!seen.has(o.id)) { seen.add(o.id); offers.push(o); }
+        }
+        const name = (id) => (catalog.subjects.find((s) => s.id === id) || {}).name || id;
+        const rank = (o, core) => core
+          ? ({ D: 0, M: 1 }[o.subjectId] ?? 2)
+          : (AcademicRules.field(o.subjectId, profile, catalog) === 2 ? 0 : ({ BK: 1, MU: 2, SP: 3 }[o.subjectId] ?? 4));
+        const sorted = (core) => offers
+          .filter((o) => ChoiceWorkflow.isCoreLfSubject(o.subjectId, catalog, profile) === core)
+          .sort((a, b) => rank(a, core) - rank(b, core)
+            || name(a.subjectId).localeCompare(name(b.subjectId), "de", { sensitivity: "base" })
+            || (a.variant === "bilingual") - (b.variant === "bilingual"));
+        return [
+          { heading: "Deutsch, Mathematik, fortgeführte Fremdsprachen und Naturwissenschaften", offers: sorted(true) },
+          { heading: "Gesellschaftswissenschaften, Kunst, Musik und Sport", offers: sorted(false) }
+        ].filter((g) => g.offers.length > 0);
+      },
       get extraOffers() {
         return catalog.offers.filter((o) => o.type !== "lf" && availability(o).canSelect
           && !choice.selections.some((s) => {
@@ -2116,7 +2139,7 @@
 
     function renderLfStep(container) {
       container.appendChild(el("h2", { className: "step-title", textContent: "Wähle drei Leistungsfächer" }));
-      container.appendChild(el("p", { className: "step-hint", textContent: "Wähle mindestens zwei Fächer aus der markierten Gruppe. Auch das dritte Fach darf aus dieser Gruppe kommen. Alle drei laufen über HJ 1–4." }));
+      container.appendChild(el("p", { className: "step-hint", textContent: "Wähle mindestens zwei Fächer aus der oberen Gruppe. Auch das dritte Fach darf aus dieser Gruppe kommen. Alle drei laufen über HJ 1–4." }));
       if (session.choice.selections.some((s) => s.type !== "lf")) {
         container.appendChild(el("p", { className: "muted-text", textContent: "Wenn du ein bisheriges Basisfach als Leistungsfach wählst, wird seine Basisfachbelegung automatisch entfernt. Gehe anschließend die weiteren Schritte erneut durch." }));
       }
@@ -2127,16 +2150,9 @@
         textContent: chosen.length < 3 ? `${chosen.length} von 3 gewählt – noch ${3 - chosen.length}` : `${chosen.length} von 3 gewählt · zum Tauschen zuerst ein Leistungsfach abwählen`
       }));
       if (chosen.length >= 3 && session.stepError) container.appendChild(noticeBox(plainText(session.stepError, session.catalog), "warn"));
-      const offers = [];
-      const seen = new Set();
-      for (const o of [...session.lfOffers, ...session.catalog.offers.filter((x) => x.type === "lf" && chosen.some((s) => s.offerId === x.id))]) {
-        if (!seen.has(o.id)) { seen.add(o.id); offers.push(o); }
-      }
-      for (const core of [true, false]) {
-        const group = offers.filter((o) => ChoiceWorkflow.isCoreLfSubject(o.subjectId, session.catalog, session.profile) === core);
-        if (!group.length) continue;
-        container.appendChild(el("h3", { className: "section-heading", textContent: core ? "Deutsch, Mathematik, fortgeführte Fremdsprachen und Naturwissenschaften" : "Weitere Leistungsfächer" }));
-        for (const offer of group) {
+      for (const group of session.lfOfferGroups()) {
+        container.appendChild(el("h3", { className: "section-heading", textContent: group.heading }));
+        for (const offer of group.offers) {
           const isChosen = chosen.some((s) => s.offerId === offer.id);
           const disabled = !(isChosen || chosen.length < 3);
           const box = el("input", {
@@ -2147,9 +2163,7 @@
             onChange: () => edit(() => session.setSelection(offer.id, box.checked ? offer.schedule.map((h) => h.semester) : []))
           });
           const lbl = el("label", { className: `option-label${disabled ? " disabled" : ""}` }, [box, el("span", { textContent: offerLabel(offer) })]);
-          const row = optionBox(lbl, isChosen);
-          if (core) row.classList.add("core-lf");
-          container.appendChild(row);
+          container.appendChild(optionBox(lbl, isChosen));
         }
       }
       addRestricted(container, session.restrictedOffers(true), "Derzeit nicht wählbare Leistungsfach-Angebote");

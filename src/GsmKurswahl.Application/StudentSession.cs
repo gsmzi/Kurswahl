@@ -9,6 +9,7 @@ public sealed record PlanRow(string Label, string? OfferId, CourseType? Type, Co
     ImmutableArray<int> Semesters, bool IsAutomatic, bool IsOral, ReviewStatus? Issue, bool IsOpen, int Step, string? IssueText = null);
 
 // Read-only view of one personal prerequisite. Values come only from the trusted profile, never from the choice file.
+public sealed record LfOfferGroup(string Heading, ImmutableArray<CourseOffer> Offers);
 public sealed record PrerequisiteInfo(string Id, string Label, string Value, string Effect, bool IsVerified);
 
 public sealed class StudentSession
@@ -119,6 +120,25 @@ public sealed class StudentSession
         AcademicRules.SemesterSelectionUnits(Choice, Catalog.Offers.Single(o => o.Id == offerId), Profile);
 
     public ImmutableArray<CourseOffer> LfOffers => [.. Catalog.Offers.Where(o => o.Type == CourseType.Lf && Availability(o).CanSelect)];
+
+    public const string CoreLfHeading = "Deutsch, Mathematik, fortgeführte Fremdsprachen und Naturwissenschaften";
+    public const string OtherLfHeading = "Gesellschaftswissenschaften, Kunst, Musik und Sport";
+
+    // Darstellung der LF-Wahl (Nutzerwunsch 09.12.2026): oben D, M, dann alphabetisch; unten die
+    // Gesellschaftswissenschaften alphabetisch, dann BK, MU, SP. Keine farbliche Hervorhebung.
+    public ImmutableArray<LfOfferGroup> LfOfferGroups()
+    {
+        var chosen = Choice.Selections.Where(s => s.Type == CourseType.Lf).Select(s => s.OfferId).ToHashSet();
+        var offers = LfOffers.Concat(Catalog.Offers.Where(o => o.Type == CourseType.Lf && chosen.Contains(o.Id))).DistinctBy(o => o.Id).ToArray();
+        var german = StringComparer.Create(new System.Globalization.CultureInfo("de-DE"), ignoreCase: true);
+        int Rank(CourseOffer o, bool core) => core
+            ? o.SubjectId switch { "D" => 0, "M" => 1, _ => 2 }
+            : AcademicRules.Field(o.SubjectId, Profile, Catalog) == 2 ? 0 : o.SubjectId switch { "BK" => 1, "MU" => 2, "SP" => 3, _ => 4 };
+        ImmutableArray<CourseOffer> Sorted(bool core) => [.. offers
+            .Where(o => ChoiceWorkflow.IsCoreLfSubject(o.SubjectId, Catalog, Profile) == core)
+            .OrderBy(o => Rank(o, core)).ThenBy(o => SubjectName(o.SubjectId), german).ThenBy(o => o.Variant == CourseVariant.Bilingual)];
+        return [.. new[] { new LfOfferGroup(CoreLfHeading, Sorted(true)), new LfOfferGroup(OtherLfHeading, Sorted(false)) }.Where(g => !g.Offers.IsEmpty)];
+    }
 
     public ImmutableArray<CourseOffer> ExtraOffers => [.. Catalog.Offers.Where(o => o.Type != CourseType.Lf && Availability(o).CanSelect
         && !Choice.Selections.Any(s => (s.SubjectId == o.SubjectId && Catalog.Offers.FirstOrDefault(x => x.Id == s.OfferId) is { } existing && Availability(existing).CanSelect)
