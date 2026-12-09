@@ -229,6 +229,31 @@ public class AcademicRulesTests
         c = c with { Selections = c.Selections.Add(TestData.Select(psy)) };
         Assert.DoesNotContain(Check(c, p, catalog).Messages, m => m.Rule.Id == "AGVO-SPORT-REPLACEMENT");
     }
+    [Fact] public void LiteratureTheatreIsOralCandidateWithoutTaskField()
+    {
+        // AGVO §9 Abs.3 (Wahlbereich), §10 Abs.2 Nr.3 (zweistündig), §21 Abs.2 Nr.7; Nutzerfreigabe 09.12.2026.
+        var lut = TestData.Offer("LUT-BF", "LUT") with { Schedule = [new(1, 2), new(2, 2), new(3, 2), new(4, 2)] };
+        Assert.Empty(CatalogRules.Check(lut));
+        var catalog = TestData.WorkflowCatalog with
+        {
+            Subjects = TestData.WorkflowCatalog.Subjects.Add(new("LUT", "Literatur und Theater")),
+            Offers = TestData.WorkflowCatalog.Offers.Add(lut)
+        };
+        Assert.Equal(0, AcademicRules.Field("LUT", Profile, catalog));
+        Assert.Contains("LUT", ChoiceWorkflow.OralCandidates(Complete, catalog, Profile));
+
+        // LF D/M/E decken Feld 1 und 3; LuT deckt kein Aufgabenfeld ab, das gesellschaftswissenschaftliche Feld fehlt mit BIO.
+        var withLut = Complete with { Selections = Complete.Selections.Add(TestData.Select(lut)) };
+        Assert.Null(ChoiceWorkflow.OralError(withLut with { PlannedOralSubjects = ["LUT", "G"] }, catalog, Profile));
+        Assert.NotNull(ChoiceWorkflow.OralError(withLut with { PlannedOralSubjects = ["LUT", "BIO"] }, catalog, Profile));
+        var options = AcademicRules.ExamOptions(withLut, catalog, Profile);
+        Assert.Contains(options, o => (o.First, o.Second) is ("G", "LUT") or ("LUT", "G"));
+        Assert.DoesNotContain(options, o => (o.First, o.Second) is ("BIO", "LUT") or ("LUT", "BIO"));
+
+        // LuT ersetzt die Belegpflicht Bildende Kunst oder Musik nicht (AGVO §13 Abs.1 Nr.4).
+        var withoutArt = withLut with { Selections = [.. withLut.Selections.Where(s => s.SubjectId != "BK")] };
+        Assert.Contains(Check(withoutArt, Profile, catalog).Messages, m => m.Rule.Id == "AGVO-REQUIRED" && m.SubjectIds.Contains("BK"));
+    }
     [Fact] public void SportExemptionBlocksSportAsOralCandidateAndAllowsNoSingleSemesterReplacement()
     {
         // Nutzerfestlegung 29.10.2026: at course selection replacement courses are complete school years.

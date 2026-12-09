@@ -1139,3 +1139,29 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
 - Nur Dokumentation und Quellendatei geändert. Code, Regeln, Katalog und Browser-Testversion sind unverändert.
 - Mit `pdftotext` und einem wortweisen `diff` verglichen: Die neue AGVO-PDF (Abruf 09.12.2026) und die bisherige (Abruf 26.10.2026) unterscheiden sich nur im Abrufdatum und in der Seitenanordnung. Der Rechtsstand ist in beiden Dateien die Änderung vom 04.02.2025.
 - Tests: In dieser Cloud-Umgebung sind weder `dotnet` noch `pwsh` installiert, deshalb wurden **keine Tests ausgeführt**. Die Änderung betrifft keine Regel-IDs. Die Dokumentationsprüfung der Regel-IDs (`RECHTSQUELLEN.md`) ist am nächsten Windows-Arbeitsplatz mit `scripts/Test.ps1 -LockedMode` nachzuholen.
+
+## 09.12.2026 – Literatur und Theater im Demo-Fachangebot
+
+- **Änderung:**
+  - Demo-Fachangebot `demo-2029-v5` mit `LUT-BF` (zweistündig, HJ 1–4).
+  - Neue Katalogregel `CATALOG-LUT`.
+  - LuT ist mündliches Prüfungsfach ohne eigenes Aufgabenfeld (`OralWithoutTaskField` / `ORAL_WITHOUT_TASK_FIELD`).
+  - Fachnamen in den Dokumenttexten ergänzt.
+  - Browser-Testversion nachgezogen: `fachangebot.json` und `catalog.js` sind wie bei `Publish-Kurswahltest.ps1` aus dem Demokatalog erzeugt, `kurswahltest.js` hat dieselbe Regel- und Kandidatenlogik.
+- **Umgebung:** Linux-Cloud-Container mit Ubuntu-Paket `dotnet-sdk-10.0` 10.0.115. Das Projekt verlangt SDK 10.0.400 per `global.json`, deshalb lief der Build in einer Kopie des Arbeitsstands ohne `global.json`. `pwsh` ist nicht installiert, `scripts/Test.ps1 -LockedMode` lief daher **nicht**.
+- **Restore:** `dotnet restore` erfolgreich (nicht im Locked Mode).
+- **Release-Build:** `dotnet build -c Release`: Build erfolgreich, 0 Warnungen. Die Versionsermittlung aus `build/Version.targets` meldete unter `/usr/bin/sh` Syntaxfehler (Windows-Befehlsaufruf). Das brach den Build nicht ab.
+- **Tests:** `dotnet test -c Release`: **451 bestanden, 0 fehlgeschlagen, 4 übersprungen.** Die vier übersprungenen Tests sind nur unter Windows lauffähig: `SchoolDefaultsTests` ×2, `TeacherProgramStartupTests` ×2. Ergebnisse je Projekt:
+
+  | Projekt | Bestanden |
+  |---|---|
+  | Domain | 8 |
+  | Application | 61 |
+  | ImportExport | 41 |
+  | Rules | 111 |
+  | Storage | 141 |
+  | StudentApp inkl. Headless-UI | 89 |
+
+  Darin enthalten sind die neuen Fälle `CatalogRuleViolationIsReportedAndBlocksOffer` (lut-lf, lut-3h, lut-wf) und `LiteratureTheatreIsOralCandidateWithoutTaskField`. Die beiden Tests in `KurswahltestWebParityTests` haben bestanden, einschließlich des neuen Szenarios `LiteratureTheatreOral` (Node 22).
+- **Node-Stichprobe:** Mit den LF D/M/E enthalten `oralCandidates` und `usefulOralCandidates` den Eintrag `LUT`, und `LUT-BF` steht unter den Zusatzangeboten.
+- **Nicht ausgeführt:** Schemaprüfung (`Test-Schemas.ps1`), Locked-Mode-Restore und ein Test unter Windows. Beides ist am Windows-Arbeitsplatz mit `scripts/Test.ps1 -LockedMode` nachzuholen.

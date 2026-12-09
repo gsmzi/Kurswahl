@@ -177,6 +177,7 @@
       makeRule("CATALOG-LF-SEMESTERS", "Leistungsfach-Angebot umfasst HJ 1–4", "Pflichtenheft §6 Nr.1,12", "Alle LF-Angebote", RULE_VERSION, "invalid"),
       makeRule("CATALOG-LF-EXCLUDED", "INF, I, ETH, ER, KR am GSM nicht als LF", "Pflichtenheft §4", "LF-Angebote", RULE_VERSION, "invalid"),
       makeRule("CATALOG-PSY", "Psychologie: Wahlfach, HJ 1–2, zweistündig", "Pflichtenheft §4", "PSY-Angebote", RULE_VERSION, "invalid"),
+      makeRule("CATALOG-LUT", "Literatur und Theater: nur zweistündiges Basisfach", "AGVO §9 Abs.3, §10 Abs.2 Nr.3, §12 Abs.2; Nutzerfreigabe 09.12.2026", "LUT-Angebote", RULE_VERSION, "invalid"),
       makeRule("CATALOG-SIA", "SIA: Seminarkurs HJ 1–2, dreistündig", "Pflichtenheft §4", "SIA-Angebote", RULE_VERSION, "invalid"),
       makeRule("CATALOG-GEO-BF", "Geographie-BF nur HJ 3–4", "Pflichtenheft §4", "GEO-BF-Angebote", RULE_VERSION, "invalid"),
       makeRule("CATALOG-INF", "Informatik: BF HJ 1–4, dreistündig, mit Vorbildungsprüfung", "Pflichtenheft §4, §6 Nr.5", "INF-Angebote", RULE_VERSION, "invalid"),
@@ -203,6 +204,8 @@
         "CATALOG-LF-EXCLUDED", "Dieses Fach wird am GSM nicht als Leistungsfach angeboten.");
       requireRule(offer.subjectId !== "PSY" || (offer.type === "elective" && arraysEqual(semesters, [1, 2]) && offer.schedule.every((s) => s.weeklyHours === 2)),
         "CATALOG-PSY", "Psychologie ist ein zweistündiges Wahlfach nur in HJ 1–2.");
+      requireRule(offer.subjectId !== "LUT" || (offer.type === "bf" && offer.variant === "normal" && offer.schedule.every((s) => s.weeklyHours === 2)),
+        "CATALOG-LUT", "Literatur und Theater ist ein Fach des Wahlbereichs und nur als zweistündiges Basisfach möglich (kein Leistungsfach).");
       requireRule(offer.subjectId !== "SIA" || (offer.type === "seminar" && arraysEqual(semesters, [1, 2]) && offer.schedule.every((s) => s.weeklyHours === 3)),
         "CATALOG-SIA", "SIA ist ein dreistündiger Seminarkurs in HJ 1–2.");
       requireRule(offer.subjectId !== "GEO" || offer.type === "lf" || (offer.type === "bf" && arraysEqual(semesters, [3, 4])),
@@ -779,6 +782,8 @@
   };
 
   const ChoiceWorkflow = {
+    // Mündliche Prüfungsfächer ohne Aufgabenfeld: Sport und Literatur und Theater (AGVO §9, §21 Abs.2 Nr.7).
+    ORAL_WITHOUT_TASK_FIELD: ["SP", "LUT"],
     MinimumCourses: MINIMUM_COURSES,
     Definitions: [
       makeRule("PLAN-LF", "Drei LF mit mindestens zwei Kernfächern", "Pflichtenheft §6 Nr.1; Nutzerablauf 25.10.2026", "Demo-Wahlassistent", RULE_VERSION, "invalid"),
@@ -805,7 +810,7 @@
       const ctx = profile || createMissingProfile();
       const lf = ChoiceWorkflow._lf(choice);
       const ids = catalog.offers.filter((o) => o.type === "bf" && o.subjectId !== "GEO"
-        && (AcademicRules.field(o.subjectId, ctx, catalog) !== 0 || o.subjectId === "SP")
+        && (AcademicRules.field(o.subjectId, ctx, catalog) !== 0 || ChoiceWorkflow.ORAL_WITHOUT_TASK_FIELD.includes(o.subjectId))
         && !lf.includes(o.subjectId)
         && ChoiceValidator.getAvailability(o, ctx, catalog).canSelect
         && !(o.subjectId === "SP" && ctx.status === "verified"
@@ -1733,7 +1738,7 @@
       D: "Deutsch", M: "Mathematik", E: "Englisch", F: "Französisch", L: "Latein", I: "Italienisch",
       BIO: "Biologie", CH: "Chemie", PH: "Physik", G: "Geschichte", GK: "Gemeinschaftskunde", GEO: "Geographie",
       W: "Wirtschaft", BK: "Bildende Kunst", MU: "Musik", ETH: "Ethik", ER: "Evangelische Religion",
-      KR: "Katholische Religion", SP: "Sport", INF: "Informatik", PSY: "Psychologie", SIA: "Schüler-Ingenieur-Akademie (SIA)"
+      KR: "Katholische Religion", SP: "Sport", INF: "Informatik", PSY: "Psychologie", LUT: "Literatur und Theater", SIA: "Schüler-Ingenieur-Akademie (SIA)"
     };
     return fallback[subjectId] || subjectId;
   }

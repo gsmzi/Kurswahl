@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "version": "demo-2029-v4",
+  "version": "demo-2029-v5",
   "graduationYear": 2029,
   "isDemo": true,
   "subjects": [
@@ -79,6 +79,10 @@
     {
       "name": "Psychologie",
       "id": "PSY"
+    },
+    {
+      "name": "Literatur und Theater",
+      "id": "LUT"
     },
     {
       "name": "Schüler-Ingenieur-Akademie",
@@ -847,6 +851,32 @@
       "requirements": [
         "italian_profile"
       ]
+    },
+    {
+      "id": "LUT-BF",
+      "subjectId": "LUT",
+      "type": "bf",
+      "variant": "normal",
+      "status": "offered",
+      "schedule": [
+        {
+          "weeklyHours": 2,
+          "semester": 1
+        },
+        {
+          "weeklyHours": 2,
+          "semester": 2
+        },
+        {
+          "weeklyHours": 2,
+          "semester": 3
+        },
+        {
+          "weeklyHours": 2,
+          "semester": 4
+        }
+      ],
+      "requirements": []
     },
     {
       "id": "PSY-WF",

@@ -54,6 +54,9 @@ public class KurswahltestWebParityTests
         Assert.Equal(demoCatalog.Subjects.Length, webCatalog.Subjects.Length);
         Assert.Equal(demoCatalog.Offers.Length, webCatalog.Offers.Length);
         Assert.Equal(OfferStatus.Offered, webCatalog.Offers.Single(o => o.Id == "I-BF").Status);
+        var lut = webCatalog.Offers.Single(o => o.Id == "LUT-BF");
+        Assert.Equal((OfferStatus.Offered, CourseType.Bf), (lut.Status, lut.Type));
+        Assert.All(lut.Schedule, s => Assert.Equal(2, s.WeeklyHours));
 
         var catalogJs = File.ReadAllText(Path.Combine(webDir, "catalog.js"), Encoding.UTF8);
         Assert.Contains("window.GSM_DEFAULT_CATALOG", catalogJs);
@@ -87,6 +90,7 @@ public class KurswahltestWebParityTests
             BuildSportExemptionAndSiaScenario(demoCatalog),
             BuildReligionSwitchAndBfLfPromotionScenario(demoCatalog),
             BuildItalianProfileScenario(demoCatalog),
+            BuildLiteratureTheatreOralScenario(demoCatalog),
             BuildAuditEdgeCasesScenario(demoCatalog),
             BuildOfficialModeTrustScenario(demoCatalog),
             BuildRandomWalkScenario(demoCatalog, seed: 20261116, steps: 45),
@@ -255,6 +259,31 @@ public class KurswahltestWebParityTests
             ActionItem.NextStep()
         };
         return new("ItalianProfile", catalog, actions);
+    }
+
+    // AGVO §21 Abs.2 Nr.7: LuT als mündliches Prüfungsfach ohne eigenes Aufgabenfeld; BIO+LUT deckt kein
+    // gesellschaftswissenschaftliches Feld ab, G+LUT schon. Kunst/Musik bleibt Pflicht (AGVO §13 Abs.1 Nr.4).
+    private static ScenarioRun BuildLiteratureTheatreOralScenario(OfferCatalog catalog)
+    {
+        var actions = new List<ActionItem>
+        {
+            ActionItem.SetPrerequisites(new PriorEducation(Knowledge.No, Knowledge.No, Knowledge.No, Knowledge.No, "ETH", [])
+                { ContinuedLanguages = ["E"], ReligionEthicsPermission = Knowledge.Yes, PermanentSportExemption = Knowledge.No }),
+            ActionItem.NextStep(),
+            ActionItem.SetSelection("D-LF", [1, 2, 3, 4]),
+            ActionItem.SetSelection("M-LF", [1, 2, 3, 4]),
+            ActionItem.SetSelection("E-LF", [1, 2, 3, 4]),
+            ActionItem.NextStep(),
+            ActionItem.SetOral("LUT", true),
+            ActionItem.SetOral("BIO", true),
+            ActionItem.SetOral("BIO", false),
+            ActionItem.SetOral("G", true),
+            ActionItem.NextStep(),
+            ActionItem.ChooseTask("PLAN-AREA-RELIGION", "ETH-BF", true),
+            ActionItem.NextStep(),
+            ActionItem.NextStep()
+        };
+        return new("LiteratureTheatreOral", catalog, actions);
     }
 
     private static ScenarioRun BuildRandomWalkScenario(OfferCatalog catalog, int seed, int steps)

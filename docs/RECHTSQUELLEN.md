@@ -182,4 +182,12 @@ Die AGVO-Datei `docs/Rechtsgrundlage AGVO BW GymAbiPrV_BW_2018.pdf` wurde durch 
 - **§ 23 Abs. 6:** Die mündliche Prüfung besteht aus einem mündlichen Teil (einfach gewichtet) und einem fachpraktischen Teil (doppelt gewichtet).
 - **§ 15 Abs. 3** (Leistungsfeststellung ohne Kursbesuch): zusätzlich eine fachpraktische Leistungsfeststellung.
 
-Diese Auswertung ist noch nicht umgesetzt: Es gibt **keine Regel und kein Katalogangebot** für LuT. Vor einer Aufnahme müssen das GSM-Angebot und die Abdeckungslogik für die mündliche Prüfung geklärt sein (siehe `OFFENE_PUNKTE.md`).
+#### Umsetzung (Nutzerfreigabe 09.12.2026: „Ja, nimm LuT auf.“)
+
+- **Demo-Fachangebot `demo-2029-v5`:** Fach `LUT` („Literatur und Theater“) mit dem Angebot `LUT-BF`, zweistündig in HJ 1–4. Die Freigabe nennt keine Halbjahre. HJ 1–4 ist gewählt, weil nur so eine mündliche Prüfung möglich ist (§ 21 Abs. 2 Nr. 2). Der Katalog lässt sich je Jahrgang im Lehrerprogramm anpassen.
+- **`CATALOG-LUT`**, Version `m2-2`. Quelle: AGVO § 9 Abs. 3, § 10 Abs. 2 Nr. 3, § 12 Abs. 2 und die Nutzerfreigabe vom 09.12.2026. Geltungsbereich: LUT-Angebote. Schweregrad: `invalid`. LuT ist nur als zweistündiges Basisfach in normaler Variante zulässig. Ein LF-, Wahlfach- oder dreistündiges Angebot wird mit dieser Regel-ID gesperrt.
+- **Mündliche Prüfung:** `ChoiceWorkflow.OralWithoutTaskField` (C#) und `ORAL_WITHOUT_TASK_FIELD` (Browser) enthalten `SP` und `LUT`. LuT erscheint damit als möglicher Kandidat, zählt in der Abdeckungsprüfung (`PLAN-ORAL`, `AGVO-EXAM`) aber für kein Aufgabenfeld. Die übrigen Voraussetzungen gelten unverändert: vier Halbjahre belegt, höchstens 40 anzurechnende Kurse.
+- **Belegpflicht Kunst/Musik:** Unverändert. Die Pflicht nach `AGVO-REQUIRED` erfüllen weiterhin nur BK oder MU.
+- Die Regelversion bleibt `m2-2`. Bestehende Wahlen ändern ihr Ergebnis nicht, weil nur ein neues Angebot dazukommt.
+- **Tests:** `CatalogRuleViolationIsReportedAndBlocksOffer` (lut-lf, lut-3h, lut-wf), `LiteratureTheatreIsOralCandidateWithoutTaskField`, `KurswahltestWebParityTests` (Demokatalog und LuT-Szenario).
+- **Nicht umgesetzt:** eine ASV-Fachkennung für LuT. Ohne anonymisierte Musterdatei ist das ASV-Kürzel unbekannt.

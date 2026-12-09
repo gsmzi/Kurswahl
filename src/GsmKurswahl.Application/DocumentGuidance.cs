@@ -38,6 +38,7 @@ public static class DocumentGuidance
         ["SP"] = "Sport",
         ["INF"] = "Informatik",
         ["PSY"] = "Psychologie",
+        ["LUT"] = "Literatur und Theater",
         ["SIA"] = "Schüler-Ingenieur-Akademie (SIA)"
     };
 

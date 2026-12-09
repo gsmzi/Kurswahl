@@ -75,6 +75,7 @@ public class ChoiceValidatorTests
     [Theory]
     [InlineData("lf-short", "CATALOG-LF-SEMESTERS")]
     [InlineData("psy-bf", "CATALOG-PSY")] [InlineData("psy-hj3", "CATALOG-PSY")] [InlineData("psy-hj1", "CATALOG-PSY")]
+    [InlineData("lut-lf", "CATALOG-LUT")] [InlineData("lut-3h", "CATALOG-LUT")] [InlineData("lut-wf", "CATALOG-LUT")]
     [InlineData("sia-2h", "CATALOG-SIA")] [InlineData("geo-hj1", "CATALOG-GEO-BF")] [InlineData("geo-wf", "CATALOG-GEO-BF")]
     [InlineData("inf-no-req", "CATALOG-INF")] [InlineData("inf-2h", "CATALOG-INF")]
     [InlineData("i-no-req", "CATALOG-I-PROFILE")] [InlineData("i-wf", "CATALOG-I-PROFILE")] [InlineData("bili-no-req", "CATALOG-BILINGUAL")]
@@ -87,6 +88,9 @@ public class ChoiceValidatorTests
             "psy-bf" => TestData.Offer("PSY-BF", "PSY") with { Schedule = [new(1, 2), new(2, 2)] },
             "psy-hj3" => TestData.Offer("PSY-WF", "PSY", CourseType.Elective) with { Schedule = [new(1, 2), new(3, 2)] },
             "psy-hj1" => TestData.Offer("PSY-WF", "PSY", CourseType.Elective) with { Schedule = [new(1, 2)] },
+            "lut-lf" => TestData.Offer("LUT-LF", "LUT", CourseType.Lf) with { Schedule = [new(1, 5), new(2, 5), new(3, 5), new(4, 5)] },
+            "lut-3h" => TestData.Offer("LUT-BF", "LUT") with { Schedule = [new(1, 3), new(2, 3), new(3, 3), new(4, 3)] },
+            "lut-wf" => TestData.Offer("LUT-WF", "LUT", CourseType.Elective) with { Schedule = [new(1, 2), new(2, 2)] },
             "sia-2h" => TestData.Offer("SIA-SK", "SIA", CourseType.Seminar) with { Schedule = [new(1, 2), new(2, 2)] },
             "geo-hj1" => TestData.Offer("GEO-BF", "GEO") with { Schedule = [new(1, 2), new(3, 2), new(4, 2)] },
             "geo-wf" => TestData.Offer("GEO-WF", "GEO", CourseType.Elective) with { Schedule = [new(3, 2), new(4, 2)] },

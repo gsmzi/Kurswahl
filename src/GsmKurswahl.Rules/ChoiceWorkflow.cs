@@ -39,9 +39,13 @@ public static class ChoiceWorkflow
     public static ImmutableArray<string> ForcedOral(CourseChoice choice) =>
         [.. new[] { "D", "M" }.Except(Lf(choice))];
 
+    // Mündliche Prüfungsfächer ohne Aufgabenfeld: Sport (AGVO §9 Abs.2 Nr.4) und Literatur und Theater
+    // (Wahlbereich, AGVO §9 Abs.3, §21 Abs.2 Nr.7). Sie decken selbst kein Aufgabenfeld ab.
+    public static readonly ImmutableArray<string> OralWithoutTaskField = ["SP", "LUT"];
+
     public static ImmutableArray<string> OralCandidates(CourseChoice choice, OfferCatalog catalog, ProfileContext? profile = null) =>
         [.. catalog.Offers.Where(o => o.Type == CourseType.Bf && o.SubjectId != "GEO"
-            && (AcademicRules.Field(o.SubjectId, profile ?? ProfileContext.Missing, catalog) != 0 || o.SubjectId == "SP") && !Lf(choice).Contains(o.SubjectId)
+            && (AcademicRules.Field(o.SubjectId, profile ?? ProfileContext.Missing, catalog) != 0 || OralWithoutTaskField.Contains(o.SubjectId)) && !Lf(choice).Contains(o.SubjectId)
             && new ChoiceValidator().GetAvailability(o, profile ?? ProfileContext.Missing, catalog).CanSelect
             && !(o.SubjectId == "SP" && profile?.Status == ProfileStatus.Verified
                 && (profile.Prerequisites.PermanentSportExemption == Knowledge.Yes || profile.Prerequisites.SportExemptSemesters is { Length: > 0 }))

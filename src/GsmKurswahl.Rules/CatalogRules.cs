@@ -14,6 +14,7 @@ public static class CatalogRules
         new("CATALOG-LF-SEMESTERS", "Leistungsfach-Angebot umfasst HJ 1–4", "Pflichtenheft §6 Nr.1,12", "Alle LF-Angebote", ChoiceValidator.Version, ReviewStatus.Invalid),
         new("CATALOG-LF-EXCLUDED", "INF, I, ETH, ER, KR am GSM nicht als LF", "Pflichtenheft §4", "LF-Angebote", ChoiceValidator.Version, ReviewStatus.Invalid),
         new("CATALOG-PSY", "Psychologie: Wahlfach, HJ 1–2, zweistündig", "Pflichtenheft §4", "PSY-Angebote", ChoiceValidator.Version, ReviewStatus.Invalid),
+        new("CATALOG-LUT", "Literatur und Theater: nur zweistündiges Basisfach", "AGVO §9 Abs.3, §10 Abs.2 Nr.3, §12 Abs.2; Nutzerfreigabe 09.12.2026", "LUT-Angebote", ChoiceValidator.Version, ReviewStatus.Invalid),
         new("CATALOG-SIA", "SIA: Seminarkurs HJ 1–2, dreistündig", "Pflichtenheft §4", "SIA-Angebote", ChoiceValidator.Version, ReviewStatus.Invalid),
         new("CATALOG-GEO-BF", "Geographie-BF nur HJ 3–4", "Pflichtenheft §4", "GEO-BF-Angebote", ChoiceValidator.Version, ReviewStatus.Invalid),
         new("CATALOG-INF", "Informatik: BF HJ 1–4, dreistündig, mit Vorbildungsprüfung", "Pflichtenheft §4, §6 Nr.5", "INF-Angebote", ChoiceValidator.Version, ReviewStatus.Invalid),
@@ -35,6 +36,8 @@ public static class CatalogRules
         Require(offer.Type != CourseType.Lf || !ExcludedLfSubjects.Contains(offer.SubjectId), "CATALOG-LF-EXCLUDED", "Dieses Fach wird am GSM nicht als Leistungsfach angeboten.");
         Require(offer.SubjectId != "PSY" || (offer.Type == CourseType.Elective && semesters.SequenceEqual([1, 2]) && offer.Schedule.All(s => s.WeeklyHours == 2)),
             "CATALOG-PSY", "Psychologie ist ein zweistündiges Wahlfach nur in HJ 1–2.");
+        Require(offer.SubjectId != "LUT" || (offer.Type == CourseType.Bf && offer.Variant == CourseVariant.Normal && offer.Schedule.All(s => s.WeeklyHours == 2)),
+            "CATALOG-LUT", "Literatur und Theater ist ein Fach des Wahlbereichs und nur als zweistündiges Basisfach möglich (kein Leistungsfach).");
         Require(offer.SubjectId != "SIA" || (offer.Type == CourseType.Seminar && semesters.SequenceEqual([1, 2]) && offer.Schedule.All(s => s.WeeklyHours == 3)),
             "CATALOG-SIA", "SIA ist ein dreistündiger Seminarkurs in HJ 1–2.");
         Require(offer.SubjectId != "GEO" || offer.Type == CourseType.Lf || (offer.Type == CourseType.Bf && semesters.SequenceEqual([3, 4])),

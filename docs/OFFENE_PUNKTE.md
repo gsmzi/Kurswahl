@@ -184,6 +184,7 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 ## Fachangebot: Literatur und Theater (09.12.2026)
 
 - Die AGVO-Fundstellen sind ausgewertet (siehe `RECHTSQUELLEN.md`, Abschnitt „Literatur und Theater“). Danach ist LuT ein zweistündiges Basisfach des Wahlbereichs, kein Leistungsfach und kein Ersatz für Bildende Kunst oder Musik. Als mündliches Prüfungsfach ist es möglich, deckt dabei aber kein Aufgabenfeld ab.
-- Offen (Schule): Bietet das GSM LuT in der Kursstufe an? Wenn ja, in welchen Halbjahren (HJ 1–4 oder nur einzelne)?
-- Offen (Schule): Gibt es weitere Wahlbereichs- oder Pflichtbereichsfächer am GSM, die im Demokatalog fehlen (z. B. Spanisch, NwT, Philosophie, Astronomie)?
-- Offen (Technik): Bei Aufnahme von LuT muss die Prüfungsfachlogik (`PLAN-ORAL`, mündliche Kandidaten) ein Fach ohne Aufgabenfeld unterstützen. Das gilt in C# und in der Browser-Testversion.
+- Umgesetzt (Nutzerfreigabe 09.12.2026): LuT steht im Demo-Fachangebot `demo-2029-v5` als zweistündiges Basisfach in HJ 1–4 und ist als mündliches Prüfungsfach ohne eigenes Aufgabenfeld möglich (`CATALOG-LUT`).
+- Offen (Schule): Halbjahre bestätigen. Angenommen ist HJ 1–4; bei nur einzelnen Halbjahren wäre keine mündliche Prüfung möglich.
+- Offen (ASV): Fachkürzel für LuT im ASV-Export. Bis dahin ordnet der ASV-Abgleich LuT keinem Fach zu.
+- Offen (Schule): Weitere Wahl- oder Pflichtbereichsfächer am GSM, die im Demokatalog fehlen (z. B. Spanisch, NwT, Philosophie, Astronomie).
