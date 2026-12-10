@@ -56,3 +56,7 @@ Das Skript läuft mit Windows PowerShell 5.1 und benötigt keine Installation; e
 3. ZIP in den Ordner `Updates` des Stammordners kopieren und `Aktualisieren.cmd` starten.
 
 Während einer laufenden Wahlphase nur Fehlerkorrekturen einspielen. Regeländerungen können Schülerwahlen anders bewerten und sollten nach dem Einsammeln folgen.
+
+## Geplant: einheitliches Verfahren mit Anmeldung und Prüfungsplanung
+
+Stand 10.12.2026, noch nicht umgesetzt. Das hier beschriebene Verfahren ist die Vorlage für Anmeldung Klasse 5 und Prüfungsplanung. Für die Kurswahl sind ergänzend vorgesehen: Signatur des Pakets, Abbruch bei Dateien, die nicht in `SHA256.json` stehen, Paketsuche im Tauschordner und ein gemeinsames Skript mit Konfigurationsdatei. Die gemeinsame Planung steht im Repo Anmeldung-Klasse5: [docs/aktualisierung.md](https://github.com/gsmzi/Anmeldung-Klasse5/blob/main/docs/aktualisierung.md). Bis zur Freigabe gilt der oben beschriebene Ablauf unverändert; Änderungen am Update-Skript mit dieser Planung abgleichen.
