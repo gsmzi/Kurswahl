@@ -1,5 +1,9 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+if (-not (Get-Command Test-Json -ErrorAction SilentlyContinue)) {
+    Write-Warning 'Schemaprüfung AUSGELASSEN: Sie braucht PowerShell 7. Auf GitHub läuft sie bei jedem Push (Actions).'
+    return
+}
 $fixtures = 'tests/GsmKurswahl.Storage.Tests/Compatibility'
 # Samples plus the frozen compatibility fixtures: every schema is checked against real program output (current)
 # and against historical files that must stay readable (legacy).

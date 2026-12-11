@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
+using GsmKurswahl.AdministrationStorage;
 
 namespace GsmKurswahl.TeacherApp;
 
@@ -100,6 +101,17 @@ public sealed class App : Avalonia.Application
         {
             var full = Path.GetFullPath(packageRoot);
             return new TeacherWindow(Path.Combine(full, GsmKurswahl.AdministrationStorage.PedagogicalTransferPackage.WorkspaceFolderName), full);
+        }
+        if (args is ["--bestand", var sharedRoot])
+        {
+            // The shortcut of the server installation: everybody works on the same stock, whatever was chosen on this computer before.
+            // An unreachable directory is reported by the window itself and never replaced by an empty stock.
+            try { new TeacherWorkspaceLocation(TeacherWorkspace.DefaultRoot).Remember(sharedRoot); }
+            catch (Exception ex)
+            {
+                return new Window { Title = "GSM-Kurswahl | Start nicht möglich", Width = 700, Height = 300,
+                    Content = new TextBlock { Text = "Der gemeinsame Datenbestand konnte nicht eingestellt werden.\n\n" + ex.Message, Margin = new Avalonia.Thickness(24), TextWrapping = TextWrapping.Wrap } };
+            }
         }
         return new TeacherWindow();
     }

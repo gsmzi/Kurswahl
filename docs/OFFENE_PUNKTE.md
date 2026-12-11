@@ -169,7 +169,7 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 - Umgesetzt: Lokale Ordner der Stationen im pädagogischen Netz sind wegen Selbstheilung unbrauchbar. Verwaltungsbestand darf jetzt auf Netzlaufwerken liegen (Rollback-Journal, kein WAL); das Paket für das pädagogische Netz wird auf U: entpackt.
 - Offen (Pilot): SQLite auf U: bei Verbindungsabbruch, Abmeldung und Neustart der Station; Dauer von Verteilung/Einsammeln mit Datenbank auf U:; Kontingent auf U: (Paket inkl. Schülerprogramm ca. 200 MB).
 - Umgesetzt: Versionsnummer 1.0.x (automatisch aus `version.txt` und Commitzahl), Programmpaket `GSM-Kurswahl-<Version>.zip` mit `Aktualisieren.cmd` (siehe [BETRIEB.md](BETRIEB.md)).
-- Offen (Pilot): Ausführung von `Aktualisieren.cmd`/PowerShell-Skripten unter AppLocker; Schreibrechte der Lehrkraft auf den Programm-Stammordner.
+- Offen (Pilot): Start des Lehrerprogramms über die Freigabe auf `vrwapp01` (AppLocker, SmartScreen, Geschwindigkeit, Startsperre von zwei Rechnern aus).
 - Offen: Die Browser-Testversion zeigt keine Programmversion (eigenständige Webseite, unverändert).
 
 

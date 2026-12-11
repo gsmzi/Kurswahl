@@ -1253,3 +1253,11 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
   - `Test-Update.ps1` läuft auch direkt unter Windows PowerShell 5.1.
 - **Geprüft:** `Test-Update.ps1` unter Windows PowerShell 5.1 und PowerShell 7 bestanden, mit neuem Fall „zusätzliche Datei im Paket“.
 - **Nicht ausgeführt:** Build und .NET-Testsuite, weil kein Programmcode geändert wurde. `Publish-Release.ps1` wurde nicht ausgeführt.
+
+## 11.12.2026 – Einrichtung auf vrwapp01 und signiertes Updateverfahren
+
+- **Änderung:** gemeinsames signiertes Update-Skript statt `Update-Kurswahl.ps1`, Einrichtungsskript mit Freigabe und Rechten (`scripts/update/Einrichten-Freigabe.ps1`), Startparameter `--bestand` im Lehrerprogramm.
+- **Vor der Änderung** auf GSM03 (SDK 10.0.405): Release-Build ohne Warnungen, alle 459 Tests bestanden.
+- **`Test-Update.ps1`** neu geschrieben, unter Windows PowerShell 5.1 bestanden: Einrichtung, Rechte, Freigabe, Update, Abbruch bei geöffnetem Programm, erhaltene Daten. Rechte und Freigabe sind dabei nachgeahmt.
+- **JSON-Schemaprüfung** auf GSM03 ausgelassen (kein PowerShell 7), sie läuft auf GitHub.
+- **Nicht geprüft:** echte Rechte, Freigabe und Start über das Netz auf `vrwapp01`.
