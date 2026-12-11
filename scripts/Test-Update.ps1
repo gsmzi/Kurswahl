@@ -7,9 +7,10 @@ $repo = Split-Path $PSScriptRoot -Parent
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ('gsm-update-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $shell = if (Get-Command powershell.exe -ErrorAction SilentlyContinue) { 'powershell.exe' } else { 'pwsh' }
 
-function New-Package([string]$version, [string]$marker, [switch]$Tamper) {
+function New-Package([string]$version, [string]$marker, [switch]$Tamper, [switch]$Extra) {
     $name = "GSM-Kurswahl-$version"
     $dir = Join-Path $work "bau\$name"
+    foreach ($alt in $dir, (Join-Path $work "$name.zip")) { if (Test-Path -LiteralPath $alt) { Remove-Item -LiteralPath $alt -Recurse } }
     foreach ($sub in 'TeacherApp', 'StudentApp', 'docs', '_Update') { New-Item -ItemType Directory -Path (Join-Path $dir $sub) -Force | Out-Null }
     Set-Content -LiteralPath (Join-Path $dir 'TeacherApp\GsmKurswahl.TeacherApp.exe') -Value "lehrer $marker"
     Set-Content -LiteralPath (Join-Path $dir 'TeacherApp\schulvorgaben.json') -Value '{"schemaVersion":1,"distributionRoot":"M:\\Allgemein","studentProgramDirectory":""}'
@@ -24,6 +25,7 @@ function New-Package([string]$version, [string]$marker, [switch]$Tamper) {
         [pscustomobject]@{ path = $_.FullName.Substring($dir.Length + 1); sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } }
     ConvertTo-Json -InputObject @($hashes) | Set-Content -LiteralPath (Join-Path $dir 'SHA256.json')
     if ($Tamper) { Set-Content -LiteralPath (Join-Path $dir 'StudentApp\GsmKurswahl.StudentApp.exe') -Value 'manipuliert' }
+    if ($Extra) { Set-Content -LiteralPath (Join-Path $dir 'TeacherApp\version.dll') -Value 'fremd' }
     $zip = Join-Path $work "$name.zip"
     Compress-Archive -LiteralPath $dir -DestinationPath $zip
     return $zip
@@ -31,6 +33,8 @@ function New-Package([string]$version, [string]$marker, [switch]$Tamper) {
 function Invoke-Update([string]$root, [string[]]$extra = @()) {
     # Like Aktualisieren.cmd: no module path inherited from PowerShell 7.
     $saved = $env:PSModulePath; $env:PSModulePath = $null
+    # Windows PowerShell 5.1 macht aus erwarteten Fehlermeldungen des Unterprozesses sonst einen Abbruch.
+    $ErrorActionPreference = 'Continue'
     try { & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root '_Update\Update-Kurswahl.ps1') -Stammordner $root @extra *> (Join-Path $work 'letzter-lauf.txt') }
     finally { $env:PSModulePath = $saved }
     return $LASTEXITCODE
@@ -77,6 +81,11 @@ try {
     Assert-True ((Invoke-Update $root) -ne 0) 'manipuliertes Paket wird abgewiesen'
     Assert-True (@(Get-ChildItem -LiteralPath (Join-Path $root 'Updates') -Directory -Filter '_pruefung-*').Count -eq 0) 'Vorprüfung hinterlässt keinen Prüfordner'
     Assert-True ((Get-Content (Join-Path $root 'StudentApp\GsmKurswahl.StudentApp.exe')) -eq 'schueler C') 'Stand nach Prüfsummenfehler unverändert'
+    Remove-Item -LiteralPath (Join-Path $root 'Updates\GSM-Kurswahl-1.0.3.zip')
+
+    Copy-Item -LiteralPath (New-Package '1.0.3' 'D' -Extra) -Destination (Join-Path $root 'Updates') -Force
+    Assert-True ((Invoke-Update $root) -ne 0 -and (Get-Content (Join-Path $work 'letzter-lauf.txt') -Raw) -match 'nicht aufgef') 'zusätzliche Datei im Paket wird abgewiesen'
+    Assert-True (-not (Test-Path (Join-Path $root 'TeacherApp\version.dll'))) 'zusätzliche Datei nicht übernommen'
     Remove-Item -LiteralPath (Join-Path $root 'Updates\GSM-Kurswahl-1.0.3.zip')
 
     # Older package only with explicit permission.

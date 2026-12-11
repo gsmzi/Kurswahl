@@ -12,7 +12,8 @@ $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $repo = Split-Path $PSScriptRoot -Parent
 Push-Location $repo
 try {
-    $dirty = git status --porcelain --untracked-files=no
+    # Auch neue, noch nicht aufgenommene Dateien zählen: Der Compiler nähme sie sonst unbemerkt mit ins Paket.
+    $dirty = git status --porcelain
     if ($dirty -and -not $Entwicklungsstand) {
         throw 'Nicht committete Änderungen vorhanden. Erst committen (die Versionsnummer zählt Commits) oder bewusst -Entwicklungsstand angeben.'
     }

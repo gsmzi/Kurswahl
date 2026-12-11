@@ -104,6 +104,11 @@ try {
     if ($oben.Count -eq 1 -and $oben[0].PSIsContainer) { $inhalt = $oben[0].FullName }
     foreach ($teil in @('TeacherApp', 'StudentApp')) { if (-not (Test-Path -LiteralPath (Join-Path $inhalt $teil))) { throw "Paket unvollständig: $teil fehlt." } }
     $anzahl = Test-Hashes $inhalt @()
+    # Auch zusätzliche Dateien sind ein Fehler: Eine fremde DLL neben dem Programm würde mitgeladen.
+    $gelistet = @((Get-Content -LiteralPath (Join-Path $inhalt 'SHA256.json') -Raw -Encoding UTF8 | ConvertFrom-Json) | ForEach-Object { $_.path.Replace('/', '\') })
+    $laenge = (Get-Item -LiteralPath $inhalt).FullName.Length + 1
+    $zusatz = @(Get-ChildItem -LiteralPath $inhalt -File -Recurse -Force | ForEach-Object { $_.FullName.Substring($laenge) } | Where-Object { $_ -ne 'SHA256.json' -and $gelistet -notcontains $_ })
+    if ($zusatz.Count -gt 0) { throw "Paket enthält nicht aufgeführte Dateien: $(($zusatz | Select-Object -First 5) -join '; ')" }
     Write-Log "Paket geprüft: $anzahl Dateien, Prüfsummen in Ordnung."
 
     # The teacher program holds lehrerprogramm.sperre exclusively while it runs (also from another computer).

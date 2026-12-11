@@ -1243,3 +1243,13 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
   - Nach Wahl von ER erscheint der Ummeldungs-Hinweis.
   - Keine Skriptfehler.
 - **Nicht geprüft:** Avalonia-Fenster unter Windows nicht sichtgeprüft. `scripts/Test.ps1 -LockedMode` ist unter Windows nachzuholen.
+
+## 11.12.2026 – Skripte nach externer Durchsicht
+
+- **Änderung:**
+  - `Update-Kurswahl.ps1` weist Pakete mit Dateien ab, die nicht in `SHA256.json` stehen.
+  - `Publish-Release.ps1` bricht auch bei neuen, noch nicht aufgenommenen Dateien ab.
+  - `Start-DemoStudent.ps1` hat eine UTF-8-Kennung (Umlaute unter Windows PowerShell 5.1).
+  - `Test-Update.ps1` läuft auch direkt unter Windows PowerShell 5.1.
+- **Geprüft:** `Test-Update.ps1` unter Windows PowerShell 5.1 und PowerShell 7 bestanden, mit neuem Fall „zusätzliche Datei im Paket“.
+- **Nicht ausgeführt:** Build und .NET-Testsuite, weil kein Programmcode geändert wurde. `Publish-Release.ps1` wurde nicht ausgeführt.

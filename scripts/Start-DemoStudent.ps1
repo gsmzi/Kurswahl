@@ -1,4 +1,4 @@
-param([switch]$Reset)
+﻿param([switch]$Reset)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $projectRoot 'src/GsmKurswahl.StudentApp/bin/Release/net10.0/GsmKurswahl.StudentApp.exe'
