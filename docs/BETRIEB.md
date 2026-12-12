@@ -4,9 +4,14 @@ Stand 11.12.2026. Beschreibt das mit `scripts/Publish-Release.ps1` erzeugte, sig
 
 ## Versionsnummer
 
-- Haupt- und Nebenversion stehen in `version.txt` im Repository (aktuell `1.0`) und werden nur bewusst geändert, z. B. auf `1.1` bei größeren Neuerungen oder `2.0` bei einem neuen Datenformat.
-- Die dritte Stelle zählt automatisch die Commits seit der letzten Änderung von `version.txt` (`build/Version.targets`): 1.0.0, 1.0.1, 1.0.2 … Nach einer Änderung von `version.txt` beginnt sie wieder bei 0.
-- Die vollständige Kennung enthält zusätzlich den Commit, z. B. `1.0.4+8b762c1c`. `.geaendert` am Ende bedeutet: gebaut mit nicht committeten Änderungen (nur für Entwicklung).
+Seit 12.12.2026 zählt jedes Programmpaket die Nummer um eins weiter (Nutzerwunsch, gleich für Anmeldung, Prüfungsplanung und Kurswahl). Vorher zählte die dritte Stelle die Commits.
+
+- `version.txt` im Repository nennt die Nummer des **nächsten** Pakets (zuerst `1.0.24`, weil Testpakete bis 1.0.23 ausgegeben waren). `build/Version.targets` übernimmt sie in beide Programme.
+- `Publish-Release.ps1` prüft vorher, dass es die Nummer weder als Markierung noch im Tauschordner gibt und GitHub keinen neueren Stand hat. Nach dem Bau markiert es den gebauten Commit mit `v1.0.24`, setzt `version.txt` auf `1.0.25`, committet und pusht. Scheitert nur der Push, bleibt beides lokal und geht mit dem nächsten Push mit.
+- Haupt- und Nebenversion nur bewusst von Hand ändern, z. B. `version.txt` auf `1.1.0` bei größeren Neuerungen oder `2.0.0` bei einem neuen Datenformat.
+- Mit `-OhneTests` gebaute Versuchspakete zählen nicht weiter und gehören nicht auf den Server.
+- Die vollständige Kennung enthält zusätzlich den Commit, z. B. `1.0.24+8b762c1c`. `.geaendert` am Ende bedeutet: gebaut mit nicht committeten Änderungen (nur für Entwicklung). Ein Entwicklungsstand zwischen zwei Paketen zeigt schon die Nummer des nächsten Pakets.
+- Welche Pakete es gab: `git tag --list "v*"`.
 - Anzeige: Titelleiste beider Programme (`GSM-Kurswahl 1.0.4 | …`), im Lehrerprogramm zusätzlich unter **Einstellungen** samt Programmordner; im Paket in `version.json`.
 
 ## Aufbau auf dem Server

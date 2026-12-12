@@ -26,16 +26,20 @@ $bau = Join-Path ([IO.Path]::GetTempPath()) ('gsm-kw-' + [guid]::NewGuid().ToStr
 Push-Location $repo
 try {
     # Auch neue, noch nicht aufgenommene Dateien zählen: Der Compiler nähme sie sonst unbemerkt mit ins Paket.
-    if (git status --porcelain) { throw 'Nicht committete Änderungen vorhanden. Erst committen, die Versionsnummer zählt Commits.' }
+    if (git status --porcelain) { throw 'Nicht committete Änderungen vorhanden. Erst committen, gebaut wird nur der committete Stand.' }
     if (-not (Test-Path -LiteralPath (Join-Path $Schluesselordner 'signaturschluessel.dpapi'))) { throw "Kein Signaturschlüssel in $Schluesselordner. Einmalig scripts\update\New-Signaturschluessel.ps1 ausführen." }
     # Weicht eine Kopie vom gemeinsamen Verfahren ab, nicht bauen. Ohne das andere Repo entfällt die Prüfung.
     $vorlage = Join-Path (Split-Path $repo -Parent) 'Anmeldung-Klasse5\scripts\update'
     if (Test-Path -LiteralPath $vorlage) {
-        foreach ($datei in 'Update-GsmProgramm.ps1', 'Aktualisieren.cmd', 'New-Signaturschluessel.ps1', 'New-Updatepaket.ps1', 'Einrichten.cmd') {
+        foreach ($datei in 'Update-GsmProgramm.ps1', 'Aktualisieren.cmd', 'New-Signaturschluessel.ps1', 'New-Updatepaket.ps1', 'Einrichten.cmd', 'Paketversion.ps1') {
             $texte = @($vorlage, $skripte | ForEach-Object { [IO.File]::ReadAllText((Join-Path $_ $datei)).Replace("`r`n", "`n") })
             if ($texte[0] -cne $texte[1]) { throw "scripts/update/$datei weicht von der Vorlage in Anmeldung-Klasse5 ab. Bitte abgleichen." }
         }
     }
+    # version.txt nennt die Nummer dieses Pakets; geprüft wird, dass es sie weder als Markierung noch in der Ablage gibt.
+    $paketversion = Join-Path $skripte 'Paketversion.ps1'
+    $nummer = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $paketversion -Aktion Ermitteln -Repo $repo -Programm GSM-Kurswahl -Ziel $Ziel)[-1]
+    if ($LASTEXITCODE -ne 0) { throw 'Die Versionsnummer für das Paket ließ sich nicht ermitteln.' }
     if (-not $OhneTests) { & "$PSScriptRoot/Test.ps1" -LockedMode }
 
     New-Item -ItemType Directory -Path $bau | Out-Null
@@ -47,12 +51,19 @@ try {
     $versionen = @('TeacherApp', 'StudentApp' | ForEach-Object { (Get-Item (Join-Path $bau "$_/GsmKurswahl.$_.dll")).VersionInfo.ProductVersion })
     if ($versionen[0] -ne $versionen[1]) { throw "Versionen weichen ab: Lehrerprogramm $($versionen[0]), Schülerprogramm $($versionen[1])." }
     if ($versionen[0] -like '*.geaendert') { throw 'Das Paket enthält nicht committete Änderungen.' }
+    if ($versionen[0].Split('+')[0] -ne $nummer) { throw "Programmversion $($versionen[0]) passt nicht zur Paketnummer $nummer." }
 
     if ($Schulvorgaben) { Copy-Item -LiteralPath $Schulvorgaben -Destination (Join-Path $bau 'TeacherApp/schulvorgaben.json') -Force }
     New-Item -ItemType Directory -Path (Join-Path $bau 'docs') | Out-Null
     Get-ChildItem -LiteralPath (Join-Path $repo 'docs') -Filter '*.md' -File | Copy-Item -Destination (Join-Path $bau 'docs')
     Copy-Item -LiteralPath (Join-Path $repo 'README.md'), (Join-Path $PSScriptRoot 'release/LIESMICH.txt') -Destination $bau
-    $zip = & "$skripte/New-Updatepaket.ps1" -Inhalt $bau -Programmdatei "$skripte/programm.json" -Version $versionen[0].Split('+')[0] -Kennung $versionen[0] -Ziel $Ziel -Schluesselordner $Schluesselordner
+    $zip = & "$skripte/New-Updatepaket.ps1" -Inhalt $bau -Programmdatei "$skripte/programm.json" -Version $nummer -Kennung $versionen[0] -Ziel $Ziel -Schluesselordner $Schluesselordner
+    # Markierung v<Nummer>, version.txt zählt weiter, Commit und Push. Versuchspakete zählen nicht.
+    if ($OhneTests) { Write-Output "Versuchspaket $nummer`: keine Markierung, version.txt bleibt. Nicht auf den Server bringen." }
+    else {
+        $null = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $paketversion -Aktion Freigeben -Repo $repo -Programm GSM-Kurswahl -Version $nummer
+        if ($LASTEXITCODE -ne 0) { throw "Paket $zip ist gebaut, aber die Versionsnummer wurde nicht weitergezählt. version.txt von Hand erhöhen." }
+    }
 
     if ($Einrichtung) {
         $ordner = Join-Path $Ziel 'Einrichtung'

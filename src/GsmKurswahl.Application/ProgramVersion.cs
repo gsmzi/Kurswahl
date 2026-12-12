@@ -2,7 +2,7 @@ using System.Reflection;
 
 namespace GsmKurswahl.Application;
 
-/// <summary>Version of the running program as set by build/Version.targets (version.txt plus commit count).</summary>
+/// <summary>Version of the running program as set by build/Version.targets (version.txt = number of the next program package).</summary>
 public static class ProgramVersion
 {
     /// <summary>Full form, e.g. "1.0.3+1a2b3c4d" or "1.0.3+1a2b3c4d.geaendert" for a build with uncommitted changes.</summary>
