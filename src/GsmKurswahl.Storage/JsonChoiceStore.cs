@@ -17,9 +17,14 @@ public sealed class AtomicFileCommitter : IFileCommitter
         {
             try
             {
-                if (exists || File.Exists(targetPath)) File.Replace(temporaryPath, targetPath, targetPath + ".bak");
+                // A first save must remain create-only, even on a retry.
+                if (exists) File.Replace(temporaryPath, targetPath, targetPath + ".bak");
                 else File.Move(temporaryPath, targetPath, overwrite: false);
                 return;
+            }
+            catch (IOException) when (!exists && File.Exists(targetPath))
+            {
+                throw new ChoiceConflictException("Die Wahldatei wurde inzwischen angelegt. Neu laden und Entwurf vorher sichern.");
             }
             catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
             {

@@ -1261,3 +1261,11 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
 - **`Test-Update.ps1`** neu geschrieben, unter Windows PowerShell 5.1 bestanden: Einrichtung, Rechte, Freigabe, Update, Abbruch bei geöffnetem Programm, erhaltene Daten. Rechte und Freigabe sind dabei nachgeahmt.
 - **JSON-Schemaprüfung** auf GSM03 ausgelassen (kein PowerShell 7), sie läuft auf GitHub.
 - **Nicht geprüft:** echte Rechte, Freigabe und Start über das Netz auf `vrwapp01`.
+
+## 12.12.2026 – Schreibkonflikte und eindeutige Jahrgangsdatenbanken
+
+- Vor der Korrektur scheiterten alle sechs neuen Regressionstests. Nach der Korrektur bestanden alle sechs im gezielten Release-Testlauf von `GsmKurswahl.Storage.Tests`.
+- Beim ersten Speichern bleibt eine zwischen Prüfung und Schreiben angelegte Wahldatei erhalten. Der Speicherversuch meldet einen Konflikt. Eine vorhandene `location.json` mit relativem Pfad wird beim Laden und beim Ändern des Speicherorts abgewiesen und bleibt unverändert.
+- Die Verwaltung erkennt doppelte normalisierte Datenbankpfade beim Einbinden und beim Öffnen einer Arbeitsmappe. Bei veraltetem Stand hinterlassen weder das Anlegen noch der Import eines neuen Jahrgangs eine unzugeordnete Datenbank. Nach erneutem Öffnen gelingt der Vorgang.
+- Alle vier ursprünglichen Fälle zusätzlich mit synthetischen Dateien direkt an den Release-Bibliotheken nachgestellt. Die beiden betroffenen Dateien blieben erhalten, der erneute Versuch für Abitur 2030 gelang und die zweite Zuordnung der Datenbank von 2029 zu 2031 wurde abgelehnt.
+- Beim ersten Prüflauf vor der Fehlersuche blockierte die Sandbox den Zugriff auf die NuGet-Konfiguration. Mit Freigabe lief `scripts/Test.ps1 -LockedMode` nach der Korrektur vollständig durch. Restore und Release-Build erfolgreich, 0 Warnungen, 0 Fehler. Alle 465 Tests einschließlich Headless-UI bestanden, 0 übersprungen. Alle 15 Schemaprüfungen und alle Update-Tests bestanden. Freigabe und Rechte wurden simuliert. Kein Schulnetztest.

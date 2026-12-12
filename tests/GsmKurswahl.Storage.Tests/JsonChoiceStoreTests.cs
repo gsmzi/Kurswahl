@@ -62,6 +62,25 @@ public sealed class JsonChoiceStoreTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.SaveAsync(first.Choice with { Revision = 2 }, first.ContentToken, new CancellationToken(true)));
         Assert.Equal(first.ContentToken, (await store.LoadAsync())!.ContentToken);
     }
+    private sealed class ConcurrentCreator(byte[] competingChoice) : IFileCommitter
+    {
+        public void Commit(string temporaryPath, string targetPath, bool exists)
+        {
+            File.WriteAllBytes(targetPath, competingChoice);
+            new AtomicFileCommitter().Commit(temporaryPath, targetPath, exists);
+        }
+    }
+
+    [Fact] public async Task FirstSaveCannotReplaceChoiceCreatedDuringCommit()
+    {
+        var competing = JsonDocuments.WriteChoice(TestData.Choice with { StudentId = "demo-other" });
+        var store = new JsonChoiceStore(FilePath, committer: new ConcurrentCreator(competing));
+        await Assert.ThrowsAsync<ChoiceConflictException>(() => store.SaveAsync(TestData.Choice, null));
+        Assert.Equal(competing, await File.ReadAllBytesAsync(FilePath));
+        Assert.False(File.Exists(FilePath + ".bak"));
+        Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
+    }
+
     [Fact] public async Task StaleWriterCannotOverwriteNewerChoice()
     {
         var store = new JsonChoiceStore(FilePath);

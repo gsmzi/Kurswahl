@@ -113,18 +113,13 @@ public static class WorkspaceTransfer
             if (File.Exists(database)) throw new IOException($"Datenbankdatei „{database}“ existiert bereits außerhalb der Arbeitsmappe.");
             Directory.CreateDirectory(Path.GetDirectoryName(database)!);
             var tempDb = database + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            var moved = false;
+            var updated = manifest.Year with { DatabasePath = database, StudentProgramDirectory = "" };
             try
             {
                 using (var output = new FileStream(tempDb, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { output.Write(bytes); output.Flush(true); }
-                AdministrationFileIO.ReplaceWithRetry(tempDb, database);
-                moved = true;
+                workspace.AddYear(updated, () => AdministrationFileIO.RetryOnTransientShare(() => File.Move(tempDb, database, overwrite: false)));
             }
-            finally { if (!moved && File.Exists(tempDb)) try { File.Delete(tempDb); } catch { } }
-            workspace.Attach(manifest.Year.Catalog, database, manifest.Year.Actor);
-            var updated = manifest.Year with { DatabasePath = database, StudentProgramDirectory = "" };
-            workspace.Update(updated);
-            workspace.Activate(updated.Catalog.GraduationYear);
+            finally { if (File.Exists(tempDb)) try { File.Delete(tempDb); } catch { } }
             return updated;
         }
 

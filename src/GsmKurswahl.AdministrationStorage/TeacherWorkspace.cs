@@ -43,11 +43,14 @@ public sealed class TeacherWorkspace
         if (value.SchemaVersion != CurrentSchema || value.Years.IsDefault || (value.Years.Length > 0 && value.ActiveYear is null) || value.Years.Select(y => y.Catalog.GraduationYear).Distinct().Count() != value.Years.Length
             || (value.ActiveYear is not null && !value.Years.Any(y => y.Catalog.GraduationYear == value.ActiveYear)))
             throw new InvalidDataException("Unbekannte oder ungültige Jahrgangsverwaltung; keine automatische Migration.");
+        var databases = new HashSet<string>(DatabasePathComparer);
         foreach (var year in value.Years)
         {
             ModelGuard.Catalog(year.Catalog);
             if (!Enum.IsDefined(year.Step) || !Path.IsPathFullyQualified(year.DatabasePath) || string.IsNullOrWhiteSpace(year.Actor))
                 throw new InvalidDataException("Ungültige Jahrgangseinstellungen.");
+            if (!databases.Add(Path.GetFullPath(year.DatabasePath)))
+                throw new InvalidDataException("Dieselbe Verwaltungsdatei ist mehreren Abiturjahrgängen zugeordnet. Bitte die Zuordnung prüfen.");
         }
         return value;
     }
@@ -63,7 +66,10 @@ public sealed class TeacherWorkspace
         catch (DirectoryNotFoundException) { return null; }
     }
     private static string? Token(byte[]? bytes) => bytes is null ? null : Convert.ToHexString(SHA256.HashData(bytes));
-    private void Save(TeacherWorkspaceDocument value)
+    private static StringComparer DatabasePathComparer => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+        ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    private void Save(TeacherWorkspaceDocument value, Action? prepareDatabase = null)
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(value, DocumentJson.Options); _ = Parse(bytes);
         Directory.CreateDirectory(Root);
@@ -74,6 +80,8 @@ public sealed class TeacherWorkspace
         try
         {
             using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { output.Write(bytes); output.Flush(true); }
+            // Only publish the new database after the version check, under the workspace lock.
+            prepareDatabase?.Invoke();
             WorkspaceTransfer.AdministrationFileIO.ReplaceWithRetry(temp, path, path + ".bak");
             committed = true;
             Document = value; token = Token(bytes);
@@ -86,12 +94,10 @@ public sealed class TeacherWorkspace
         var database = Path.Combine(Root, "Abitur-" + catalog.GraduationYear, "verwaltung.db");
         if (File.Exists(database)) throw new IOException("Vorhandene Verwaltungsdatei ohne Zuordnung. Über Einstellungen ausdrücklich einbinden.");
         var year = new TeacherYear(catalog, database, YearSetupStep.Offer, actor);
-        // Validate all values before creating any database.
-        var next = Document with { ActiveYear = catalog.GraduationYear, Years = Document.Years.Add(year) };
-        _ = Parse(JsonSerializer.SerializeToUtf8Bytes(next, DocumentJson.Options));
-        using (var created = SqliteAdministrationStore.CreateNew(database)) { }
-        Save(next);
+        AddYear(year, () => { using var created = SqliteAdministrationStore.CreateNew(database); });
     }
+    internal void AddYear(TeacherYear year, Action prepareDatabase) =>
+        Save(Document with { ActiveYear = year.Catalog.GraduationYear, Years = Document.Years.Add(year) }, prepareDatabase);
     public SqliteAdministrationStore OpenActive()
     {
         var year = Active ?? throw new InvalidOperationException("Kein aktiver Jahrgang.");
@@ -113,11 +119,14 @@ public sealed class TeacherWorkspace
     {
         if (!File.Exists(databasePath)) throw new FileNotFoundException("Vorhandene Verwaltungsdatei auswählen.");
         if (Document.Years.Any(y => y.Catalog.GraduationYear == catalog.GraduationYear)) throw new InvalidOperationException("Jahrgang bereits vorhanden; bestehende Zuordnung bleibt erhalten.");
-        using var existing = new SqliteAdministrationStore(databasePath);
+        var fullPath = Path.GetFullPath(databasePath);
+        if (Document.Years.Any(y => DatabasePathComparer.Equals(Path.GetFullPath(y.DatabasePath), fullPath)))
+            throw new InvalidDataException("Diese Verwaltungsdatei ist bereits einem anderen Abiturjahrgang zugeordnet.");
+        using var existing = new SqliteAdministrationStore(fullPath);
         var students = existing.Students();
         if (students.Any(s => s.Student.GraduationYear != catalog.GraduationYear))
             throw new InvalidDataException("Die ausgewählte Verwaltungsdatei enthält Schüler eines anderen Abiturjahrgangs.");
-        var year = new TeacherYear(catalog, Path.GetFullPath(databasePath), YearSetupStep.Import, actor);
+        var year = new TeacherYear(catalog, fullPath, YearSetupStep.Import, actor);
         Save(Document with { ActiveYear = catalog.GraduationYear, Years = Document.Years.Add(year) });
     }
 }

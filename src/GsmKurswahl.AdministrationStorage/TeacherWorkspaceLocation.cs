@@ -7,11 +7,16 @@ public sealed class TeacherWorkspaceLocation(string settingsDirectory)
 {
     private sealed record Location(int SchemaVersion, string Directory);
     private string PathName => Path.Combine(settingsDirectory, "location.json");
+    private static Location Parse(byte[] bytes)
+    {
+        var location = JsonSerializer.Deserialize<Location>(bytes, DocumentJson.Options);
+        if (location is null || location.SchemaVersion != 1 || !Path.IsPathFullyQualified(location.Directory)) throw new InvalidDataException("Ungültige Speicherort-Einstellung; Datei bleibt erhalten.");
+        return location;
+    }
     public string Load()
     {
         if (!File.Exists(PathName)) return settingsDirectory;
-        var location = JsonSerializer.Deserialize<Location>(File.ReadAllBytes(PathName), DocumentJson.Options);
-        if (location is null || location.SchemaVersion != 1 || !Path.IsPathFullyQualified(location.Directory)) throw new InvalidDataException("Ungültige Speicherort-Einstellung; Datei bleibt erhalten.");
+        var location = Parse(File.ReadAllBytes(PathName));
         if (!Directory.Exists(location.Directory)) throw new DirectoryNotFoundException("Gespeichertes Verwaltungsverzeichnis ist nicht erreichbar.");
         return location.Directory;
     }
@@ -19,11 +24,7 @@ public sealed class TeacherWorkspaceLocation(string settingsDirectory)
     {
         // Validate the current file before replacement; never silently repair malformed settings.
         var before = File.Exists(PathName) ? File.ReadAllBytes(PathName) : null;
-        if (before is not null)
-        {
-            var existing = JsonSerializer.Deserialize<Location>(before, DocumentJson.Options);
-            if (existing is null || existing.SchemaVersion != 1) throw new InvalidDataException("Unbekannte Speicherort-Einstellung.");
-        }
+        if (before is not null) _ = Parse(before);
         Directory.CreateDirectory(settingsDirectory);
         using var lease = new FileStream(PathName + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         var now = File.Exists(PathName) ? File.ReadAllBytes(PathName) : null;

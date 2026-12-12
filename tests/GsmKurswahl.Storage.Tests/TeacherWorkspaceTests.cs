@@ -23,6 +23,75 @@ public sealed class TeacherWorkspaceTests : IDisposable
         using var db = reopened.OpenActive(); Assert.Empty(db.Students());
     }
     [Fact]
+    public void EmptyDatabaseCannotBeAttachedToTwoYears()
+    {
+        var workspace = new TeacherWorkspace(root);
+        workspace.Create(TestData.Catalog, "demo-beratung");
+        var database = workspace.Active!.DatabasePath;
+        workspace.Create(TestData.Catalog with { GraduationYear = 2030 }, "demo-beratung");
+        var alias = Path.Combine(root, ".", "Abitur-2029", "verwaltung.db");
+        Assert.Throws<InvalidDataException>(() => workspace.Attach(TestData.Catalog with { GraduationYear = 2031 }, alias, "demo-beratung"));
+        var reopened = new TeacherWorkspace(root);
+        Assert.Equal(2, reopened.Document.Years.Length);
+        Assert.Equal(2030, reopened.Active!.Catalog.GraduationYear);
+        Assert.Single(reopened.Document.Years, y => y.DatabasePath == database);
+    }
+
+    [Fact]
+    public void DuplicateDatabaseInExistingWorkspaceIsRejectedUnchanged()
+    {
+        var workspace = new TeacherWorkspace(root);
+        workspace.Create(TestData.Catalog, "demo-beratung");
+        var year = workspace.Active!;
+        var duplicate = year with { Catalog = year.Catalog with { GraduationYear = 2030 } };
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(workspace.Document with { Years = [year, duplicate] }, DocumentJson.Options);
+        var path = Path.Combine(root, "workspace.json");
+        File.WriteAllBytes(path, bytes);
+        Assert.Throws<InvalidDataException>(() => new TeacherWorkspace(root));
+        Assert.Equal(bytes, File.ReadAllBytes(path));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StaleYearCreationLeavesNoOrphanAndCanBeRetried(bool transfer)
+    {
+        var stale = new TeacherWorkspace(root);
+        new TeacherWorkspace(root).Create(TestData.Catalog, "demo-beratung");
+        var catalog = TestData.Catalog with { GraduationYear = 2030 };
+        var archive = Path.Combine(root, "demo.gsm-transfer");
+        if (transfer)
+        {
+            var source = new TeacherWorkspace(Path.Combine(root, "source"));
+            source.Create(catalog, "demo-beratung");
+            using var store = source.OpenActive();
+            WorkspaceTransfer.Export(source.Active!, store, archive);
+        }
+        void Add(TeacherWorkspace workspace)
+        {
+            if (transfer) WorkspaceTransfer.ImportInto(workspace, archive);
+            else workspace.Create(catalog, "demo-beratung");
+        }
+        Assert.Throws<IOException>(() => Add(stale));
+        Assert.False(File.Exists(Path.Combine(root, "Abitur-2030", "verwaltung.db")));
+        Add(new TeacherWorkspace(root));
+        Assert.Equal(2, new TeacherWorkspace(root).Document.Years.Length);
+    }
+
+    [Fact]
+    public void RelativeLocationCannotBeSilentlyReplaced()
+    {
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "location.json");
+        const string invalid = """{"schemaVersion":1,"directory":"relativ"}""";
+        File.WriteAllText(path, invalid);
+        var settings = new TeacherWorkspaceLocation(root);
+        Assert.Throws<InvalidDataException>(() => settings.Load());
+        Assert.Throws<InvalidDataException>(() => settings.Remember(root));
+        Assert.Equal(invalid, File.ReadAllText(path));
+    }
+
+    [Fact]
     public void MissingRegisteredDatabaseIsNeverRecreated()
     {
         var workspace = new TeacherWorkspace(root); workspace.Create(TestData.Catalog, "demo-beratung");
