@@ -41,7 +41,7 @@ Das Angebot ist ein **eigens gepflegter Fächerkatalog pro Abiturjahrgang**, nic
 | Fach / Angebot | LF | BF / Wahlfach | GSM-Besonderheit |
 | --- | --- | --- | --- |
 | Informatik (INF) | Nein | BF, 3 Wochenstunden, HJ 1-4 | Schulversuch; nur mit Brückenkurs Klasse 10 oder IMP; darf die zweite Naturwissenschaft ersetzen. |
-| Italienisch (I) | Nein | BF, reguläre Kursstufenbelegung | Nur für Schüler mit Italienisch als dritter Fremdsprache im Profil (Klasse 10 / bestätigte Profil-Laufbahn). |
+| Italienisch (I) | Nein | BF (`I-BF`), für Abitur 2029 bestätigt (`offered`) | Nur für Schüler mit Italienisch als dritter Fremdsprache im Profil (Klasse 10 / bestätigte Profil-Laufbahn). |
 | Psychologie (PSY) | Nein | Wahlfach, 2 Wochenstunden, HJ 1-2 | Keine Halbjahre 3-4. |
 | Gemeinschaftskunde (GK) | Konfigurierbar | BF Pflicht HJ 1-2; BF Wahl HJ 3-4 | Wahlkurse 3-4 ermöglichen bei erfüllten Bedingungen eine mündliche Prüfung. |
 | Geographie (GEO) | Konfigurierbar | BF nur HJ 3-4 | Keine zusätzlichen Wahlkurse am GSM; daher regulär keine mündliche Prüfung in GEO. |
@@ -284,7 +284,7 @@ Bei jedem Meilenstein Tests ausführen, beobachtbare Ergebnisse dokumentieren un
 - Vollständige Liste der am GSM angebotenen LF/BF neben den ausdrücklich genannten Fächern, inklusive W, Sport, NwT und möglicher Kooperationen.
 - Abiturjahrgang, konkreter Wahlzeitraum, G8/G9 und anzuwendender Rechtsstand. KOE 2026 bezieht sich auf das Abitur 2026; spätere Vorgaben vor einer verbindlichen Wahl prüfen.
 - Klassen-10-Importformat (Namen, Benutzerkennung, Ethik/Religion, INF-Vorbildung, Italienisch, Bili) und reale, anonymisierte ASV-Exportdatei.
-- Italienisch: Stundenzahl, Einstufung als fortgeführte Fremdsprache anhand der individuellen Sprachlaufbahn und Angebotsstatus bestätigen. Der Demokatalog führt I-BF als `offered`, die ältere Dokumentation als `planned`.
+- Italienisch: Stundenzahl und Einstufung als fortgeführte Fremdsprache anhand der individuellen Sprachlaufbahn bestätigen.
 - VKM: Fachkürzel im anonymisierten ASV-Export bestätigen.
 - Vorgaben für Kurswahl-Unterschrift/Kontrollbogen, Nachwahlfristen, Lehrerberechtigungen, Aufbewahrungsfristen und Standort des geschützten Lehrerbestands.
 

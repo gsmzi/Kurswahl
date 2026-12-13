@@ -32,7 +32,10 @@ $nachahmung = @'
 param([string]$Skript)
 function Merke($d, $t) { [IO.File]::AppendAllText("$PSScriptRoot\$d.txt", "$t`r`n") }
 function fltmc { $global:LASTEXITCODE = 0 }
-function Set-Acl($LiteralPath, $AclObject) { Merke rechte "$(Split-Path $LiteralPath -Leaf) $($AclObject.Sddl)" }
+function Set-Acl($LiteralPath, $AclObject) {
+    $binaer = [Convert]::ToBase64String($AclObject.GetSecurityDescriptorBinaryForm())
+    Merke rechte "$(Split-Path $LiteralPath -Leaf) $binaer"
+}
 function Get-Acl($LiteralPath) { [pscustomobject]@{} | Add-Member ScriptMethod GetOwner { [pscustomobject]@{ Value = 'S-1-5-32-544' } } -PassThru }
 function Get-SmbShare($Name) { if (Test-Path "$PSScriptRoot\freigabe.txt") { [pscustomobject]@{ Path = ([IO.File]::ReadAllLines("$PSScriptRoot\freigabe.txt"))[0] } } }
 function Remove-SmbShare($Name, [switch]$Force) { Remove-Item "$PSScriptRoot\freigabe.txt" }
@@ -54,10 +57,24 @@ try {
     Assert-True ((Einrichten 'GIBTESNICHT\niemand') -eq 1 -and -not (Test-Path $basis)) 'Unbekanntes Konto wird vor allen Änderungen abgewiesen'
     Assert-True ((Einrichten $ich.Name) -eq 0) 'Einrichtung installiert das Programm'
     Assert-True ((Lies "$stamm\TeacherApp\GsmKurswahl.TeacherApp.exe") -eq 'lehrer 1.0.0' -and (Test-Path "$stamm\daten")) 'Programm und Datenordner sind da'
-    $rechte = @(Get-Content "$work\rechte.txt"); $sid = [regex]::Escape($ich.User.Value)
-    Assert-True ($rechte[0] -match '^basis ' -and $rechte[0] -notmatch $sid) 'Der übergeordnete Ordner bleibt für Lehrkräfte gesperrt'
-    Assert-True ($rechte[1] -match "^GSM-Kurswahl .*;0x1200a9;;;$sid\)" -and $rechte[2] -match "^daten .*;0x1301bf;;;$sid\)") 'Programm nur lesbar, Datenordner beschreibbar'
-    Assert-True (-not ($rechte -match ';;;(WD|AU|BU|DU)\)')) 'Keine Rechte für alle'
+    # SDDL kann bekannte Konten und Rechte abkürzen. Die binären Einträge unabhängig davon prüfen.
+    $rechte = @{}
+    foreach ($zeile in Get-Content "$work\rechte.txt") {
+        $ordner, $binaer = $zeile -split ' ', 2
+        $deskriptor = [Security.AccessControl.RawSecurityDescriptor]::new([Convert]::FromBase64String($binaer), 0)
+        $rechte[$ordner] = @($deskriptor.DiscretionaryAcl)
+    }
+    $sid = $ich.User.Value
+    $basisrecht = @($rechte['basis'] | Where-Object { $_.SecurityIdentifier.Value -eq $sid })
+    Assert-True ($rechte.ContainsKey('basis') -and $basisrecht.Count -eq 0) 'Der übergeordnete Ordner bleibt für Lehrkräfte gesperrt'
+    $programmrecht = @($rechte['GSM-Kurswahl'] | Where-Object { $_.SecurityIdentifier.Value -eq $sid })
+    $datenrecht = @($rechte['daten'] | Where-Object { $_.SecurityIdentifier.Value -eq $sid })
+    Assert-True ($programmrecht.Count -eq 1 -and $programmrecht[0].AceType -eq 'AccessAllowed' -and $programmrecht[0].AccessMask -eq 0x1200a9 -and
+        $datenrecht.Count -eq 1 -and $datenrecht[0].AceType -eq 'AccessAllowed' -and $datenrecht[0].AccessMask -eq 0x1301bf) 'Programm nur lesbar, Datenordner beschreibbar'
+    $allgemeineRechte = foreach ($acl in $rechte.Values) {
+        $acl | Where-Object { $_.SecurityIdentifier.Value -notin @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-20', $sid) }
+    }
+    Assert-True (-not $allgemeineRechte) 'Keine Rechte für alle'
     Assert-True ((Lies "$work\freigabe.txt") -eq "$stamm`r`nGSM-Kurswahl|$($ich.Name)|None|False") 'Freigabe nur für die Berechtigten'
     $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$stamm\Kurswahl.lnk")
     Assert-True ($lnk.TargetPath -eq '\\testserver\GSM-Kurswahl\TeacherApp\GsmKurswahl.TeacherApp.exe' -and $lnk.Arguments -eq '--bestand "\\testserver\GSM-Kurswahl\daten"') 'Verknüpfung öffnet den gemeinsamen Bestand'
