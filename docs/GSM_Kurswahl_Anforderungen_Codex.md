@@ -48,9 +48,10 @@ Das Angebot ist ein **eigens gepflegter Fächerkatalog pro Abiturjahrgang**, nic
 | Biologie (BIO) | Ja | Ja | LF und BF wahlweise normal oder bilingual; bilingual nur bei durchgängigem bilingualem Bildungsgang. |
 | Ethik (ETH), ev. Religion (ER), kath. Religion (KR) | Nein | BF | Rechtliche Regelungen zu Fachwahl, Wechsel und mündlicher Prüfung beachten. |
 | Sport (SP) | gemäss Schulangebot | BF | Befreiung je Halbjahr und Ersatzkurs-Pflicht abbilden. |
+| Vertiefungskurs Mathematik (VKM) | Nein | BF des Wahlbereichs, 2 Wochenstunden, im Demokatalog HJ 1–4 | Eigenständig neben Mathematik-BF oder -LF, ohne eigene Vorbildungsprüfung. Die Schule bestätigt die angebotenen Halbjahre. |
 | Schüler-Ingenieur-Akademie (SIA) | Nein | Seminarkurs, 3 Wochenstunden, HJ 1-2 | Zwei Seminarkurs-Halbjahre; kann bei Mindest-Basiskurszahl als zwei Kurse zählen, nicht als Sportersatz. |
 
-**Nicht als LF anbieten:** Informatik, Italienisch, Ethik, evangelische und katholische Religion. Alle anderen LF-Optionen nur, wenn die Schule sie im jeweiligen Jahrgang freigibt.
+**Nicht als LF anbieten:** Informatik, Italienisch, Ethik, evangelische und katholische Religion sowie Vertiefungskurs Mathematik. Das Demo-Angebot führt Latein nach GSM-Entscheidung vom 09.12.2026 nur als BF. Alle anderen LF-Optionen nur, wenn die Schule sie im jeweiligen Jahrgang freigibt.
 
 **GSM-Festlegung für GK/GEO bei LF Wirtschaft:** Pflichtkurs GK ausschließlich HJ 1, Pflichtkurs GEO ausschließlich HJ 3. GK HJ 2 und GEO HJ 4 sind bei bestehendem Angebot möglich, aber nicht pflichtig. GK-Wahlkurse HJ 3+4 bleiben möglich; GSM-Ergänzung vom 29.10.2026: GK HJ 3+4 wird bei LF Wirtschaft nur mit durchgehender Belegung HJ 1-4 genehmigt; HJ 2 darf nicht ausgelassen werden. Für GK als mündliches Prüfungsfach sind daher auch bei LF Wirtschaft alle vier Kurse erforderlich. Ohne LF Wirtschaft: GK HJ 1+2 und GEO HJ 3+4 pflichtig; GK mündlich verlangt zusätzlich HJ 3+4. GEO mündlich nicht anbieten, da die zwei zusätzlichen GEO-Wahlkurse fehlen.
 
@@ -124,6 +125,7 @@ Pflichtprüfungen:
 11. Abiturprüfungsoptionen prüfen: die drei LF sind spätere schriftliche Prüfungsfächer; es muss **mindestens eine zulässige Kombination** aus zwei möglichen mündlichen Prüfungsfächern bestehen, die Deutsch, Mathematik und alle drei Aufgabenfelder abdeckt und die Pflicht-Anrechnung von höchstens 40 Kursen nach Paragraph 21 berücksichtigt. Die beiden mündlichen Fächer bei der ersten Kurswahl noch nicht verbindlich verlangen. BLL/Seminarkurs als möglicher Ersatz einer mündlichen Prüfung nach besonderen Vorgaben modellieren, nicht pauschal gleichsetzen.
 12. Allgemeine Halbjahreslogik: regulär Wahl für zwei Halbjahre/Jahrgangsstufe, LF alle vier; Ausnahmen nur gemäss AGVO/KOE, etwa besondere Sportersatzkurse. Sportkurse/Profilangebote als konfigurierbare spätere Verfeinerung.
 13. Wahlzeitraum unterscheiden: unverbindliche Vorwahl zur Planung und spätere verbindliche Endwahl. Den rechtlichen frühesten Endwahltermin (Paragraph 14 AGVO: nicht früher als acht Wochen vor Ende des Unterrichts in der Einführungsphase) berücksichtigen. Einzel- und Sammel-Änderungen danach als kontrollierten Vorgang behandeln.
+14. Vertiefungskurs Mathematik zählt zur Belegung, zu den Wochenstunden und zur Planung als eigenständiges zweistündiges BF. Mathematik, Naturwissenschaften und alle drei Prüfungsaufgabenfelder bleiben unabhängig davon abzudecken. Bei vier durchgehend belegten Halbjahren ist VKM als mündliches Prüfungsfach möglich (AGVO § 21 Abs. 2 Nr. 2 und 7). Seine vier Prüfungskurse gehen dann in die Pflichtanrechnung ein. Ohne Prüfungswahl können belegte VKM-Kurse im Rahmen von § 17 angerechnet werden.
 
 **Rückgaben der Regel-Engine:** `valid`, `invalid`, `needs_review` plus strukturierte Meldungen mit Regel-ID, betroffenen Fächern/Halbjahren, klarer Erklärung und möglicher Abhilfe. Fehlende Informationen nie als erfolgreich geprüft behandeln. Unterscheide formale Belegbarkeit, mögliche Abiturprüfungsfächer und späteren Anrechnungsstand. Durchschnittliche Wochenstunden je Halbjahr berechnen; die im Leitfaden genannten 32 Wochenstunden zunächst als gesonderten Planungs- und Prüfhinweis ausgeben, bis ihr exakter Rechtsstatus für den relevanten Jahrgang geklärt ist.
 
@@ -178,7 +180,7 @@ Pflichtprüfungen:
 ## 12. Auswertung und Analyse
 
 - Dashboard nach Abiturjahrgang und Planungsstand: Gesamtzahl, aktive Schüler, voraussichtliche und bestätigte Abgänger, ausgefüllte/abgegebene/gültige/ungültige Wahlen, offene Nachwahlen und Klärungsfälle.
-- LF- und BF-Nachfrage je Fach, Variante (normal/bili), Halbjahr und Kursart; SIA, PSY, INF, Italienisch eigens auswerten.
+- LF- und BF-Nachfrage je Fach, Variante (normal/bili), Halbjahr und Kursart; SIA, PSY, INF, Italienisch und VKM eigens auswerten.
 - LF-Dreierkombinationen; gemeinsame Fachbelegungen; Überschneidungsmatrizen als Vorarbeit für die spätere Untis-Verschienung. Keine automatische Stundenplanung im ersten Release.
 - Je Schüler: Zahl der Kurse und Wochenstunden pro Halbjahr, Pflichtfächer, 2-Fremdsprachen-/2-Naturwissenschaften-Variante, mögliche mündliche Prüfungsfachkombinationen, Sonderfälle.
 - Aggregation von Kursnachfrage zu möglichen Gruppengrößen und Ressourcenbedarf, aber klar als **Planungsschätzung**, nicht als bereits erzeugte Untis-Unterrichtsgruppen.
@@ -282,7 +284,8 @@ Bei jedem Meilenstein Tests ausführen, beobachtbare Ergebnisse dokumentieren un
 - Vollständige Liste der am GSM angebotenen LF/BF neben den ausdrücklich genannten Fächern, inklusive W, Sport, NwT und möglicher Kooperationen.
 - Abiturjahrgang, konkreter Wahlzeitraum, G8/G9 und anzuwendender Rechtsstand. KOE 2026 bezieht sich auf das Abitur 2026; spätere Vorgaben vor einer verbindlichen Wahl prüfen.
 - Klassen-10-Importformat (Namen, Benutzerkennung, Ethik/Religion, INF-Vorbildung, Italienisch, Bili) und reale, anonymisierte ASV-Exportdatei.
-- Italienisch: genaue Stundenzahl und gewünschte Einstufung als fortgeführte Fremdsprache anhand der individuellen Sprachlaufbahn.
+- Italienisch: Stundenzahl, Einstufung als fortgeführte Fremdsprache anhand der individuellen Sprachlaufbahn und Angebotsstatus bestätigen. Der Demokatalog führt I-BF als `offered`, die ältere Dokumentation als `planned`.
+- VKM: Halbjahre für Abitur 2029 und das Fachkürzel im anonymisierten ASV-Export bestätigen.
 - Vorgaben für Kurswahl-Unterschrift/Kontrollbogen, Nachwahlfristen, Lehrerberechtigungen, Aufbewahrungsfristen und Standort des geschützten Lehrerbestands.
 
 **Arbeitsregel für Codex:** Fehlende Informationen in `docs/OFFENE_PUNKTE.md` notieren, mit Demo-/Konfigurationswerten weiterbauen, fachlich ungeklärte Fälle explizit mit `needs_review` versehen; keine unbelegte gesetzliche Regel erfinden.
@@ -292,6 +295,7 @@ Bei jedem Meilenstein Tests ausführen, beobachtbare Ergebnisse dokumentieren un
 - AGVO: `docs/Rechtsgrundlage AGVO BW GymAbiPrV_BW_2018.pdf` (Abruf 09.12.2026, laut Deckblatt zuletzt geändert 04.02.2025), insbesondere Paragraphen 9-15, 17 und 21.
 - KOE: `Kursstufenorganisationserlasse (KOE) 2026_KOE_05.02.2026.pdf`, insbesondere Abschnitte 2, 3 und 8.6.2/8.6.3; nur intern entsprechend schulischem Berechtigungskreis nutzen.
 - Leitfaden: `2025-12-16-Leitfaden-ABI-2028.pdf`, insbesondere Kurswahlen, Abiturprüfungsfächer und Musterwahlbogen.
+- GSM-Fächervorstellung für Abitur 2029 vom 26.11.2026, laut Nutzerauftrag Grundlage für die Ergänzung des Demokatalogs um VKM.
 - GSM-Prozessbeschreibung: `01_Prozessbeschreibung_Oberstufenberatung.docx`, insbesondere Klasse 10: Vorwahl, Auswertung, ASV-Transfer, Kontrollbogen und Umwahl.
 
 Es gilt stets die **jeweils für den konkreten Abiturjahrgang rechtsgültige Fassung**. Widersprüche zwischen Quelle, Schulpraxis und Annahmen dokumentieren und von der Oberstufenberatung entscheiden lassen, statt sie stillschweigend aufzulösen.

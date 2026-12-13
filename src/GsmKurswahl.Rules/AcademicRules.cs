@@ -61,7 +61,7 @@ public static class AcademicRules
             .OrderBy(s => s.Semesters.Min()).Select(s => s.SubjectId).Distinct()];
     }
     public static string[] ScienceSubjects(OfferCatalog? catalog = null) =>
-        catalog is null ? Sciences : [.. Sciences.Union(catalog.Subjects.Where(s => s.IsScience).Select(s => s.Id))];
+        catalog is null ? Sciences : [.. Sciences.Union(catalog.Subjects.Where(s => s.IsScience && s.Id != "VKM").Select(s => s.Id))];
     public static bool Four(CourseSelection s) => Enumerable.Range(1, 4).All(s.Semesters.Contains);
     public const string GkContinuityExplanation = "Am GSM darf Gemeinschaftskunde bei LF Wirtschaft nicht nach einer Pause in HJ 2 wieder in HJ 3/4 belegt werden. Für GK in HJ 3/4 auch HJ 2 wählen.";
     public static bool HasGkContinuityGap(CourseChoice choice) =>
@@ -95,7 +95,8 @@ public static class AcademicRules
         return units.ToImmutable();
     }
     public static int Field(string subject, ProfileContext profile, OfferCatalog? catalog = null) =>
-        catalog?.Subjects.FirstOrDefault(s => s.Id == subject)?.TaskField is { } configured ? configured
+        subject == "VKM" ? 0
+        : catalog?.Subjects.FirstOrDefault(s => s.Id == subject)?.TaskField is { } configured ? configured
         : Languages(profile, catalog).Contains(subject) ? 1 : subject switch
         {
             "D" or "BK" or "MU" => 1,

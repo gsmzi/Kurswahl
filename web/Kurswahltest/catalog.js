@@ -1,6 +1,6 @@
 window.GSM_DEFAULT_CATALOG = {
   "schemaVersion": 2,
-  "version": "demo-2029-v6",
+  "version": "demo-2029-v7",
   "graduationYear": 2029,
   "isDemo": true,
   "subjects": [
@@ -83,6 +83,10 @@ window.GSM_DEFAULT_CATALOG = {
     {
       "name": "Literatur und Theater",
       "id": "LUT"
+    },
+    {
+      "name": "Vertiefungskurs Mathematik",
+      "id": "VKM"
     },
     {
       "name": "Schüler-Ingenieur-Akademie",
@@ -855,6 +859,32 @@ window.GSM_DEFAULT_CATALOG = {
     {
       "id": "LUT-BF",
       "subjectId": "LUT",
+      "type": "bf",
+      "variant": "normal",
+      "status": "offered",
+      "schedule": [
+        {
+          "weeklyHours": 2,
+          "semester": 1
+        },
+        {
+          "weeklyHours": 2,
+          "semester": 2
+        },
+        {
+          "weeklyHours": 2,
+          "semester": 3
+        },
+        {
+          "weeklyHours": 2,
+          "semester": 4
+        }
+      ],
+      "requirements": []
+    },
+    {
+      "id": "VKM-BF",
+      "subjectId": "VKM",
       "type": "bf",
       "variant": "normal",
       "status": "offered",

@@ -172,6 +172,23 @@ public sealed class AsvCourseChoiceImportTests
     }
 
     [Fact]
+    public void UnconfirmedMathematicsExtensionCodeIsNotMatchedEvenIfItEqualsInternalId()
+    {
+        var catalog = FullCatalog();
+        catalog = catalog with
+        {
+            Subjects = catalog.Subjects.Add(new("VKM", "Vertiefungskurs Mathematik")),
+            Offers = catalog.Offers.Add(new("VKM-BF", "VKM", CourseType.Bf, CourseVariant.Normal, OfferStatus.Offered,
+                [new(1, 2), new(2, 2), new(3, 2), new(4, 2)], []))
+        };
+        const string csv = "ASV-ID,Fächer Kursstufe\ndemo-001,\"D [5];1-L-X-X-X-X;VKM [2];m1-p-X-X-X-X\"";
+        var choice = Assert.Single(AsvCourseChoiceImport.Read(Encoding.UTF8.GetBytes(csv), "test.csv", catalog).Choices);
+        Assert.Equal("D", Assert.Single(choice.Selections).SubjectId);
+        Assert.Empty(choice.PlannedOralSubjects);
+        Assert.Contains("nicht bestätigt", Assert.Single(choice.Warnings));
+    }
+
+    [Fact]
     public void RejectsFilesWithoutIdsWrongHeadersFormulasOrBrokenCodes()
     {
         var catalog = FullCatalog();

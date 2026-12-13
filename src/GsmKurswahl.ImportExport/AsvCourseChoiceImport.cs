@@ -148,6 +148,13 @@ public static partial class AsvCourseChoiceImport
             if (semesters.IsEmpty) continue;
 
             var subjectId = SubjectMap.GetValueOrDefault(asvSubject, asvSubject);
+            // Die interne Kennung ist erst nach Bestätigung anhand eines ASV-Exports zuordenbar.
+            if (subjectId == "VKM")
+            {
+                warnings.Add($"ASV-Fachkürzel für Vertiefungskurs Mathematik nicht bestätigt: {subjectToken} (HJ {string.Join(',', semesters)})");
+                continue;
+            }
+
             var courseType = flag.Equals("L", StringComparison.OrdinalIgnoreCase) || prefix is "1" or "2" or "3"
                 ? CourseType.Lf
                 : subjectId == "PSY"

@@ -254,6 +254,56 @@ public class AcademicRulesTests
         var withoutArt = withLut with { Selections = [.. withLut.Selections.Where(s => s.SubjectId != "BK")] };
         Assert.Contains(Check(withoutArt, Profile, catalog).Messages, m => m.Rule.Id == "AGVO-REQUIRED" && m.SubjectIds.Contains("BK"));
     }
+    [Theory]
+    [InlineData(CourseType.Lf)]
+    [InlineData(CourseType.Bf)]
+    public void MathematicsExtensionIsIndependentOfRegularMathematics(CourseType mathematicsType)
+    {
+        // AGVO §§ 9, 10, 13, 17 und 21: Wahlbereich, Pflichtbelegung und Prüfungsanrechnung.
+        var vkm = TestData.Offer("VKM-BF", "VKM") with { Schedule = [new(1, 2), new(2, 2), new(3, 2), new(4, 2)] };
+        Assert.Empty(CatalogRules.Check(vkm));
+        Assert.True(new ChoiceValidator().GetAvailability(vkm, ProfileContext.Missing).CanSelect);
+        var catalog = TestData.WorkflowCatalog with
+        {
+            Subjects = TestData.WorkflowCatalog.Subjects.Add(new("VKM", "Vertiefungskurs Mathematik")),
+            Offers = TestData.WorkflowCatalog.Offers.Add(vkm)
+        };
+        var baseline = mathematicsType == CourseType.Lf ? Complete
+            : Complete with { Selections = [.. Complete.Selections.Where(s => s.SubjectId is not ("M" or "BIO")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "M-BF")),
+                TestData.Select(catalog.Offers.Single(o => o.Id == "BIO-LF"))] };
+        var extended = baseline with { Selections = baseline.Selections.Add(TestData.Select(vkm)) };
+        Assert.DoesNotContain(Check(extended, Profile, catalog).Messages, m => m.Rule.Id is "SUBJECT-DUPLICATE" or "OFFER-SELECTION" or "CATALOG-VKM");
+        Assert.Equal(ChoiceWorkflow.CountedCourses(baseline) + 4, ChoiceWorkflow.CountedCourses(extended));
+        var previousHours = ChoiceValidator.Summarize(baseline, catalog);
+        Assert.All(ChoiceValidator.Summarize(extended, catalog), semester =>
+            Assert.Equal((previousHours[semester.Semester - 1].CourseCount + 1, previousHours[semester.Semester - 1].WeeklyHours + 2),
+                (semester.CourseCount, semester.WeeklyHours)));
+        Assert.DoesNotContain("VKM", AcademicRules.ScienceSubjects(catalog));
+        Assert.Equal(0, AcademicRules.Field("VKM", Profile, catalog));
+        var missing = extended with { Selections = [.. extended.Selections.Where(s => s.SubjectId is not ("M" or "BIO" or "CH"))] };
+        var missingMessages = Check(missing, Profile, catalog).Messages;
+        Assert.Contains(missingMessages, m => m.Rule.Id == "AGVO-REQUIRED" && m.SubjectIds.Contains("M"));
+        Assert.Contains(missingMessages, m => m.Rule.Id == "AGVO-LANGUAGE-SCIENCE");
+
+        Assert.Contains("VKM", ChoiceWorkflow.OralCandidates(extended, catalog, Profile));
+        var oral = mathematicsType == CourseType.Lf ? new[] { "VKM", "G" } : new[] { "VKM", "M" };
+        Assert.Equal(AcademicRules.MinimumCredits(extended, [oral[1]], Profile, catalog) + 4,
+            AcademicRules.MinimumCredits(extended, oral, Profile, catalog));
+        var options = AcademicRules.ExamOptions(extended, catalog, Profile);
+        if (mathematicsType == CourseType.Lf)
+        {
+            Assert.Contains(options, o => o.First == "G" && o.Second == "VKM");
+            Assert.DoesNotContain(options, o => o.First == "BIO" && o.Second == "VKM");
+        }
+        else
+            Assert.DoesNotContain(options, o => o.First == "VKM" || o.Second == "VKM");
+        var firstYear = extended with { Selections = baseline.Selections.Add(TestData.Select(vkm) with { Semesters = [1, 2] }) };
+        Assert.DoesNotContain(AcademicRules.ExamOptions(firstYear, catalog, Profile), o => o.First == "VKM" || o.Second == "VKM");
+        var firstYearOffer = catalog with { Offers = catalog.Offers.Replace(vkm, vkm with { Schedule = [new(1, 2), new(2, 2)] }) };
+        Assert.DoesNotContain("VKM", ChoiceWorkflow.OralCandidates(baseline, firstYearOffer, Profile));
+    }
+
     [Fact] public void SportExemptionBlocksSportAsOralCandidateAndAllowsNoSingleSemesterReplacement()
     {
         // Nutzerfestlegung 29.10.2026: at course selection replacement courses are complete school years.

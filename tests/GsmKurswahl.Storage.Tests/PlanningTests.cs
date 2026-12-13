@@ -55,6 +55,26 @@ public sealed class PlanningTests : IDisposable
         Assert.Equal(JsonSerializer.Serialize(active), JsonSerializer.Serialize(CoursePlanning.Analyze(Capture(store, false), 24)));
     }
     [Fact]
+    public void MathematicsExtensionHasSeparateDemandAndOverlapsInItsBookedSemesters()
+    {
+        using var store = SqliteAdministrationStore.CreateNew(Database);
+        Seed(store);
+        var snapshot = Capture(store);
+        var vkm = TestData.Offer("VKM-BF", "VKM") with { Schedule = [new(1, 2), new(2, 2), new(3, 2), new(4, 2)] };
+        var revision = snapshot.Choices.Single(c => c.StudentId == "demo-001");
+        var analysis = CoursePlanning.Analyze(snapshot with
+        {
+            Catalog = snapshot.Catalog with { Subjects = snapshot.Catalog.Subjects.Add(new("VKM", "Vertiefungskurs Mathematik")), Offers = snapshot.Catalog.Offers.Add(vkm) },
+            Choices = snapshot.Choices.Replace(revision, revision with
+            {
+                Snapshot = revision.Snapshot with { Selections = revision.Snapshot.Selections.Add(TestData.Select(vkm) with { Semesters = [1, 2] }) }
+            })
+        });
+        Assert.Equal([1, 1, 0, 0], analysis.Demand.Where(d => d.OfferId == "VKM-BF").Select(d => d.Relevant));
+        Assert.Equal([1, 2], analysis.Overlaps.Where(o => o.FirstOffer == "M-LF" && o.SecondOffer == "VKM-BF").Select(o => o.Semester));
+    }
+
+    [Fact]
     public void ConfirmationIsAtomicVersionedAndSurvivesReopen()
     {
         Guid snapshotId;

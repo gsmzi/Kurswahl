@@ -178,6 +178,7 @@
       makeRule("CATALOG-LF-EXCLUDED", "INF, I, ETH, ER, KR am GSM nicht als LF", "Pflichtenheft §4", "LF-Angebote", RULE_VERSION, "invalid"),
       makeRule("CATALOG-PSY", "Psychologie: Wahlfach, HJ 1–2, zweistündig", "Pflichtenheft §4", "PSY-Angebote", RULE_VERSION, "invalid"),
       makeRule("CATALOG-LUT", "Literatur und Theater: nur zweistündiges Basisfach", "AGVO §9 Abs.3, §10 Abs.2 Nr.3, §12 Abs.2; Nutzerfreigabe 09.12.2026", "LUT-Angebote", RULE_VERSION, "invalid"),
+      makeRule("CATALOG-VKM", "Vertiefungskurs Mathematik: zweistündiges Basisfach ohne Vorbildungsprüfung", "AGVO §9 Abs.3, §10 Abs.2 Nr.3, §12 Abs.2; Pflichtenheft §4", "VKM-Angebote", RULE_VERSION, "invalid"),
       makeRule("CATALOG-SIA", "SIA: Seminarkurs HJ 1–2, dreistündig", "Pflichtenheft §4", "SIA-Angebote", RULE_VERSION, "invalid"),
       makeRule("CATALOG-GEO-BF", "Geographie-BF nur HJ 3–4", "Pflichtenheft §4", "GEO-BF-Angebote", RULE_VERSION, "invalid"),
       makeRule("CATALOG-INF", "Informatik: BF HJ 1–4, dreistündig, mit Vorbildungsprüfung", "Pflichtenheft §4, §6 Nr.5", "INF-Angebote", RULE_VERSION, "invalid"),
@@ -206,6 +207,9 @@
         "CATALOG-PSY", "Psychologie ist ein zweistündiges Wahlfach nur in HJ 1–2.");
       requireRule(offer.subjectId !== "LUT" || (offer.type === "bf" && offer.variant === "normal" && offer.schedule.every((s) => s.weeklyHours === 2)),
         "CATALOG-LUT", "Literatur und Theater ist ein Fach des Wahlbereichs und nur als zweistündiges Basisfach möglich (kein Leistungsfach).");
+      requireRule(offer.subjectId !== "VKM" || (offer.type === "bf" && offer.variant === "normal"
+        && offer.schedule.every((s) => s.weeklyHours === 2) && offer.requirements.length === 0),
+        "CATALOG-VKM", "Vertiefungskurs Mathematik ist nur als zweistündiges Basisfach in normaler Variante ohne Vorbildungsprüfung möglich.");
       requireRule(offer.subjectId !== "SIA" || (offer.type === "seminar" && arraysEqual(semesters, [1, 2]) && offer.schedule.every((s) => s.weeklyHours === 3)),
         "CATALOG-SIA", "SIA ist ein dreistündiger Seminarkurs in HJ 1–2.");
       requireRule(offer.subjectId !== "GEO" || offer.type === "lf" || (offer.type === "bf" && arraysEqual(semesters, [3, 4])),
@@ -267,7 +271,7 @@
     },
     scienceSubjects(catalog = null) {
       if (!catalog) return SCIENCES.slice();
-      return distinct([...SCIENCES, ...catalog.subjects.filter((s) => s.isScience).map((s) => s.id)]);
+      return distinct([...SCIENCES, ...catalog.subjects.filter((s) => s.isScience && s.id !== "VKM").map((s) => s.id)]);
     },
     four(selection) {
       return [1, 2, 3, 4].every((h) => selection.semesters.includes(h));
@@ -305,6 +309,7 @@
       return units;
     },
     field(subject, profile, catalog = null) {
+      if (subject === "VKM") return 0;
       const configured = catalog && catalog.subjects.find((s) => s.id === subject);
       if (configured && configured.taskField !== null && configured.taskField !== undefined) {
         return configured.taskField;
@@ -796,7 +801,7 @@
 
   const ChoiceWorkflow = {
     // Mündliche Prüfungsfächer ohne Aufgabenfeld: Sport und Literatur und Theater (AGVO §9, §21 Abs.2 Nr.7).
-    ORAL_WITHOUT_TASK_FIELD: ["SP", "LUT"],
+    ORAL_WITHOUT_TASK_FIELD: ["SP", "LUT", "VKM"],
     MinimumCourses: MINIMUM_COURSES,
     Definitions: [
       makeRule("PLAN-LF", "Drei LF mit mindestens zwei Kernfächern", "Pflichtenheft §6 Nr.1; Nutzerablauf 25.10.2026", "Demo-Wahlassistent", RULE_VERSION, "invalid"),
@@ -1797,7 +1802,7 @@
       D: "Deutsch", M: "Mathematik", E: "Englisch", F: "Französisch", L: "Latein", I: "Italienisch",
       BIO: "Biologie", CH: "Chemie", PH: "Physik", G: "Geschichte", GK: "Gemeinschaftskunde", GEO: "Geographie",
       W: "Wirtschaft", BK: "Bildende Kunst", MU: "Musik", ETH: "Ethik", ER: "Evangelische Religion",
-      KR: "Katholische Religion", SP: "Sport", INF: "Informatik", PSY: "Psychologie", LUT: "Literatur und Theater", SIA: "Schüler-Ingenieur-Akademie (SIA)"
+      KR: "Katholische Religion", SP: "Sport", INF: "Informatik", PSY: "Psychologie", LUT: "Literatur und Theater", VKM: "Vertiefungskurs Mathematik", SIA: "Schüler-Ingenieur-Akademie (SIA)"
     };
     return fallback[subjectId] || subjectId;
   }

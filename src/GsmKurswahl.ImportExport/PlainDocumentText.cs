@@ -33,6 +33,7 @@ internal static class PlainDocumentText
         ["INF"] = "Informatik",
         ["PSY"] = "Psychologie",
         ["LUT"] = "Literatur und Theater",
+        ["VKM"] = "Vertiefungskurs Mathematik",
         ["SIA"] = "Schüler-Ingenieur-Akademie (SIA)"
     };
 

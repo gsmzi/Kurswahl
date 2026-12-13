@@ -49,7 +49,8 @@ public class KurswahltestWebParityTests
         var webBytes = File.ReadAllBytes(Path.Combine(webDir, "fachangebot.json"));
         var demoCatalog = JsonDocuments.ReadCatalog(demoBytes);
         var webCatalog = JsonDocuments.ReadCatalog(webBytes);
-        Assert.Equal(demoCatalog.Version, webCatalog.Version);
+        Assert.Equal(demoBytes, webBytes);
+        Assert.Equal("demo-2029-v7", webCatalog.Version);
         Assert.Equal(demoCatalog.GraduationYear, webCatalog.GraduationYear);
         Assert.Equal(demoCatalog.Subjects.Length, webCatalog.Subjects.Length);
         Assert.Equal(demoCatalog.Offers.Length, webCatalog.Offers.Length);
@@ -58,6 +59,12 @@ public class KurswahltestWebParityTests
         Assert.Equal((OfferStatus.Offered, CourseType.Bf), (lut.Status, lut.Type));
         Assert.All(lut.Schedule, s => Assert.Equal(2, s.WeeklyHours));
         Assert.DoesNotContain(webCatalog.Offers, o => o.SubjectId == "L" && o.Type == CourseType.Lf); // Nutzerentscheidung 09.12.2026
+
+        var vkm = Assert.Single(webCatalog.Offers.Where(o => o.SubjectId == "VKM"));
+        Assert.Equal(("VKM-BF", OfferStatus.Offered, CourseType.Bf, CourseVariant.Normal), (vkm.Id, vkm.Status, vkm.Type, vkm.Variant));
+        Assert.Equal([1, 2, 3, 4], vkm.Schedule.Select(s => s.Semester));
+        Assert.All(vkm.Schedule, s => Assert.Equal(2, s.WeeklyHours));
+        Assert.Empty(vkm.Requirements);
 
         var catalogJs = File.ReadAllText(Path.Combine(webDir, "catalog.js"), Encoding.UTF8);
         Assert.Contains("window.GSM_DEFAULT_CATALOG", catalogJs);
@@ -91,7 +98,12 @@ public class KurswahltestWebParityTests
             BuildSportExemptionAndSiaScenario(demoCatalog),
             BuildReligionSwitchAndBfLfPromotionScenario(demoCatalog),
             BuildItalianProfileScenario(demoCatalog),
-            BuildLiteratureTheatreOralScenario(demoCatalog),
+            BuildElectiveOralScenario(demoCatalog, "LUT"),
+            BuildElectiveOralScenario(demoCatalog, "VKM"),
+            BuildElectiveOralScenario(demoCatalog with
+            {
+                Offers = [.. demoCatalog.Offers.Select(o => o.Id == "VKM-BF" ? o with { Requirements = [Requirement.Informatics] } : o)]
+            }, "VKM"),
             BuildEthicsToReligionScenario(demoCatalog),
             BuildAuditEdgeCasesScenario(demoCatalog),
             BuildOfficialModeTrustScenario(demoCatalog),
@@ -161,7 +173,7 @@ public class KurswahltestWebParityTests
         var session = new StudentSession(catalog, "demo-testversion", new NullChoiceStore(), allowSelfServicePrerequisites: true);
         var offers = session.OrderOffers(catalog.Offers.Reverse()).Select(o => o.Id).ToArray();
         var subjects = session.OrderSubjects(catalog.Subjects.Reverse().Select(s => s.Id)).ToArray();
-        Assert.Equal(new[] { "D", "M", "BK", "BIO", "CH", "E", "ETH", "ER", "F", "GK", "GEO", "G", "INF", "I", "KR", "L", "LUT", "MU", "PH", "PSY", "SIA", "SP", "W" }, subjects);
+        Assert.Equal(new[] { "D", "M", "BK", "BIO", "CH", "E", "ETH", "ER", "F", "GK", "GEO", "G", "INF", "I", "KR", "L", "LUT", "MU", "PH", "PSY", "SIA", "SP", "VKM", "W" }, subjects);
         Assert.Equal(new[] { "BIO-LF", "BIO-LF-BILI", "BIO-BF", "BIO-BF-BILI" }, offers.Where(id => id.StartsWith("BIO")).ToArray());
         Assert.Equal(["D-LF", "D-BF", "M-LF", "M-BF"], offers.Take(4));
 
@@ -326,9 +338,8 @@ public class KurswahltestWebParityTests
         return new("ItalianProfile", catalog, actions);
     }
 
-    // AGVO §21 Abs.2 Nr.7: LuT als mündliches Prüfungsfach ohne eigenes Aufgabenfeld; BIO+LUT deckt kein
-    // gesellschaftswissenschaftliches Feld ab, G+LUT schon. Kunst/Musik bleibt Pflicht (AGVO §13 Abs.1 Nr.4).
-    private static ScenarioRun BuildLiteratureTheatreOralScenario(OfferCatalog catalog)
+    // AGVO § 21 Abs. 2 Nr. 7: BIO und das Wahlbereichsfach decken Feld 2 nicht ab, G und das Wahlbereichsfach schon.
+    private static ScenarioRun BuildElectiveOralScenario(OfferCatalog catalog, string subject)
     {
         var actions = new List<ActionItem>
         {
@@ -339,7 +350,7 @@ public class KurswahltestWebParityTests
             ActionItem.SetSelection("M-LF", [1, 2, 3, 4]),
             ActionItem.SetSelection("E-LF", [1, 2, 3, 4]),
             ActionItem.NextStep(),
-            ActionItem.SetOral("LUT", true),
+            ActionItem.SetOral(subject, true),
             ActionItem.SetOral("BIO", true),
             ActionItem.SetOral("BIO", false),
             ActionItem.SetOral("G", true),
@@ -348,7 +359,7 @@ public class KurswahltestWebParityTests
             ActionItem.NextStep(),
             ActionItem.NextStep()
         };
-        return new("LiteratureTheatreOral", catalog, actions);
+        return new($"{subject}-Oral", catalog, actions);
     }
 
     // Nutzerentscheidung 09.12.2026: nach Ethik in Klasse 10 sind ER und KR wählbar (Hinweis Ummeldung/Feststellungsprüfung).

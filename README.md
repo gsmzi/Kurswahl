@@ -189,7 +189,7 @@ Bedienung, Formate, Backup-/Wiederherstellungsablauf und Schulnetz-Pilotplan: [M
 
 ## Browser-Testversion für Schülerinnen und Schüler (`Kurswahltest`)
 
-Unter [web/Kurswahltest](web/Kurswahltest/index.html) liegt eine statische Browser-Testversion für zu Hause (Zieladresse `https://gsmzi.github.io/Kurswahltest`). Sie entspricht optisch und fachlich dem Schülermodul, stellt aber **Schritt 0 („Vorinfos“)** voran, in dem Schülerinnen und Schüler ihre Sprachenfolge, Profil- und Religionsangaben sowie eventuelle Sportbefreiungen selbst auswählen. Alle Daten bleiben lokal im Browser (`localStorage`); es findet keine Übertragung ins Netz und keine Abgabe an die Schule statt.
+Unter [web/Kurswahltest](web/Kurswahltest/index.html) liegt eine statische Browser-Testversion für zu Hause (Zieladresse `https://gsmzi.github.io/Kurswahl/`). Sie entspricht optisch und fachlich dem Schülermodul, stellt aber **Schritt 0 („Vorinfos“)** voran, in dem Schülerinnen und Schüler ihre Sprachenfolge, Profil- und Religionsangaben sowie eventuelle Sportbefreiungen selbst auswählen. Alle Daten bleiben lokal im Browser (`localStorage`); es findet keine Übertragung ins Netz und keine Abgabe an die Schule statt.
 
 - Desktop-Testmodus derselben Oberfläche: `GsmKurswahl.StudentApp.exe --testversion`
 - Fachangebot aktualisieren und statisches Web-Bundle bauen: `./scripts/Publish-Kurswahltest.ps1` (übernimmt `samples/fachangebot-demo.json` oder ein eigenes exportiertes Angebot via `-CatalogPath` nach `web/Kurswahltest/` und `artifacts/kurswahltest/`)

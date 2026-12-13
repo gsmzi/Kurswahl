@@ -1269,3 +1269,12 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
 - Die Verwaltung erkennt doppelte normalisierte Datenbankpfade beim Einbinden und beim Öffnen einer Arbeitsmappe. Bei veraltetem Stand hinterlassen weder das Anlegen noch der Import eines neuen Jahrgangs eine unzugeordnete Datenbank. Nach erneutem Öffnen gelingt der Vorgang.
 - Alle vier ursprünglichen Fälle zusätzlich mit synthetischen Dateien direkt an den Release-Bibliotheken nachgestellt. Die beiden betroffenen Dateien blieben erhalten, der erneute Versuch für Abitur 2030 gelang und die zweite Zuordnung der Datenbank von 2029 zu 2031 wurde abgelehnt.
 - Beim ersten Prüflauf vor der Fehlersuche blockierte die Sandbox den Zugriff auf die NuGet-Konfiguration. Mit Freigabe lief `scripts/Test.ps1 -LockedMode` nach der Korrektur vollständig durch. Restore und Release-Build erfolgreich, 0 Warnungen, 0 Fehler. Alle 465 Tests einschließlich Headless-UI bestanden, 0 übersprungen. Alle 15 Schemaprüfungen und alle Update-Tests bestanden. Freigabe und Rechte wurden simuliert. Kein Schulnetztest.
+
+## 13.12.2026 – Vertiefungskurs Mathematik im Demokatalog v7
+
+- Das Veröffentlichungsskript `scripts/Publish-Kurswahltest.ps1` erzeugte beide Browser-Katalogdateien und das lokale Bundle für `demo-2029-v7`. Der JSON-Vergleich mit v6 bestätigte sämtliche bisherigen Fächer und Angebote.
+- Locked Restore und Release-Build erfolgreich. 0 Warnungen, 0 Fehler. Die Testprojekte Domain (8), Application (61), Rules (119), ImportExport (42) und Storage (150) bestanden im Lauf von `scripts/Test.ps1 -LockedMode`.
+- Separater Lauf `KurswahltestWebParityTests` mit 5/5 bestandenen Tests. Enthält die normale und eine gesperrte VKM-Konfiguration, den Katalogvergleich und die Fächerreihenfolge.
+- Chromium-Headless mit synthetischer Wahl. VKM war in der mündlichen Planung und unter „Weitere Kurse“ mit vier Kursen sichtbar. VKM und Biologie allein ergaben kein passendes mündliches Paar bei LF Deutsch, Mathematik und Englisch. Die Zusatzbelegung erschien neben Mathematik im Plan und erhöhte jedes Halbjahr um einen Kurs und zwei Wochenstunden. Beim ersten Auslesen war die Chromium-Ausgabedatei kurz gesperrt. Die danach gelesene Browser-Ausgabe bestätigte den Test.
+- `Test-Schemas.ps1` prüfte 15/15 Dateien erfolgreich. Alle Fälle in `Test-Update.ps1` bestanden. Rechte und Freigabe wurden simuliert.
+- Der vollständige StudentApp-/Headless-UI-Testlauf ist noch in Arbeit.

@@ -39,6 +39,7 @@ public static class DocumentGuidance
         ["INF"] = "Informatik",
         ["PSY"] = "Psychologie",
         ["LUT"] = "Literatur und Theater",
+        ["VKM"] = "Vertiefungskurs Mathematik",
         ["SIA"] = "Schüler-Ingenieur-Akademie (SIA)"
     };
 
