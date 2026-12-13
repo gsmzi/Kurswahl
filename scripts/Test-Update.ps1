@@ -11,9 +11,19 @@ $ich = [Security.Principal.WindowsIdentity]::GetCurrent()
 function Assert-True([bool]$ok, [string]$text) { if (-not $ok) { throw "Update-Test fehlgeschlagen: $text" }; Write-Output "OK: $text" }
 function Starten([string]$skript, [string[]]$mehr) {
     # Wie Aktualisieren.cmd: kein geerbter Modulpfad von PowerShell 7. Erwartete Fehlermeldungen sind kein Abbruch.
-    $saved = $env:PSModulePath; $env:PSModulePath = $null; $ErrorActionPreference = 'Continue'
-    try { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$work\nach.ps1" $skript @mehr *> $lauf; return $LASTEXITCODE }
-    finally { $env:PSModulePath = $saved }
+    $savedModulePath = $env:PSModulePath
+    $savedExitCode = $global:LASTEXITCODE
+    $env:PSModulePath = $null
+    $ErrorActionPreference = 'Continue'
+    try {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$work\nach.ps1" $skript @mehr *> $lauf
+        return $LASTEXITCODE
+    }
+    finally {
+        $env:PSModulePath = $savedModulePath
+        # Der erwartete Fehlercode des Kindes darf den Workflow nicht als fehlgeschlagen markieren.
+        $global:LASTEXITCODE = $savedExitCode
+    }
 }
 function Einrichten([string]$wer = '') { $a = @('-Basis', $basis, '-Paketordner', $tausch, '-Servername', 'testserver'); if ($wer) { $a += '-Berechtigte', $wer }; return Starten "$ein\Einrichten.ps1" $a }
 function Lies([string]$pfad) { if (Test-Path $pfad) { [IO.File]::ReadAllText($pfad) } else { '' } }
