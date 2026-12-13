@@ -48,7 +48,7 @@ Das Angebot ist ein **eigens gepflegter Fächerkatalog pro Abiturjahrgang**, nic
 | Biologie (BIO) | Ja | Ja | LF und BF wahlweise normal oder bilingual; bilingual nur bei durchgängigem bilingualem Bildungsgang. |
 | Ethik (ETH), ev. Religion (ER), kath. Religion (KR) | Nein | BF | Rechtliche Regelungen zu Fachwahl, Wechsel und mündlicher Prüfung beachten. |
 | Sport (SP) | gemäss Schulangebot | BF | Befreiung je Halbjahr und Ersatzkurs-Pflicht abbilden. |
-| Vertiefungskurs Mathematik (VKM) | Nein | BF des Wahlbereichs, 2 Wochenstunden, im Demokatalog HJ 1–4 | Eigenständig neben Mathematik-BF oder -LF, ohne eigene Vorbildungsprüfung. Die Schule bestätigt die angebotenen Halbjahre. |
+| Vertiefungskurs Mathematik (VKM) | Nein | BF des Wahlbereichs, 2 Wochenstunden, im Demokatalog HJ 1–4 | Eigenständig neben Mathematik-BF oder -LF, ohne eigene Vorbildungsprüfung. Wählbar im ersten Jahr (HJ 1+2) oder in beiden Jahren (HJ 1–4). |
 | Schüler-Ingenieur-Akademie (SIA) | Nein | Seminarkurs, 3 Wochenstunden, HJ 1-2 | Zwei Seminarkurs-Halbjahre; kann bei Mindest-Basiskurszahl als zwei Kurse zählen, nicht als Sportersatz. |
 
 **Nicht als LF anbieten:** Informatik, Italienisch, Ethik, evangelische und katholische Religion sowie Vertiefungskurs Mathematik. Das Demo-Angebot führt Latein nach GSM-Entscheidung vom 09.12.2026 nur als BF. Alle anderen LF-Optionen nur, wenn die Schule sie im jeweiligen Jahrgang freigibt.
@@ -285,7 +285,7 @@ Bei jedem Meilenstein Tests ausführen, beobachtbare Ergebnisse dokumentieren un
 - Abiturjahrgang, konkreter Wahlzeitraum, G8/G9 und anzuwendender Rechtsstand. KOE 2026 bezieht sich auf das Abitur 2026; spätere Vorgaben vor einer verbindlichen Wahl prüfen.
 - Klassen-10-Importformat (Namen, Benutzerkennung, Ethik/Religion, INF-Vorbildung, Italienisch, Bili) und reale, anonymisierte ASV-Exportdatei.
 - Italienisch: Stundenzahl, Einstufung als fortgeführte Fremdsprache anhand der individuellen Sprachlaufbahn und Angebotsstatus bestätigen. Der Demokatalog führt I-BF als `offered`, die ältere Dokumentation als `planned`.
-- VKM: Halbjahre für Abitur 2029 und das Fachkürzel im anonymisierten ASV-Export bestätigen.
+- VKM: Fachkürzel im anonymisierten ASV-Export bestätigen.
 - Vorgaben für Kurswahl-Unterschrift/Kontrollbogen, Nachwahlfristen, Lehrerberechtigungen, Aufbewahrungsfristen und Standort des geschützten Lehrerbestands.
 
 **Arbeitsregel für Codex:** Fehlende Informationen in `docs/OFFENE_PUNKTE.md` notieren, mit Demo-/Konfigurationswerten weiterbauen, fachlich ungeklärte Fälle explizit mit `needs_review` versehen; keine unbelegte gesetzliche Regel erfinden.

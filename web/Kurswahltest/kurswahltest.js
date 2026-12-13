@@ -208,8 +208,9 @@
       requireRule(offer.subjectId !== "LUT" || (offer.type === "bf" && offer.variant === "normal" && offer.schedule.every((s) => s.weeklyHours === 2)),
         "CATALOG-LUT", "Literatur und Theater ist ein Fach des Wahlbereichs und nur als zweistündiges Basisfach möglich (kein Leistungsfach).");
       requireRule(offer.subjectId !== "VKM" || (offer.type === "bf" && offer.variant === "normal"
+        && (arraysEqual(semesters, [1, 2]) || arraysEqual(semesters, [1, 2, 3, 4]))
         && offer.schedule.every((s) => s.weeklyHours === 2) && offer.requirements.length === 0),
-        "CATALOG-VKM", "Vertiefungskurs Mathematik ist nur als zweistündiges Basisfach in normaler Variante ohne Vorbildungsprüfung möglich.");
+        "CATALOG-VKM", "Vertiefungskurs Mathematik benötigt ein zweistündiges Basisfach-Angebot ohne Vorbildungsprüfung in HJ 1+2 oder HJ 1–4.");
       requireRule(offer.subjectId !== "SIA" || (offer.type === "seminar" && arraysEqual(semesters, [1, 2]) && offer.schedule.every((s) => s.weeklyHours === 3)),
         "CATALOG-SIA", "SIA ist ein dreistündiger Seminarkurs in HJ 1–2.");
       requireRule(offer.subjectId !== "GEO" || offer.type === "lf" || (offer.type === "bf" && arraysEqual(semesters, [3, 4])),
@@ -227,6 +228,7 @@
 
   const AcademicRules = {
     Sciences: SCIENCES,
+    VkmContinuityExplanation: "Wähle Vertiefungskurs Mathematik im ersten Jahr (HJ 1+2) oder in beiden Jahren (HJ 1–4).",
     GkContinuityExplanation: "Am GSM darf Gemeinschaftskunde bei LF Wirtschaft nicht nach einer Pause in HJ 2 wieder in HJ 3/4 belegt werden. Für GK in HJ 3/4 auch HJ 2 wählen.",
     Definitions: [
       academicRule("AGVO-LF", "Drei LF, davon zwei Kernfächer", "AGVO §12; Pflichtenheft §6 Nr.1"),
@@ -238,6 +240,7 @@
       academicRule("AGVO-RELIGION", "Religion/Ethik: Zustimmung, Wechsel und Feststellungsprüfung", "AGVO §§11,13 Abs.4,21 Abs.2 Nr.4/5; KOE 2026 Kap.3.3; Pflichtenheft §6 Nr.9", "needs_review"),
       academicRule("GSM-RELIGION-EXCLUSIVE", "Religion und Ethik nicht gleichzeitig", "Nutzerfestlegung 29.10.2026; Pflichtenheft §6 Nr.9"),
       makeRule("GSM-GK-CONTINUITY", "GK ohne Unterbrechung bei LF Wirtschaft", "GSM-Nutzerfestlegung 29.10.2026", "GSM; GK-BF bei LF Wirtschaft", "gsm-2026-10-29.1", "invalid"),
+      makeRule("GSM-VKM-CONTINUITY", "VKM im ersten Jahr oder in beiden Jahren", "GSM-Nutzerentscheidung 13.12.2026; Pflichtenheft §4", "GSM; VKM-Belegung", RULE_VERSION, "invalid"),
       academicRule("AGVO-SPORT", "Befreiung, LF-Eignung und Ersatzbedarf", "AGVO §13 Abs.5; Pflichtenheft §6 Nr.10", "needs_review"),
       academicRule("AGVO-SPORT-REPLACEMENT", "Zusätzliche Kurse statt Sport; kein Seminarkurs", "AGVO §13 Abs.5; ZSL Ratgeber Schulsport"),
       academicRule("AGVO-EXAM", "Mindestens eine mögliche Prüfungskombination", "AGVO §21; Pflichtenheft §6 Nr.11"),
@@ -280,6 +283,12 @@
       return choice.selections.some((s) => s.type === "lf" && s.subjectId === "W")
         && choice.selections.some((s) => s.subjectId === "GK" && s.type === "bf"
           && s.semesters.some((h) => h === 3 || h === 4) && !s.semesters.includes(2));
+    },
+    hasVkmContinuationWithoutFirstYear(semesters) {
+      return semesters.some((h) => h === 3 || h === 4) && !(semesters.includes(1) && semesters.includes(2));
+    },
+    initialExtraSemesters(offer) {
+      return offer.schedule.filter((s) => offer.subjectId !== "VKM" || s.semester <= 2).map((s) => s.semester);
     },
     mutuallyExclusiveSubjects(first, second) {
       return first !== second
@@ -337,6 +346,9 @@
       const lf = choice.selections.filter((s) => s.type === "lf");
       if (AcademicRules.hasGkContinuityGap(choice)) {
         add("GSM-GK-CONTINUITY", AcademicRules.GkContinuityExplanation, ["GK"], [2, 3, 4]);
+      }
+      if (choice.selections.some((s) => s.subjectId === "VKM" && AcademicRules.hasVkmContinuationWithoutFirstYear(s.semesters))) {
+        add("GSM-VKM-CONTINUITY", AcademicRules.VkmContinuityExplanation, ["VKM"], [1, 2, 3, 4]);
       }
 
       const languages = AcademicRules.languages(profile, catalog);
@@ -1521,6 +1533,9 @@
         if (offer.subjectId === "GK" && AcademicRules.hasGkContinuityGap(proposed)) {
           throw new Error(AcademicRules.GkContinuityExplanation);
         }
+        if (offer.subjectId === "VKM" && AcademicRules.hasVkmContinuationWithoutFirstYear(selected)) {
+          throw new Error(AcademicRules.VkmContinuityExplanation);
+        }
         if (selected.length > 0) {
           const avail = availability(offer);
           if (!avail.canSelect) throw new Error(avail.explanation);
@@ -2376,19 +2391,18 @@
           const unitsRow = el("div", { className: "semester-units" });
           for (const unit of session.semesterSelectionUnits(offer.id)) {
             const unitChecked = unit.every((h) => selection.semesters.includes(h));
+            const nextSemesters = unitChecked
+              ? selection.semesters.filter((h) => !unit.includes(h))
+              : distinct([...selection.semesters, ...unit]);
             const unitDisabled = offer.type === "seminar" || unit.some((h) => locked.includes(h))
-              || !unit.every((h) => offer.schedule.some((s) => s.semester === h));
+              || !unit.every((h) => offer.schedule.some((s) => s.semester === h))
+              || (offer.subjectId === "VKM" && AcademicRules.hasVkmContinuationWithoutFirstYear(nextSemesters));
             const uBox = el("input", {
               type: "checkbox",
               "data-control-name": "Sem_" + offer.id.replaceAll("-", "_") + "_" + unit.join("_"),
               checked: unitChecked,
               disabled: unitDisabled,
-              onChange: () => edit(() => {
-                const nextSems = uBox.checked
-                  ? distinct([...selection.semesters, ...unit])
-                  : selection.semesters.filter((h) => !unit.includes(h));
-                session.setSelection(offer.id, nextSems);
-              })
+              onChange: () => edit(() => session.setSelection(offer.id, nextSemesters))
             });
             unitsRow.appendChild(el("label", { className: `semester-unit-label${unitDisabled ? " disabled" : ""}` }, [uBox, el("span", { textContent: "HJ " + unit.join("+") })]));
           }
@@ -2401,15 +2415,18 @@
       if (extras.length > 0) {
         container.appendChild(el("p", { className: "section-heading", textContent: "Kurs hinzufügen" }));
         for (const offer of extras) {
+          const initial = AcademicRules.initialExtraSemesters(offer);
+          const hint = offer.subjectId === "VKM" && offer.schedule.length === 4 ? " · 1. Jahr, optional beide Jahre"
+            : initial.length === 1 ? " · +1 Kurs" : " · +" + initial.length + " Kurse";
           const box = el("input", {
             type: "checkbox",
             "data-control-name": "Offer_" + offer.id.replaceAll("-", "_"),
             checked: false,
-            onChange: () => edit(() => session.setSelection(offer.id, offer.schedule.map((h) => h.semester)))
+            onChange: () => edit(() => session.setSelection(offer.id, initial))
           });
           container.appendChild(optionBox(el("label", { className: "option-label" }, [
             box,
-            el("span", { textContent: offerLabel(offer) + (offer.schedule.length === 1 ? " · +1 Kurs" : ` · +${offer.schedule.length} Kurse`) })
+            el("span", { textContent: offerLabel(offer) + hint })
           ]), false));
         }
       }

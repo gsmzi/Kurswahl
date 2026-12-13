@@ -207,6 +207,6 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 ## Fachangebot für Abitur 2029 (13.12.2026)
 
 - Umgesetzt auf Grundlage des Nutzerauftrags zur GSM-Fächervorstellung vom 26.11.2026: `demo-2029-v7` enthält `VKM-BF` als zweistündiges Basisfach des Wahlbereichs. Die GSM-Webseite bestätigt das grundsätzliche Angebot in der Kursstufe. [Fördern und Fordern am GSM](https://gsm-sha.de/foerdern-und-fordern/)
-- Offen (Schule): Halbjahre für Abitur 2029 bestätigen. Für die Demo sind HJ 1–4 eingetragen. Bei nur zwei angebotenen Halbjahren entfällt VKM als mündliches Prüfungsfach. Die Fächervorstellung vom 26.11.2026 liegt nicht als Datei im Repository vor.
+- Nutzerentscheidung 13.12.2026: VKM kann im ersten Jahr (HJ 1+2) oder in beiden Jahren (HJ 1–4) belegt werden. Für die mündliche Prüfung ist die Belegung beider Jahre erforderlich. Die Fächervorstellung vom 26.11.2026 liegt nicht als Datei im Repository vor.
 - Offen (ASV): Fachkürzel für VKM anhand eines anonymisierten Exports „zz Kursstufe Fächerwahl“ bestätigen. Der ASV-Abgleich behandelt auch einen gleichlautenden Eintrag `VKM` bis dahin als Abweichung. Die interne Kennung `VKM` gilt für Kurswahl und Planung.
 - Offen (Schule): Italienisch-BF steht aktuell auf `offered`, ältere Einträge nennen `planned`. Der Demokatalog übernimmt den bestehenden Wert `offered` mit der bisherigen Profilprüfung. Die Oberstufenberatung bestätigt Status, Stundenzahl und Sprachlaufbahn für Abitur 2029.

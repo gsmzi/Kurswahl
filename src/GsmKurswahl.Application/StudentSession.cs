@@ -392,6 +392,8 @@ public sealed class StudentSession
             new CourseSelection(offer.Id, offer.SubjectId, offer.Type, offer.Variant, selected)] };
         if (offer.SubjectId == "GK" && AcademicRules.HasGkContinuityGap(proposed))
             throw new InvalidOperationException(AcademicRules.GkContinuityExplanation);
+        if (offer.SubjectId == "VKM" && AcademicRules.HasVkmContinuationWithoutFirstYear(selected))
+            throw new InvalidOperationException(AcademicRules.VkmContinuityExplanation);
         if (!selected.IsEmpty)
         {
             var availability = Availability(offer);

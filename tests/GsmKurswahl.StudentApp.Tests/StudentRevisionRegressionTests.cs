@@ -46,6 +46,25 @@ public class StudentRevisionRegressionTests
     }
 
     [AvaloniaFact]
+    public void MathematicsExtensionStartsWithFirstYearAndAllowsSecondYearOnlyAsAnExtension()
+    {
+        using var h = new Harness();
+        h.CompleteWithTwoBreadthCourses();
+        h.Click("Step_4");
+        h.Box("Offer_VKM_BF").IsChecked = true;
+        Assert.Equal(new[] { 1, 2 }, h.Session.Choice.Selections.Single(s => s.SubjectId == "VKM").Semesters.ToArray());
+        Assert.True(h.Box("Sem_VKM_BF_3_4").IsEnabled);
+        h.Box("Sem_VKM_BF_3_4").IsChecked = true;
+        Assert.Equal(new[] { 1, 2, 3, 4 }, h.Session.Choice.Selections.Single(s => s.SubjectId == "VKM").Semesters.ToArray());
+        Assert.False(h.Box("Sem_VKM_BF_1_2").IsEnabled);
+        Assert.Throws<InvalidOperationException>(() => h.Session.SetSelection("VKM-BF", [3, 4]));
+        h.Box("Sem_VKM_BF_3_4").IsChecked = false;
+        Assert.Equal(new[] { 1, 2 }, h.Session.Choice.Selections.Single(s => s.SubjectId == "VKM").Semesters.ToArray());
+        h.Box("Offer_VKM_BF").IsChecked = false;
+        Assert.False(h.Has("VKM-BF"));
+    }
+
+    [AvaloniaFact]
     public void TaskCardShowsEverySelectedCourseAndClickingNeverDeletesAnotherCourse()
     {
         using var h = new Harness();

@@ -1277,4 +1277,11 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
 - Separater Lauf `KurswahltestWebParityTests` mit 5/5 bestandenen Tests. Enthält die normale und eine gesperrte VKM-Konfiguration, den Katalogvergleich und die Fächerreihenfolge.
 - Chromium-Headless mit synthetischer Wahl. VKM war in der mündlichen Planung und unter „Weitere Kurse“ mit vier Kursen sichtbar. VKM und Biologie allein ergaben kein passendes mündliches Paar bei LF Deutsch, Mathematik und Englisch. Die Zusatzbelegung erschien neben Mathematik im Plan und erhöhte jedes Halbjahr um einen Kurs und zwei Wochenstunden. Beim ersten Auslesen war die Chromium-Ausgabedatei kurz gesperrt. Die danach gelesene Browser-Ausgabe bestätigte den Test.
 - `Test-Schemas.ps1` prüfte 15/15 Dateien erfolgreich. Alle Fälle in `Test-Update.ps1` bestanden. Rechte und Freigabe wurden simuliert.
-- Der vollständige StudentApp-/Headless-UI-Testlauf ist noch in Arbeit.
+- Der vollständige Lauf bestand mit 474 Tests, davon 94 im Projekt StudentApp einschließlich Headless-UI. Die UI-Tests dauerten rund siebeneinhalb Minuten. Im separaten Diagnoselauf bestanden ebenfalls alle 94.
+
+### Präzisierung der VKM-Belegungsdauer (13.12.2026)
+
+- In Desktop und Browser fügt „Weitere Kurse“ zunächst HJ 1+2 hinzu. Danach können HJ 3+4 ergänzt und wieder abgewählt werden. Die Auswahl nur für HJ 3+4 wird von `GSM-VKM-CONTINUITY` abgewiesen. Die mündliche Wahl setzt weiterhin HJ 1–4 voraus.
+- Der erste Chromium-Lauf fand eine falsche Vorbelegung beider Jahre im Browser. Nach der Korrektur bestätigte Chromium das erste Jahr beim Hinzufügen, die Erweiterung auf beide Jahre sowie die Rückkehr zum ersten Jahr mit jeweils korrekten Kurs- und Stundenwerten.
+- Die erste neue Avalonia-Prüfung verwendete den falschen Vergleich für unveränderliche Arrays und meldete trotz gleicher Elemente einen Fehler. Ein parallel gestarteter Wiederholungslauf konnte die Test-DLL wegen der Sperre des vorherigen Testhosts nicht kopieren (MSB3021/MSB3027). Der überholte Testlauf wurde beendet und die Prüfung nach korrigiertem Vergleich neu gestartet.
+- Nach der Korrektur bestand der gezielte Lauf mit allen fünf Browser-Paritätstests und dem neuen Avalonia-UI-Test (6/6).

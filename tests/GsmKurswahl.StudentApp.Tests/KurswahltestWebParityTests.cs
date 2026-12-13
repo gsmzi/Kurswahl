@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using GsmKurswahl.Application;
 using GsmKurswahl.Domain;
+using GsmKurswahl.Rules;
 using GsmKurswahl.Storage;
 using GsmKurswahl.Tests;
 
@@ -100,6 +101,7 @@ public class KurswahltestWebParityTests
             BuildItalianProfileScenario(demoCatalog),
             BuildElectiveOralScenario(demoCatalog, "LUT"),
             BuildElectiveOralScenario(demoCatalog, "VKM"),
+            BuildMathematicsExtensionDurationScenario(demoCatalog),
             BuildElectiveOralScenario(demoCatalog with
             {
                 Offers = [.. demoCatalog.Offers.Select(o => o.Id == "VKM-BF" ? o with { Requirements = [Requirement.Informatics] } : o)]
@@ -362,6 +364,19 @@ public class KurswahltestWebParityTests
         return new($"{subject}-Oral", catalog, actions);
     }
 
+    private static ScenarioRun BuildMathematicsExtensionDurationScenario(OfferCatalog catalog) => new(
+        "VKM-Duration", catalog,
+        [
+            ActionItem.SetPrerequisites(new PriorEducation(Knowledge.No, Knowledge.No, Knowledge.No, Knowledge.No, "ETH", [])
+                { ContinuedLanguages = ["E", "F"], ReligionEthicsPermission = Knowledge.Yes, PermanentSportExemption = Knowledge.No }),
+            ActionItem.SetSelection("VKM-BF", [3, 4]),
+            ActionItem.AddExtra("VKM-BF"),
+            ActionItem.SetSelection("VKM-BF", [1, 2, 3, 4]),
+            ActionItem.SetSelection("VKM-BF", [3, 4]),
+            ActionItem.SetSelection("VKM-BF", [1, 2]),
+            ActionItem.SetSelection("VKM-BF", [])
+        ]);
+
     // Nutzerentscheidung 09.12.2026: nach Ethik in Klasse 10 sind ER und KR wählbar (Hinweis Ummeldung/Feststellungsprüfung).
     private static ScenarioRun BuildEthicsToReligionScenario(OfferCatalog catalog)
     {
@@ -569,6 +584,10 @@ public class KurswahltestWebParityTests
                     case "setSelection":
                         session.SetSelection(action.OfferId!, action.Semesters!);
                         break;
+                    case "addExtra":
+                        var offer = session.Catalog.Offers.Single(o => o.Id == action.OfferId);
+                        session.SetSelection(offer.Id, AcademicRules.InitialExtraSemesters(offer));
+                        break;
                     case "setOral":
                         session.SetOral(action.SubjectId!, action.Selected!.Value);
                         break;
@@ -738,6 +757,10 @@ const out = scenarios.map((sc) => {
       else if (a.op === "previousStep") session.previousStep();
       else if (a.op === "goToStep") session.goToStep(a.stepTarget);
       else if (a.op === "setSelection") session.setSelection(a.offerId, a.semesters);
+      else if (a.op === "addExtra") {
+        const offer = session.catalog.offers.find((o) => o.id === a.offerId);
+        session.setSelection(offer.id, api.AcademicRules.initialExtraSemesters(offer));
+      }
       else if (a.op === "setOral") session.setOral(a.subjectId, a.selected);
       else if (a.op === "chooseTaskOption") session.chooseTaskOption(a.taskId, a.offerId, a.selected);
       else throw new Error("Unknown op: " + a.op);
@@ -859,6 +882,7 @@ process.stdout.write(JSON.stringify(out));
         public static ActionItem PreviousStep() => new("previousStep");
         public static ActionItem GoToStep(int step) => new("goToStep", StepTarget: step);
         public static ActionItem SetSelection(string offerId, int[] semesters) => new("setSelection", OfferId: offerId, Semesters: semesters);
+        public static ActionItem AddExtra(string offerId) => new("addExtra", OfferId: offerId);
         public static ActionItem SetOral(string subjectId, bool selected) => new("setOral", SubjectId: subjectId, Selected: selected);
         public static ActionItem ChooseTask(string taskId, string offerId, bool selected) => new("chooseTaskOption", OfferId: offerId, Selected: selected, TaskId: taskId);
     }

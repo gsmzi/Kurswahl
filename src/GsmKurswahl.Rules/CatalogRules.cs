@@ -40,8 +40,9 @@ public static class CatalogRules
         Require(offer.SubjectId != "LUT" || (offer.Type == CourseType.Bf && offer.Variant == CourseVariant.Normal && offer.Schedule.All(s => s.WeeklyHours == 2)),
             "CATALOG-LUT", "Literatur und Theater ist ein Fach des Wahlbereichs und nur als zweistündiges Basisfach möglich (kein Leistungsfach).");
         Require(offer.SubjectId != "VKM" || (offer.Type == CourseType.Bf && offer.Variant == CourseVariant.Normal
+            && (semesters.SequenceEqual([1, 2]) || semesters.SequenceEqual([1, 2, 3, 4]))
             && offer.Schedule.All(s => s.WeeklyHours == 2) && offer.Requirements.IsEmpty),
-            "CATALOG-VKM", "Vertiefungskurs Mathematik ist nur als zweistündiges Basisfach in normaler Variante ohne Vorbildungsprüfung möglich.");
+            "CATALOG-VKM", "Vertiefungskurs Mathematik benötigt ein zweistündiges Basisfach-Angebot ohne Vorbildungsprüfung in HJ 1+2 oder HJ 1–4.");
         Require(offer.SubjectId != "SIA" || (offer.Type == CourseType.Seminar && semesters.SequenceEqual([1, 2]) && offer.Schedule.All(s => s.WeeklyHours == 3)),
             "CATALOG-SIA", "SIA ist ein dreistündiger Seminarkurs in HJ 1–2.");
         Require(offer.SubjectId != "GEO" || offer.Type == CourseType.Lf || (offer.Type == CourseType.Bf && semesters.SequenceEqual([3, 4])),

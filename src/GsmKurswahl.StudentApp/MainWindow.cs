@@ -592,8 +592,11 @@ public sealed class MainWindow : Window
             panel.Children.Add(Text("Kurs hinzufügen", 15, FontWeight.SemiBold));
             foreach (var offer in extras)
             {
-                var box = new CheckBox { Name = ControlName("Offer", offer.Id), Content = OfferLabel(offer) + (offer.Schedule.Length == 1 ? " · +1 Kurs" : $" · +{offer.Schedule.Length} Kurse"), IsEnabled = !session.IsBusy };
-                box.IsCheckedChanged += (_, _) => Edit(() => session.SetSelection(offer.Id, offer.Schedule.Select(h => h.Semester)));
+                var initial = AcademicRules.InitialExtraSemesters(offer);
+                var hint = offer.SubjectId == "VKM" && offer.Schedule.Length == 4 ? " · 1. Jahr, optional beide Jahre"
+                    : initial.Length == 1 ? " · +1 Kurs" : $" · +{initial.Length} Kurse";
+                var box = new CheckBox { Name = ControlName("Offer", offer.Id), Content = OfferLabel(offer) + hint, IsEnabled = !session.IsBusy };
+                box.IsCheckedChanged += (_, _) => Edit(() => session.SetSelection(offer.Id, initial));
                 panel.Children.Add(Option(box, false));
             }
         }
@@ -616,15 +619,17 @@ public sealed class MainWindow : Window
         var semesters = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(28, 0, 0, 0) };
         foreach (var unit in session.SemesterSelectionUnits(offer.Id))
         {
+            var isSelected = unit.All(selection.Semesters.Contains);
+            var nextSemesters = (isSelected ? selection.Semesters.Except(unit) : selection.Semesters.Union(unit)).ToImmutableArray();
+            var validVkmContinuation = offer.SubjectId != "VKM" || !AcademicRules.HasVkmContinuationWithoutFirstYear(nextSemesters);
             var box = new CheckBox
             {
                 Name = ControlName("Sem", offer.Id) + "_" + string.Join("_", unit), Content = "HJ " + string.Join("+", unit), FontSize = 12,
-                IsChecked = unit.All(selection.Semesters.Contains),
+                IsChecked = isSelected,
                 IsEnabled = !session.IsBusy && offer.Type != CourseType.Seminar && !unit.Any(locked.Contains)
-                    && unit.All(h => offer.Schedule.Any(s => s.Semester == h))
+                    && unit.All(h => offer.Schedule.Any(s => s.Semester == h)) && validVkmContinuation
             };
-            box.IsCheckedChanged += (_, _) => Edit(() =>
-                session.SetSelection(offer.Id, box.IsChecked == true ? selection.Semesters.Union(unit) : selection.Semesters.Except(unit)));
+            box.IsCheckedChanged += (_, _) => Edit(() => session.SetSelection(offer.Id, nextSemesters));
             semesters.Children.Add(box);
         }
         row.Children.Add(semesters);

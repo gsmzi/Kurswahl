@@ -300,6 +300,10 @@ public class AcademicRulesTests
             Assert.DoesNotContain(options, o => o.First == "VKM" || o.Second == "VKM");
         var firstYear = extended with { Selections = baseline.Selections.Add(TestData.Select(vkm) with { Semesters = [1, 2] }) };
         Assert.DoesNotContain(AcademicRules.ExamOptions(firstYear, catalog, Profile), o => o.First == "VKM" || o.Second == "VKM");
+        Assert.DoesNotContain(Check(firstYear, Profile, catalog).Messages, m => m.Rule.Id == "GSM-VKM-CONTINUITY");
+        Assert.DoesNotContain(Check(extended, Profile, catalog).Messages, m => m.Rule.Id == "GSM-VKM-CONTINUITY");
+        var secondYearOnly = extended with { Selections = baseline.Selections.Add(TestData.Select(vkm) with { Semesters = [3, 4] }) };
+        Assert.Contains(Check(secondYearOnly, Profile, catalog).Messages, m => m.Rule.Id == "GSM-VKM-CONTINUITY" && m.Rule.Severity == ReviewStatus.Invalid);
         var firstYearOffer = catalog with { Offers = catalog.Offers.Replace(vkm, vkm with { Schedule = [new(1, 2), new(2, 2)] }) };
         Assert.DoesNotContain("VKM", ChoiceWorkflow.OralCandidates(baseline, firstYearOffer, Profile));
     }

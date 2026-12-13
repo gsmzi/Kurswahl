@@ -18,6 +18,7 @@ public static class AcademicRules
         Rule("AGVO-RELIGION", "Religion/Ethik: Zustimmung, Wechsel und Feststellungsprüfung", "AGVO §§11,13 Abs.4,21 Abs.2 Nr.4/5; KOE 2026 Kap.3.3; Pflichtenheft §6 Nr.9", ReviewStatus.NeedsReview),
         Rule("GSM-RELIGION-EXCLUSIVE", "Religion und Ethik nicht gleichzeitig", "Nutzerfestlegung 29.10.2026; Pflichtenheft §6 Nr.9"),
         new("GSM-GK-CONTINUITY", "GK ohne Unterbrechung bei LF Wirtschaft", "GSM-Nutzerfestlegung 29.10.2026", "GSM; GK-BF bei LF Wirtschaft", "gsm-2026-10-29.1", ReviewStatus.Invalid),
+        new("GSM-VKM-CONTINUITY", "VKM im ersten Jahr oder in beiden Jahren", "GSM-Nutzerentscheidung 13.12.2026; Pflichtenheft §4", "GSM; VKM-Belegung", ChoiceValidator.Version, ReviewStatus.Invalid),
         Rule("AGVO-SPORT", "Befreiung, LF-Eignung und Ersatzbedarf", "AGVO §13 Abs.5; Pflichtenheft §6 Nr.10", ReviewStatus.NeedsReview),
         Rule("AGVO-SPORT-REPLACEMENT", "Zusätzliche Kurse statt Sport; kein Seminarkurs", "AGVO §13 Abs.5; ZSL Ratgeber Schulsport"),
         Rule("AGVO-EXAM", "Mindestens eine mögliche Prüfungskombination", "AGVO §21; Pflichtenheft §6 Nr.11"),
@@ -68,6 +69,13 @@ public static class AcademicRules
         choice.Selections.Any(s => s.Type == CourseType.Lf && s.SubjectId == "W")
         && choice.Selections.Any(s => s.SubjectId == "GK" && s.Type == CourseType.Bf
             && s.Semesters.Any(h => h is 3 or 4) && !s.Semesters.Contains(2));
+    public const string VkmContinuityExplanation = "Wähle Vertiefungskurs Mathematik im ersten Jahr (HJ 1+2) oder in beiden Jahren (HJ 1–4).";
+    public static bool HasVkmContinuationWithoutFirstYear(ImmutableArray<int> semesters) =>
+        semesters.Any(h => h is 3 or 4) && !(semesters.Contains(1) && semesters.Contains(2));
+
+    public static ImmutableArray<int> InitialExtraSemesters(CourseOffer offer) =>
+        [.. offer.Schedule.Where(s => offer.SubjectId != "VKM" || s.Semester <= 2).Select(s => s.Semester)];
+
     public static bool MutuallyExclusiveSubjects(string first, string second) => first != second
         && first is "ETH" or "ER" or "KR" && second is "ETH" or "ER" or "KR";
 
@@ -114,6 +122,8 @@ public static class AcademicRules
         var lf = choice.Selections.Where(s => s.Type == CourseType.Lf).ToArray();
         if (HasGkContinuityGap(choice))
             Add("GSM-GK-CONTINUITY", GkContinuityExplanation, ["GK"], [2, 3, 4]);
+        if (choice.Selections.Any(s => s.SubjectId == "VKM" && HasVkmContinuationWithoutFirstYear(s.Semesters)))
+            Add("GSM-VKM-CONTINUITY", VkmContinuityExplanation, ["VKM"], [1, 2, 3, 4]);
         var languages = Languages(profile, catalog);
         var sciences = ScienceSubjects(catalog);
         if (lf.Length != 3 || lf.Select(s => s.SubjectId).Distinct().Count() != 3
