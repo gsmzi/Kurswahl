@@ -503,6 +503,49 @@ public class TeacherWindowTests
     }
 
     [AvaloniaFact]
+    public void ImportReviewListsAcceptedRecordsAndMarksUnknownFields()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gsm-import-review-ui-" + Guid.NewGuid());
+        var workspace = new TeacherWorkspace(root); workspace.Create(TestData.WorkflowCatalog, "demo-beratung");
+        workspace.Update(workspace.Active! with { Step = YearSetupStep.Import });
+        var window = new TeacherWindow(root);
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var table = StudentTableImport.Csv("studentId;firstName;lastName;class;year;username;imp;italian;bilingual;religion;languages;bridge\ndemo-001;Demo;Eins;10a;2029;DEMO\\test1;ja;nein;nein;ETH;E,F;ja\ndemo-002;Demo;Zwei;10b;2029;DEMO\\test2;;;;;;");
+            var origin = new ImportOrigin("demo.csv", "hash-review", "v1", DateTimeOffset.UtcNow, "demo-beratung");
+            var map = table.Headers.ToDictionary(h => h, h => h);
+            typeof(TeacherWindow).GetField("importRows", flags)!.SetValue(window, StudentTableImport.Preview(table, map, origin, "demo-beratung"));
+            typeof(TeacherWindow).GetMethod("ShowImportPreview", flags)!.Invoke(window, null);
+            window.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "AcceptStudentBatch").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+
+            window.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "ImportOpenReview").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+            var expander = window.GetLogicalDescendants().OfType<Expander>().Single(e => e.Name == "ImportReviewExpander");
+            Assert.True(expander.IsExpanded);
+            Assert.Contains("(2)", expander.Header?.ToString());
+            var rows = window.GetLogicalDescendants().OfType<Grid>().Where(g => g.Name?.StartsWith("ImportReviewRow_") == true).ToArray();
+            Assert.Equal(2, rows.Length);
+            string RowText(string id) => string.Join("|", rows.Single(r => r.Name == "ImportReviewRow_" + id).GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+            Assert.Contains("Demo Eins", RowText("demo-001"));
+            Assert.Contains("10a", RowText("demo-001"));
+            Assert.Contains("IMP", RowText("demo-001"));
+            Assert.Contains("Ethik", RowText("demo-001"));
+            Assert.Contains("E, F", RowText("demo-001"));
+            Assert.Contains("Unbekannt", RowText("demo-002"));
+            var gaps = window.GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Name == "ImportReviewGaps").Text!;
+            Assert.Contains("Religion/Ethik 1×", gaps);
+
+            window.GetLogicalDescendants().OfType<CheckBox>().Single(c => c.Name == "ImportReviewGapsOnly").IsChecked = true;
+            window.UpdateLayout();
+            Assert.Equal(["ImportReviewRow_demo-002"], window.GetLogicalDescendants().OfType<Grid>().Where(g => g.Name?.StartsWith("ImportReviewRow_") == true).Select(g => g.Name!).ToArray());
+        }
+        finally { window.Close(); if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
     public void StudentDetailsPreserveUnknownSelectionsAndRejectInvalidSportSemesters()
     {
         var root = Path.Combine(Path.GetTempPath(), "gsm-preserve-details-" + Guid.NewGuid());

@@ -108,9 +108,14 @@ public sealed partial class TeacherWindow
             });
             if (CurrentStudents().Any())
             {
+                doneStack.Children.Add(new TextBlock { Text = "Bitte prüfen Sie die übernommenen Datensätze, bevor Sie verteilen.", TextWrapping = TextWrapping.Wrap });
+                var actions = new WrapPanel { Orientation = Orientation.Horizontal };
+                var reviewBtn = Button("Datensätze kontrollieren ↓", OpenImportReview, "Zeigt alle übernommenen Schüler mit Klasse, Profil, Religion/Ethik, Sprachen, Brückenkurs und Wahlordner.");
+                reviewBtn.Name = "ImportOpenReview"; reviewBtn.Margin = new Thickness(0, 0, 10, 6);
                 var nextBtn = Primary(Button("Weiter: Ins pädagogische Netz wechseln & verteilen →", () => JumpToWorkflowStep(2)));
-                nextBtn.Name = "ImportGoToDistribution";
-                doneStack.Children.Add(nextBtn);
+                nextBtn.Name = "ImportGoToDistribution"; nextBtn.Margin = new Thickness(0, 0, 0, 6);
+                actions.Children.Add(reviewBtn); actions.Children.Add(nextBtn);
+                doneStack.Children.Add(actions);
             }
             importResults.Children.Add(new Border { Background = SuccessSoft, BorderBrush = SuccessBorder, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Child = doneStack });
             if (failures.Count > 0)

@@ -164,6 +164,7 @@ public sealed partial class TeacherWindow : Window
             roster.Children.Add(new TextBlock { Text = "Keine Person passt zu diesen Filtern.", Foreground = Muted, Margin = new Thickness(8, 12) });
         rosterCount.Text = $"{shownCount} von {states.Length} Personen";
         rosterResetFilter.IsEnabled = !string.IsNullOrWhiteSpace(filter.Text) || followupFilter.IsChecked == true || statusFilter.SelectedIndex > 0;
+        RenderImportReview();
         if (!preserveEditor)
         {
             profileTargets.ItemsSource = store.Students().Where(s => s.Student.GraduationYear == session.Catalog.GraduationYear)
@@ -630,6 +631,8 @@ public sealed partial class TeacherWindow : Window
         }, $"Öffnet den ASV-Export „{AsvStudentImport.FormatName}“ oder eine andere Schülerliste (Excel/CSV). Das Laden allein verändert noch keine Stammdaten.")));
         importPanel.Children.Add(importMappingExpander);
         importPanel.Children.Add(importResults);
+        importPanel.Children.Add(BuildImportReview());
+        RenderImportReview();
     }
     private void BuildProfiles()
     {

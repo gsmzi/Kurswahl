@@ -408,7 +408,7 @@ public sealed partial class TeacherWindow
         ClearError();
         visiblePage = page;
         if (page == "start") UpdateDashboard();
-        if (page is "people" or "profiles") Refresh();
+        if (page is "people" or "profiles" or "import") Refresh();
         UpdateVisualNavigation();
         pageHost.Content = page switch { "people" => peopleView, "import" => importView, "profiles" => profileView, "collection" => collectionView, _ => dashboardView };
     }
