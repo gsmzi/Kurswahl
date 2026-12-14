@@ -348,10 +348,16 @@ public class TeacherWindowTests
         using (var db = workspace.OpenActive())
             db.SaveStudent(new(SchemaVersions.StudentRecord, new AdministrativeStudent(Guid.NewGuid(), "demo-001", "Demo Eins", "10a", 2029, DepartureStatus.Active, PriorEducation.Unknown with { InformaticsImp = Knowledge.Yes })
             { FirstName = "Demo", LastName = "Eins" }, "", "10a/Eins.Demo", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
+        // An abroad pupil (class contains „Ausland“) has no folder and is left out of the joint distribution.
+        using (var db = workspace.OpenActive())
+            db.SaveStudent(new(SchemaVersions.StudentRecord, new AdministrativeStudent(Guid.NewGuid(), "demo-009", "Demo Neun", "10 Ausland", 2029, DepartureStatus.Active, PriorEducation.Unknown)
+            { FirstName = "Demo", LastName = "Neun" }, "", "10 Ausland/Neun.Demo", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
         var window = new TeacherWindow(root);
         try
         {
             window.Show(); window.UpdateLayout();
+            var targets = window.GetLogicalDescendants().OfType<ListBox>().Single(l => l.SelectionMode == SelectionMode.Multiple && l.ItemsSource?.Cast<object>().Count() == 2);
+            Assert.Equal(["Demo Eins"], targets.SelectedItems!.Cast<object>().Select(i => i.ToString()!.Split(" (")[0]).ToArray());
             window.GetLogicalDescendants().OfType<TextBox>().Single(t => t.Name == "DistributionRoot").Text = Path.Combine(root, "homes");
             void Click(string label)
             {
@@ -359,6 +365,8 @@ public class TeacherWindowTests
                 window.UpdateLayout();
             }
             Click("Ziele prüfen und gemeinsame Verteilung vorbereiten");
+            Assert.Contains("1 Auslandsschüler", window.GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Name == "DeliveryAbroadSkipped").Text);
+            Assert.DoesNotContain(window.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "Demo Neun");
             var review = window.GetLogicalDescendants().OfType<CheckBox>().Single(b => b.Name == "ConfirmFolder_demo-001");
             var distribute = window.GetLogicalDescendants().OfType<Button>().Single(b => b.Content?.ToString() == "0 Zuordnungen bestätigen und Schülerdateien verteilen");
             Assert.False(review.IsChecked == true);
@@ -379,7 +387,8 @@ public class TeacherWindowTests
             Assert.Equal(YearSetupStep.Complete, new TeacherWorkspace(root).Active!.Step);
             var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
             var store = (IAdministrationStore)typeof(TeacherWindow).GetField("store", flags)!.GetValue(window)!;
-            var recorded = Assert.Single(store.Students());
+            var recorded = store.Students().Single(s => s.Student.ExternalStudentId == "demo-001");
+            Assert.False(store.Students().Single(s => s.Student.ExternalStudentId == "demo-009").MappingConfirmed);
             Assert.True(recorded.MappingConfirmed);
             Assert.Equal(targetFolder, recorded.HomeDirectory);
         }

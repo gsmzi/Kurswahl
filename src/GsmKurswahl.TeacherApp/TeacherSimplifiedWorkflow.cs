@@ -176,11 +176,14 @@ public sealed partial class TeacherWindow
         profilePanel.Children.Add(Surface(box, 14));
         profilePanel.Children.Add(deliveryPreview);
     }
+    private StudentRecord[] DistributableStudents() => [.. CurrentStudents().Where(r => !AbroadStudents.IsAbroad(r))];
     private void PrepareDelivery()
     {
         Ready(); deliveryPreview.Children.Clear();
         var root = distributionRoot.Text?.Trim() ?? "";
-        var records = CurrentStudents();
+        // Auslandsschüler haben keinen Wahlordner im Schulnetz und werden per Mail befragt (Nutzerentscheidung 14.12.2026).
+        var records = DistributableStudents();
+        var abroadSkipped = CurrentStudents().Length - records.Length;
         var prepared = new List<(StudentRecord Record, CheckBox? Review)>();
         var manual = new List<(StudentRecord Record, ComboBox Picker, FolderOption[] Options, TextBlock State)>();
         var noFolder = new FolderOption(Path: null);
@@ -224,13 +227,19 @@ public sealed partial class TeacherWindow
         var summary = new TextBlock { FontWeight = FontWeight.SemiBold };
         headerCard.Children.Add(summary);
         headerCard.Children.Add(Text("Prüfen Sie die Zielpfade vor der Sammelbestätigung. Haken Sie passende Namensvorschläge einzeln an. Bei offenen Zeilen können Sie einen freien Ordner derselben Klasse auswählen."));
+        if (abroadSkipped > 0)
+        {
+            var abroadNote = Text($"{abroadSkipped} Auslandsschüler (Klasse enthält „{AbroadStudents.ClassMarker}“) werden nicht verteilt; ihre Kurswahl erfassen Sie im Kurswahlraster. Einzeln zustellen lässt sie sich bei Bedarf unter „Einzelfälle“.");
+            abroadNote.Name = "DeliveryAbroadSkipped"; abroadNote.Foreground = Muted;
+            headerCard.Children.Add(abroadNote);
+        }
         var distribute = Primary(Button("", async () =>
         {
             Ready();
             var selected = SelectedTargets();
             if (selected.Length == 0) throw new InvalidOperationException("Keine verteilbaren Schüler. Hinweise in der Tabelle prüfen.");
             if (!string.Equals(root, distributionRoot.Text?.Trim() ?? "", StringComparison.Ordinal)
-                || !CurrentStudents().Select(r => (r.Student.ExternalStudentId, r.Version))
+                || !DistributableStudents().Select(r => (r.Student.ExternalStudentId, r.Version))
                     .SequenceEqual(records.Select(r => (r.Student.ExternalStudentId, r.Version))))
                 throw new InvalidOperationException("Grundverzeichnis oder Schülerbestand geändert. Ziele erneut prüfen.");
             var service = new ProfileDistribution(store!); var okReports = new List<string>(); var issueReports = new List<string>(); var count = 0;

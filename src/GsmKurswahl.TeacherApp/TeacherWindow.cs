@@ -173,7 +173,9 @@ public sealed partial class TeacherWindow : Window
                 .ThenBy(s => s.Student.SortName().First, StringComparer.CurrentCulture)
                 .ThenBy(s => s.Student.ExternalStudentId, StringComparer.Ordinal)
                 .Select(s => new Target(s)).ToArray();
-            profileTargets.SelectAll();
+            // Auslandsschüler bleiben abgewählt; sie lassen sich hier bei Bedarf gezielt auswählen.
+            profileTargets.SelectedItems!.Clear();
+            foreach (var item in profileTargets.ItemsSource!.Cast<Target>().Where(t => !AbroadStudents.IsAbroad(t.Record))) profileTargets.SelectedItems.Add(item);
         }
         if (!preserveEditor && personEditor.IsExpanded && selectedStudentId is not null && states.SingleOrDefault(s => s.Record.Student.ExternalStudentId == selectedStudentId) is { } current)
             ShowStudent(current);

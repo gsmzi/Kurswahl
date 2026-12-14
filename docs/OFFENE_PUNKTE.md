@@ -215,5 +215,5 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 ## Auslandsschüler (14.12.2026)
 
 - Umgesetzt nach Nutzerauftrag: Erkennung über „Ausland“ im Klassennamen, Handeintrag der Klasse-10-Angaben, Schutz vor Überschreiben durch unbekannte Importwerte und Übernahme aus dem Vorjahrgang über die Schüler-ID (siehe `LEHRERVERWALTUNG.md`).
-- Offen: Bleibt die ASV-ID beim Wechsel in den nächsten Jahrgang bzw. nach dem Auslandsjahr gleich? Die Vorjahresübernahme setzt das voraus; ohne gleiche ID wird niemand zugeordnet (kein Namensabgleich).
-- Offen: Auslandsschüler haben meist keinen Wahlordner im pädagogischen Netz. Bei der gemeinsamen Verteilung erscheinen sie deshalb als „nicht gefunden“; sie können dort abgewählt werden. Ob sie künftig automatisch von der Verteilung ausgenommen werden sollen, entscheidet die Oberstufenberatung.
+- Geklärt (Nutzerangabe 14.12.2026): Die ASV-ID bleibt nach dem Auslandsjahr gleich; die Vorjahresübernahme über die Schüler-ID ist damit tragfähig.
+- Entschieden (Nutzerentscheidung 14.12.2026): Auslandsschüler werden von der gemeinsamen Verteilung ausgenommen; unter „Einzelfälle“ sind sie vorab abgewählt, lassen sich dort aber gezielt auswählen.
