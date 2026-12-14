@@ -69,6 +69,23 @@ public sealed class AbroadStudentTests : IDisposable
     }
 
     [Fact]
+    public void AsvReimportWithProfileButWithoutSubjectsKeepsTheRestOfTheHandEntries()
+    {
+        // As in the real export: class „Auslandsaufenthalt“, profile IMP known, subject list empty.
+        using var store = SqliteAdministrationStore.CreateNew(Path.Combine(root, "p.db"));
+        var fromAsv = PriorEducation.Unknown with { ItalianProfile = Knowledge.No, InformaticsImp = Knowledge.Yes };
+        Assert.True(StudentImportService.Confirm(store, Record("demo-111", "Auslandsaufenthalt", 2029, fromAsv, AsvOrigin), null, true));
+        Assert.True(AbroadStudents.IsAbroad(store.Students().Single()));
+        AbroadStudents.SavePrerequisites(store, store.Students().Single(), fromAsv with { ReligionEthicsGrade10 = "ETH", ContinuedLanguages = ["E", "L"], InformaticsBridge = Knowledge.No, ContinuousBilingual = Knowledge.No }, "demo-beratung");
+        var current = store.Students().Single();
+        var again = Record("demo-111", "Auslandsaufenthalt", 2029, fromAsv, AsvOrigin with { ContentHash = "hash-2" });
+        Assert.Equal("", StudentImportService.Differences(current, again));
+        Assert.False(StudentImportService.Confirm(store, again, current.Version, true));
+        var p = store.Students().Single().Student.Prerequisites;
+        Assert.Equal(("ETH", Knowledge.No, Knowledge.No, Knowledge.Yes), (p.ReligionEthicsGrade10, p.InformaticsBridge, p.ContinuousBilingual, p.InformaticsImp));
+    }
+
+    [Fact]
     public void AsvReimportOfRegularStudentsStillTakesUnknownValues()
     {
         using var store = SqliteAdministrationStore.CreateNew(Path.Combine(root, "r.db"));

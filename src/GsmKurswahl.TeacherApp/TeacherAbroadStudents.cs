@@ -26,7 +26,7 @@ public sealed partial class TeacherWindow
     private static readonly ProfileItem[] ProfileItems =
     [
         new(AbroadStudents.Grade10Profile.Unknown, "Unbekannt"), new(AbroadStudents.Grade10Profile.Italian, "Italienisch"),
-        new(AbroadStudents.Grade10Profile.Imp, "IMP"), new(AbroadStudents.Grade10Profile.Other, "anderes Profil")
+        new(AbroadStudents.Grade10Profile.Imp, "IMP"), new(AbroadStudents.Grade10Profile.Other, "anderes Profil (z. B. NWT)")
     ];
 
     private Control BuildAbroadStudents()

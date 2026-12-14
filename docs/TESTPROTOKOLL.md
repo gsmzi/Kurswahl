@@ -1327,3 +1327,9 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
 - Erweiterter Headless-Test `SimpleDistributionDeliversProfilesWithoutCertificateOrSid`: zusätzliche synthetische Auslandsperson ist in der Einzelauswahl abgewählt, erscheint nicht in der Verteilvorschau, der Hinweis nennt sie, die Verteilung schließt den Schritt trotzdem ab und ihr Ordner bleibt unbestätigt.
 - Lauf in der Linux-Cloudumgebung mit SDK 10.0.116 (Pinnung in `global.json` vorübergehend gelockert, nicht eingecheckt): Locked Restore und Release-Build erfolgreich, 0 Warnungen, 0 Fehler. Von 491 Tests bestanden 487, 4 nur unter Windows lauffähige wurden übersprungen (Domain 8, Application 61, Rules 120, ImportExport 42, Storage 161+2, StudentApp 95+2). Schemaprüfung und `Test-Update.ps1` liefen nicht (keine PowerShell). Sichtprüfung im echten Fenster steht noch aus.
 
+## 14.12.2026 – Auslandsschüler im echten Exportformat
+
+- Anonymisierte Musterdatei des Nutzers (81 Zeilen, ohne IDs und Namen; nicht eingecheckt) einmalig lokal durch `AsvStudentImport.Convert` geführt: Format erkannt, 9 Zeilen mit Klasse „Auslandsaufenthalt“ und Klassengruppe „1“; Profil übernommen (Italienisch/IMP/weder noch), Brückenkurs, bilingual, Religion/Ethik und Sprachen unbekannt. Die Erkennung über „Ausland“ greift damit.
+- Neue Tests mit synthetischen Personen in derselben Form: `AbroadRowsKeepTheProfileAndLeaveMissingClass10SubjectsUnknown` (ImportExport) und `AsvReimportWithProfileButWithoutSubjectsKeepsTheRestOfTheHandEntries` (Storage). Auswahlfeld beschriftet „anderes Profil (z. B. NWT)“.
+- Lauf in der Linux-Cloudumgebung mit SDK 10.0.116 (Pinnung vorübergehend gelockert, nicht eingecheckt): Release-Build 0 Warnungen, 0 Fehler; 489 von 493 Tests bestanden, 4 nur unter Windows lauffähige übersprungen (Domain 8, Application 61, Rules 120, ImportExport 43, Storage 162+2, StudentApp 95+2). Schemaprüfung nicht gelaufen (keine PowerShell).
+

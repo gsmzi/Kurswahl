@@ -23,6 +23,31 @@ public sealed class AsvStudentImportTests
     }
 
     [Fact]
+    public void AbroadRowsKeepTheProfileAndLeaveMissingClass10SubjectsUnknown()
+    {
+        // Form of the real export (anonymised sample 14.12.2026): class „Auslandsaufenthalt“, group „1“,
+        // profile present, subject list empty. Synthetic persons only.
+        var table = StudentTableImport.Csv(
+            "ASV-ID;Familienname;Rufname;Klasse;Klassengruppe;Profil;Unterrichtsfächer\n" +
+            "demo-asv-7;Fern;Demo;Auslandsaufenthalt;1;IMP;\n" +
+            "demo-asv-8;Weit;Demo;Auslandsaufenthalt;1;I;\n" +
+            "demo-asv-9;Reise;Demo;Auslandsaufenthalt;1;NWT;\n");
+        var rows = Preview(table);
+        Assert.All(rows, r => Assert.Equal("", r.Error));
+        var p = rows.Select(r => r.Candidate!.Student.Prerequisites).ToArray();
+        Assert.Equal([(Knowledge.No, Knowledge.Yes), (Knowledge.Yes, Knowledge.No), (Knowledge.No, Knowledge.No)],
+            p.Select(x => (x.ItalianProfile, x.InformaticsImp)).ToArray());
+        Assert.All(p, x =>
+        {
+            Assert.Equal(Knowledge.Unknown, x.InformaticsBridge);
+            Assert.Equal(Knowledge.Unknown, x.ContinuousBilingual);
+            Assert.Null(x.ReligionEthicsGrade10);
+            Assert.Empty(x.ContinuedLanguages);
+        });
+        Assert.All(rows, r => Assert.Equal("Auslandsaufenthalt", r.Candidate!.Student.ClassName));
+    }
+
+    [Fact]
     public void ConvertsProfileReligionLanguagesBridgeAndBilingualFromAsvCodes()
     {
         var table = StudentTableImport.Csv(Csv);
