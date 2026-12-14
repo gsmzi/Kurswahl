@@ -170,6 +170,7 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 - Offen (Pilot): SQLite auf U: bei Verbindungsabbruch, Abmeldung und Neustart der Station; Dauer von Verteilung/Einsammeln mit Datenbank auf U:; Kontingent auf U: (Paket inkl. Schülerprogramm ca. 200 MB).
 - Umgesetzt: Versionsnummer 1.0.x (seit 12.12.2026 je Programmpaket um eins weitergezählt, vorher Commitzahl), Programmpaket `GSM-Kurswahl-<Version>.zip` mit `Aktualisieren.cmd` (siehe [BETRIEB.md](BETRIEB.md)).
 - Offen (Pilot): Start des Lehrerprogramms über die Freigabe auf `vrwapp01` (AppLocker, SmartScreen, Geschwindigkeit, Startsperre von zwei Rechnern aus).
+- Offen (Pilot): Speichern in `\\vrwapp01\GSM-Kurswahl\daten` mit Recht „Ändern“ nach der Korrektur vom 14.12.2026 bestätigen. Der Fehler war „Access to the path is denied“, die Korrektur ist der Rückfallweg ohne ReplaceFile. Zu prüfen: Programmordner übernehmen, Abgabetermin und Fachauswahl ändern, danach Neustart.
 - Offen: Die Browser-Testversion zeigt keine Programmversion (eigenständige Webseite, unverändert).
 
 

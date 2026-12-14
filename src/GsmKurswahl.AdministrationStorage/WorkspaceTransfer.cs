@@ -156,23 +156,9 @@ public static class WorkspaceTransfer
     internal static class AdministrationFileIO
     {
         internal static void ReplaceWithRetry(string tempPath, string targetPath, string? backupPath = null) =>
-            RetryOnTransientShare(() =>
-            {
-                if (File.Exists(targetPath)) File.Replace(tempPath, targetPath, backupPath);
-                else File.Move(tempPath, targetPath, overwrite: false);
-            });
+            AdministrationFile.Replace(tempPath, targetPath, backupPath);
 
-        internal static void RetryOnTransientShare(Action action)
-        {
-            for (var attempt = 0; ; attempt++)
-            {
-                try { action(); return; }
-                catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
-                {
-                    Thread.Sleep(40 * (1 << attempt));
-                }
-            }
-        }
+        internal static void RetryOnTransientShare(Action action) => AdministrationFile.RetryOnTransientShare(action);
     }
 
     private static (TransferManifest Manifest, byte[] Database) ReadAndVerify(string path, TransferManifest? expected)

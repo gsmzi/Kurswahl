@@ -580,8 +580,7 @@ public sealed partial class TeacherWindow
         {
             using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             { output.Write(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(catalog, DocumentJson.Options)); output.Flush(true); }
-            if (File.Exists(path)) File.Replace(temp, path, path + ".bak");
-            else File.Move(temp, path, overwrite: false);
+            AdministrationFile.Replace(temp, path, path + ".bak");
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
         SetStatus("Aktuelles Fachangebot exportiert. Diese Datei als Katalog der Schülerinstallation konfigurieren; vorhandene Dateien bleiben erhalten.", FeedbackKind.Success);

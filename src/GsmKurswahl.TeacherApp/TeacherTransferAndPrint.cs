@@ -221,8 +221,7 @@ public sealed partial class TeacherWindow
         try
         {
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { stream.Write(bytes); stream.Flush(true); }
-            if (File.Exists(path)) File.Replace(temp, path, path + ".bak");
-            else File.Move(temp, path, false);
+            AdministrationFile.Replace(temp, path, path + ".bak");
             moved = true;
         }
         finally { if (!moved && File.Exists(temp)) File.Delete(temp); }
