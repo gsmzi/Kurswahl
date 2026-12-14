@@ -631,6 +631,7 @@ public sealed partial class TeacherWindow : Window
         }, $"Öffnet den ASV-Export „{AsvStudentImport.FormatName}“ oder eine andere Schülerliste (Excel/CSV). Das Laden allein verändert noch keine Stammdaten.")));
         importPanel.Children.Add(importMappingExpander);
         importPanel.Children.Add(importResults);
+        importPanel.Children.Add(BuildAbroadStudents());
         importPanel.Children.Add(BuildImportReview());
         RenderImportReview();
     }

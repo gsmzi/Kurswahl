@@ -211,3 +211,9 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 - Nutzerentscheidung 13.12.2026: VKM kann im ersten Jahr (HJ 1+2) oder in beiden Jahren (HJ 1–4) belegt werden. Für die mündliche Prüfung ist die Belegung beider Jahre erforderlich. Die Fächervorstellung vom 26.11.2026 liegt nicht als Datei im Repository vor.
 - Offen (ASV): Fachkürzel für VKM anhand eines anonymisierten Exports „zz Kursstufe Fächerwahl“ bestätigen. Der ASV-Abgleich behandelt auch einen gleichlautenden Eintrag `VKM` bis dahin als Abweichung. Die interne Kennung `VKM` gilt für Kurswahl und Planung.
 - Bestätigt am 13.12.2026: Italienisch wird für Abitur 2029 als Basisfach angeboten. Der Katalog führt `I-BF` auf `offered`. Die Profilprüfung gilt weiterhin.
+
+## Auslandsschüler (14.12.2026)
+
+- Umgesetzt nach Nutzerauftrag: Erkennung über „Ausland“ im Klassennamen, Handeintrag der Klasse-10-Angaben, Schutz vor Überschreiben durch unbekannte Importwerte und Übernahme aus dem Vorjahrgang über die Schüler-ID (siehe `LEHRERVERWALTUNG.md`).
+- Offen: Bleibt die ASV-ID beim Wechsel in den nächsten Jahrgang bzw. nach dem Auslandsjahr gleich? Die Vorjahresübernahme setzt das voraus; ohne gleiche ID wird niemand zugeordnet (kein Namensabgleich).
+- Offen: Auslandsschüler haben meist keinen Wahlordner im pädagogischen Netz. Bei der gemeinsamen Verteilung erscheinen sie deshalb als „nicht gefunden“; sie können dort abgewählt werden. Ob sie künftig automatisch von der Verteilung ausgenommen werden sollen, entscheidet die Oberstufenberatung.

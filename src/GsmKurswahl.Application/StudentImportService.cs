@@ -25,6 +25,18 @@ public static class StudentImportService
 
     public static StudentRecord MergeForReimport(StudentRecord current, StudentRecord candidate, IReadOnlySet<string>? mappedFields = null)
     {
+        var merged = MergeMappedFields(current, candidate, mappedFields);
+        // Auslandsschüler: the export carries only the name; unknown import values never erase class-10 data
+        // entered by hand or taken over from the previous year (known import values still update them).
+        if (!AbroadStudents.IsAbroad(merged.Student.ClassName)) return merged;
+        return merged with
+        {
+            Student = merged.Student with { Prerequisites = AbroadStudents.FillUnknown(merged.Student.Prerequisites, current.Student.Prerequisites) }
+        };
+    }
+
+    private static StudentRecord MergeMappedFields(StudentRecord current, StudentRecord candidate, IReadOnlySet<string>? mappedFields)
+    {
         var fields = EffectiveMappedFields(candidate, mappedFields);
         candidate = KeepResolvedDirectory(current, candidate);
         if (fields is null) return candidate;
@@ -56,9 +68,11 @@ public static class StudentImportService
         };
     }
 
-    public static string Differences(StudentRecord current, StudentRecord candidate, IReadOnlySet<string>? mappedFields = null)
+    public static string Differences(StudentRecord current, StudentRecord candidate, IReadOnlySet<string>? mappedFields = null) =>
+        Compare(current, MergeForReimport(current, candidate, mappedFields));
+
+    private static string Compare(StudentRecord current, StudentRecord candidate)
     {
-        candidate = MergeForReimport(current, candidate, mappedFields);
         var differences = new List<string>();
         if (current.Student.DisplayName != candidate.Student.DisplayName
             || current.Student.FirstName != candidate.Student.FirstName
@@ -76,7 +90,8 @@ public static class StudentImportService
         if (current.Origin is null) return true;
         var history = store.StudentHistory(current.Student.ExternalStudentId);
         var imported = history.FirstOrDefault(h => h.Origin == current.Origin);
-        return imported is not null && Differences(current, imported).Length > 0;
+        // Raw comparison: a hand-entered value counts as correction even where an abroad record keeps it on reimport.
+        return imported is not null && Compare(current, MergeMappedFields(current, imported, null)).Length > 0;
     }
     public static bool Confirm(IAdministrationStore store, StudentRecord candidate, int? expectedVersion, bool confirmed, IReadOnlySet<string>? mappedFields = null)
     {

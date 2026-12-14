@@ -92,6 +92,7 @@ public sealed partial class TeacherWindow
 
     private void RenderImportReview()
     {
+        RenderAbroadStudents();
         importReviewRows.Children.Clear();
         if (session is null || store is null || importReviewExpander is null) return;
         var records = store.Students().Where(s => s.Student.GraduationYear == session.Catalog.GraduationYear)

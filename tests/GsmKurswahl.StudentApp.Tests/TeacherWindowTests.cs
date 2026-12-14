@@ -546,6 +546,77 @@ public class TeacherWindowTests
     }
 
     [AvaloniaFact]
+    public void AbroadStudentsCanBeCompletedByHandAndFromThePreviousYear()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gsm-abroad-ui-" + Guid.NewGuid());
+        var workspace = new TeacherWorkspace(root);
+        var catalog2028 = TestData.WorkflowCatalog with { GraduationYear = 2028, Version = "demo-2028-v1" };
+        workspace.Create(catalog2028, "demo-beratung");
+        using (var db = workspace.OpenActive())
+        {
+            db.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-002", "Demo Zwei", "10b", 2028, DepartureStatus.Active,
+                new PriorEducation(Knowledge.No, Knowledge.No, Knowledge.Yes, Knowledge.No, "ER", []) { ContinuedLanguages = ["E", "L"] }), "", "10b/Zwei.Demo", true, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
+            new GsmKurswahl.Application.TeacherSession(db, catalog2028, "demo-beratung").Save(TestData.Choice with
+            {
+                StudentId = "demo-002", GraduationYear = 2028, Selections = [TestData.Select(catalog2028.Offers.Single(o => o.Id == "D-LF"))]
+            }, null, RevisionSource.StudentSubmission, "Vorwahl");
+        }
+        workspace.Create(TestData.WorkflowCatalog, "demo-beratung");
+        using (var db = workspace.OpenActive())
+        {
+            db.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-001", "Demo Eins", "10 Ausland", 2029, DepartureStatus.Active, PriorEducation.Unknown),
+                "", "", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
+            db.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-002", "Demo Zwei", "Ausland", 2029, DepartureStatus.Active, PriorEducation.Unknown),
+                "", "", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
+            db.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-003", "Demo Drei", "10a", 2029, DepartureStatus.Active, PriorEducation.Unknown),
+                "", "", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
+        }
+        workspace.Update(workspace.Active! with { Step = YearSetupStep.Import });
+        var window = new TeacherWindow(root);
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            T Find<T>(string name) where T : Control => window.GetLogicalDescendants().OfType<T>().Single(c => c.Name == name);
+            void Click(string name) { Find<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); window.UpdateLayout(); }
+            var db = (IAdministrationStore)typeof(TeacherWindow).GetField("store", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(window)!;
+            var expander = Find<Expander>("AbroadExpander");
+            Assert.True(expander.IsVisible);
+            Assert.True(expander.IsExpanded);
+            Assert.Contains("(2)", expander.Header?.ToString());
+            Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Control>(), c => c.Name == "AbroadCard_demo-003");
+
+            // Enter the class-10 data of demo-001 by hand.
+            var profile = Find<ComboBox>("AbroadProfile_demo-001");
+            profile.SelectedItem = profile.Items.Cast<object>().Single(i => i.ToString() == "Italienisch");
+            Find<ComboBox>("AbroadBilingual_demo-001").SelectedItem = Knowledge.No;
+            var religion = Find<ComboBox>("AbroadReligion_demo-001");
+            religion.SelectedItem = religion.Items.Cast<object>().Single(i => i.ToString() == "Ethik");
+            Find<TextBox>("AbroadLanguages_demo-001").Text = "e, f, i";
+            Find<ComboBox>("AbroadBridge_demo-001").SelectedItem = Knowledge.No;
+            Click("AbroadSave_demo-001");
+            {
+                var p = db.Students().Single(s => s.Student.ExternalStudentId == "demo-001").Student.Prerequisites;
+                Assert.Equal((Knowledge.Yes, Knowledge.No, Knowledge.No, Knowledge.No, "ETH"), (p.ItalianProfile, p.InformaticsImp, p.ContinuousBilingual, p.InformaticsBridge, p.ReligionEthicsGrade10));
+                Assert.Equal(["E", "F", "I"], p.ContinuedLanguages.ToArray());
+            }
+            Assert.Contains("vollständig", Find<TextBlock>("AbroadState_demo-001").Text);
+
+            // demo-002 was in class 10 with Abitur 2028: preview, then confirmed takeover.
+            Click("AbroadPriorYearPreview");
+            Assert.Contains("1 von 2", Find<TextBlock>("AbroadPriorYearSummary").Text);
+            Assert.Empty(db.History("demo-002"));
+            Click("AbroadPriorYearApply");
+            {
+                var p = db.Students().Single(s => s.Student.ExternalStudentId == "demo-002").Student.Prerequisites;
+                Assert.Equal((Knowledge.Yes, "ER"), (p.InformaticsImp, p.ReligionEthicsGrade10));
+                Assert.Equal(["D-LF"], db.History("demo-002").Single().Snapshot.Selections.Select(s => s.OfferId).ToArray());
+            }
+            Assert.Contains("Kurswahl erfasst", Find<TextBlock>("AbroadState_demo-002").Text);
+        }
+        finally { window.Close(); if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
     public void StudentDetailsPreserveUnknownSelectionsAndRejectInvalidSportSemesters()
     {
         var root = Path.Combine(Path.GetTempPath(), "gsm-preserve-details-" + Guid.NewGuid());
