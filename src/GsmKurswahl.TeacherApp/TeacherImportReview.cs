@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
+using GsmKurswahl.Application;
 using GsmKurswahl.Domain;
 
 namespace GsmKurswahl.TeacherApp;
@@ -17,16 +19,26 @@ public sealed partial class TeacherWindow
     private readonly TextBlock importReviewSummary = new() { Name = "ImportReviewSummary", TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
     private readonly TextBlock importReviewGaps = new() { Name = "ImportReviewGaps", TextWrapping = TextWrapping.Wrap };
     private readonly TextBox importReviewFilter = new() { Name = "ImportReviewFilter", Watermark = "Name, Klasse oder Schüler-ID", MinWidth = 260 };
-    private readonly CheckBox importReviewGapsOnly = new() { Name = "ImportReviewGapsOnly", Content = "Nur Datensätze mit unbekannten Angaben" };
+    // Index 0: all, 1: any unknown entry, then one field each (same order as ReviewFields).
+    private readonly ComboBox importReviewGapFilter = new()
+    {
+        Name = "ImportReviewGapFilter", MinWidth = 240, SelectedIndex = 0,
+        ItemsSource = new[] { "Alle Datensätze", "Nur mit unbekannten Angaben", "Profil unbekannt", "Bilingual unbekannt", "Religion/Ethik unbekannt", "Sprachen unbekannt", "Brückenkurs unbekannt", "Wahlordner fehlt" }
+    };
+    private static readonly string[] ReviewFields = ["Profil", "bilingual", "Religion/Ethik", "Sprachen", "Brückenkurs", "Wahlordner"];
+    private const string AnyGap = "*";
+    private readonly ScrollViewer importReviewScroll = new() { Name = "ImportReviewScroll", MaxHeight = 460 };
+    // The record last opened from the review: return target and starting point for „Nächster unvollständiger Datensatz“.
+    private string? importReviewReturnId;
     private Expander? importReviewExpander;
     private static readonly IBrush GapBrush = Brush.Parse("#FAEEDA");
     private static readonly IBrush GapInk = Brush.Parse("#785311");
 
     /// <summary>One displayed record: the cell texts and which cells carry no information.</summary>
-    internal sealed record ImportReviewLine(string StudentId, string Name, string ClassName, string Profile, string Bilingual,
+    public sealed record ImportReviewLine(string StudentId, string Name, string ClassName, string Profile, string Bilingual,
         string Religion, string Languages, string Bridge, string Folder, IReadOnlySet<string> Gaps);
 
-    internal static ImportReviewLine ReviewLine(StudentRecord record)
+    public static ImportReviewLine ReviewLine(StudentRecord record)
     {
         var p = record.Student.Prerequisites;
         var gaps = new HashSet<string>(StringComparer.Ordinal);
@@ -47,8 +59,10 @@ public sealed partial class TeacherWindow
         if (p.ContinuedLanguages.IsEmpty) gaps.Add("Sprachen");
         var bridge = FormatKnowledge(p.InformaticsBridge);
         if (p.InformaticsBridge == Knowledge.Unknown) gaps.Add("Brückenkurs");
-        var folder = record.HomeDirectory.Length == 0 ? "–" : record.HomeDirectory;
-        if (record.HomeDirectory.Length == 0) gaps.Add("Wahlordner");
+        // Abroad pupils are not distributed and get no folder; that is no gap.
+        var abroad = AbroadStudents.IsAbroad(record);
+        var folder = record.HomeDirectory.Length > 0 ? record.HomeDirectory : abroad ? "– (Ausland, kein Ordner)" : "–";
+        if (record.HomeDirectory.Length == 0 && !abroad) gaps.Add("Wahlordner");
         return new(record.Student.ExternalStudentId, record.Student.DisplayName, record.Student.ClassName, profile, bilingual, religion, languages, bridge, folder, gaps);
     }
 
@@ -71,17 +85,22 @@ public sealed partial class TeacherWindow
         content.Children.Add(importReviewGaps);
         var filters = new WrapPanel { Orientation = Orientation.Horizontal };
         importReviewFilter.Margin = new Thickness(0, 0, 12, 4);
-        importReviewGapsOnly.VerticalAlignment = VerticalAlignment.Center;
-        filters.Children.Add(importReviewFilter); filters.Children.Add(importReviewGapsOnly);
+        importReviewGapFilter.Margin = new Thickness(0, 0, 12, 4);
+        var nextGap = Compact(Button("Nächster unvollständiger Datensatz →", OpenNextIncomplete,
+            "Öffnet den nächsten Datensatz mit unbekannter Angabe (gemäß Auswahl links) in den Schülerdetails."));
+        nextGap.Name = "ImportReviewNextGapInList"; nextGap.VerticalAlignment = VerticalAlignment.Center;
+        filters.Children.Add(importReviewFilter); filters.Children.Add(importReviewGapFilter); filters.Children.Add(nextGap);
         content.Children.Add(filters);
         importReviewFilter.TextChanged += (_, _) => RenderImportReview();
-        importReviewGapsOnly.IsCheckedChanged += (_, _) => RenderImportReview();
+        importReviewGapFilter.SelectionChanged += (_, _) => RenderImportReview();
         content.Children.Add(new Border
         {
             Background = SoftAccent,
             Child = ReviewGrid(Text("Name"), Text("Klasse"), Text("Profil"), Text("Bilingual"), Text("Religion/Ethik Kl. 10"), Text("Sprachen"), Text("Brückenkurs"), Text("Wahlordner"), Text(""))
         });
-        content.Children.Add(importReviewRows);
+        // Header above, rows in their own scroll area: the column titles stay visible while scrolling.
+        importReviewScroll.Content = importReviewRows;
+        content.Children.Add(importReviewScroll);
         importReviewExpander = new Expander
         {
             Name = "ImportReviewExpander", Header = "Übernommene Schülerdatensätze kontrollieren", IsExpanded = false,
@@ -106,19 +125,27 @@ public sealed partial class TeacherWindow
         var lines = records.Select(ReviewLine).ToArray();
         var classes = lines.GroupBy(l => l.ClassName).Select(g => $"{(g.Key.Length == 0 ? "ohne Klasse" : g.Key)}: {g.Count()}");
         importReviewSummary.Text = $"{records.Length} Schüler · {string.Join(" · ", classes)}";
-        var gapCounts = new[] { "Profil", "bilingual", "Religion/Ethik", "Sprachen", "Brückenkurs", "Wahlordner" }
-            .Select(field => (Field: field, Count: lines.Count(l => l.Gaps.Contains(field)))).Where(x => x.Count > 0).ToArray();
-        importReviewGaps.Text = gapCounts.Length == 0
-            ? "✓ Bei allen Datensätzen sind Profil, bilingualer Zug, Religion/Ethik, Sprachen, Brückenkurs und Wahlordner angegeben."
-            : "Unbekannt: " + string.Join(" · ", gapCounts.Select(x => $"{x.Field} {x.Count}×")) + $" (in {lines.Count(l => l.Gaps.Count > 0)} Datensätzen)";
-        importReviewGaps.Foreground = gapCounts.Length == 0 ? SuccessInk : GapInk;
+        // Prior education and folders are reported separately; abroad pupils without folder are expected.
+        var educationFields = ReviewFields.Where(f => f != "Wahlordner").ToArray();
+        var gapCounts = educationFields.Select(field => (Field: field, Count: lines.Count(l => l.Gaps.Contains(field)))).Where(x => x.Count > 0).ToArray();
+        var withoutFolder = lines.Count(l => l.Gaps.Contains("Wahlordner"));
+        var abroadWithoutFolder = records.Count(r => r.HomeDirectory.Length == 0 && AbroadStudents.IsAbroad(r));
+        var parts = new List<string>
+        {
+            gapCounts.Length == 0 ? "✓ Vorbildung: Profil, bilingualer Zug, Religion/Ethik, Sprachen und Brückenkurs bei allen angegeben"
+                : "Unbekannte Vorbildung: " + string.Join(" · ", gapCounts.Select(x => $"{x.Field} {x.Count}×")) + $" (in {lines.Count(l => l.Gaps.Any(educationFields.Contains))} Datensätzen)",
+            withoutFolder == 0 ? "✓ Wahlordner bei allen zu verteilenden Personen" : $"Ohne Wahlordner: {withoutFolder}"
+        };
+        if (abroadWithoutFolder > 0) parts.Add($"Auslandsschüler ohne Wahlordner: {abroadWithoutFolder} (werden nicht verteilt, kein Handlungsbedarf)");
+        importReviewGaps.Text = string.Join("\n", parts);
+        importReviewGaps.Foreground = gapCounts.Length == 0 && withoutFolder == 0 ? SuccessInk : GapInk;
 
         var term = importReviewFilter.Text?.Trim() ?? "";
         var shown = 0;
         foreach (var line in lines)
         {
             if (term.Length > 0 && !$"{line.Name} {line.ClassName} {line.StudentId}".Contains(term, StringComparison.OrdinalIgnoreCase)) continue;
-            if (importReviewGapsOnly.IsChecked == true && line.Gaps.Count == 0) continue;
+            if (!MatchesGapFilter(line)) continue;
             shown++;
             Control Cell(string text, string? field = null)
             {
@@ -128,16 +155,94 @@ public sealed partial class TeacherWindow
                 return new Border { Background = GapBrush, CornerRadius = new CornerRadius(4), Padding = new Thickness(4, 1), HorizontalAlignment = HorizontalAlignment.Left, Child = block };
             }
             var id = line.StudentId;
-            var open = Compact(Button("Öffnen", () => OpenStudent(id), "Schülerdetails öffnen, um Vorbildung, Wahlordner oder Abgängerstatus zu korrigieren."));
+            var open = Compact(Button("Öffnen", () => OpenFromImportReview(id), "Schülerdetails öffnen, um Vorbildung, Wahlordner oder Abgängerstatus zu korrigieren. Von dort geht es zurück an dieselbe Stelle."));
             open.Name = "ImportReviewOpen_" + id;
             var row = ReviewGrid(Cell(line.Name), Cell(line.ClassName), Cell(line.Profile, "Profil"), Cell(line.Bilingual, "bilingual"), Cell(line.Religion, "Religion/Ethik"),
                 Cell(line.Languages, "Sprachen"), Cell(line.Bridge, "Brückenkurs"), Cell(line.Folder, "Wahlordner"), open);
             row.Name = "ImportReviewRow_" + id;
             ToolTip.SetTip(row, $"Schüler-ID {id}\n" + Describe(records.First(r => r.Student.ExternalStudentId == id)));
-            importReviewRows.Children.Add(new Border { BorderBrush = Brush.Parse("#E4E6EE"), BorderThickness = new Thickness(0, 0, 0, 1), Child = row });
+            importReviewRows.Children.Add(new Border { BorderBrush = Brush.Parse("#E4E6EE"), BorderThickness = new Thickness(0, 0, 0, 1), Child = row,
+                Background = id == importReviewReturnId ? HighlightAccent : Brushes.Transparent });
         }
         if (shown == 0)
             importReviewRows.Children.Add(new TextBlock { Text = "Kein Datensatz passt zu diesen Filtern.", Foreground = Muted, Margin = new Thickness(8, 12) });
+    }
+
+    private string? SelectedGapField() => importReviewGapFilter.SelectedIndex switch { <= 0 => null, 1 => AnyGap, var i => ReviewFields[i - 2] };
+    private bool MatchesGapFilter(ImportReviewLine line) => SelectedGapField() switch
+    {
+        null => true, AnyGap => line.Gaps.Count > 0, var field => line.Gaps.Contains(field)
+    };
+
+    /// <summary>Records of the year in display order that are incomplete according to the chosen filter (any gap if none is chosen).</summary>
+    private ImportReviewLine[] IncompleteLines()
+    {
+        if (session is null || store is null) return [];
+        var field = SelectedGapField() ?? AnyGap;
+        return [.. store.Students().Where(s => s.Student.GraduationYear == session.Catalog.GraduationYear)
+            .OrderBy(s => s.Student.ClassName, StringComparer.CurrentCulture)
+            .ThenBy(s => s.Student.SortName().Last, StringComparer.CurrentCulture)
+            .ThenBy(s => s.Student.SortName().First, StringComparer.CurrentCulture)
+            .ThenBy(s => s.Student.ExternalStudentId, StringComparer.Ordinal)
+            .Select(ReviewLine).Where(l => field == AnyGap ? l.Gaps.Count > 0 : l.Gaps.Contains(field))];
+    }
+
+    private void OpenFromImportReview(string studentId)
+    {
+        importReviewReturnId = studentId;
+        OpenStudent(studentId);
+    }
+
+    private void OpenNextIncomplete()
+    {
+        var lines = IncompleteLines();
+        var index = importReviewReturnId is null ? -1 : Array.FindIndex(lines, l => l.StudentId == importReviewReturnId);
+        // The current record may have become complete in the meantime: continue after its position in the full order.
+        if (index < 0 && importReviewReturnId is not null && session is not null && store is not null)
+        {
+            var order = store.Students().Where(s => s.Student.GraduationYear == session.Catalog.GraduationYear)
+                .OrderBy(s => s.Student.ClassName, StringComparer.CurrentCulture).ThenBy(s => s.Student.SortName().Last, StringComparer.CurrentCulture)
+                .ThenBy(s => s.Student.SortName().First, StringComparer.CurrentCulture).ThenBy(s => s.Student.ExternalStudentId, StringComparer.Ordinal)
+                .Select(s => s.Student.ExternalStudentId).ToList();
+            var position = order.IndexOf(importReviewReturnId);
+            var next = lines.FirstOrDefault(l => order.IndexOf(l.StudentId) > position);
+            if (next is not null) { OpenFromImportReview(next.StudentId); return; }
+        }
+        else if (index + 1 < lines.Length) { OpenFromImportReview(lines[index + 1].StudentId); return; }
+        SetStatus(lines.Length == 0 ? "Keine unvollständigen Datensätze." : "Keine weiteren unvollständigen Datensätze nach diesem.", FeedbackKind.Info);
+    }
+
+    /// <summary>Back from the student details to the review, at the row of the record just edited.</summary>
+    private void ReturnToImportReview()
+    {
+        ShowPage("import");
+        OpenImportReview();
+        var id = importReviewReturnId;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (importReviewRows.Children.OfType<Border>().FirstOrDefault(b => (b.Child as Grid)?.Name == "ImportReviewRow_" + id) is { } row) row.BringIntoView();
+        }, DispatcherPriority.Background);
+    }
+
+    /// <summary>Bar above the student details when the record was opened from the review.</summary>
+    private Control? ImportReviewReturnBar(string studentId)
+    {
+        if (importReviewReturnId != studentId) return null;
+        var bar = new WrapPanel { Name = "ImportReviewReturnBar", Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        var back = Compact(Button("← Zurück zur Importkontrolle", ReturnToImportReview, "Zur Kontrollansicht an die Zeile dieses Datensatzes."));
+        back.Name = "ImportReviewBack"; back.Margin = new Thickness(0, 0, 8, 0);
+        var next = Compact(Button("Nächster unvollständiger Datensatz →", OpenNextIncomplete, "Öffnet den nächsten Datensatz mit unbekannter Angabe."));
+        next.Name = "ImportReviewNextGap";
+        bar.Children.Add(back); bar.Children.Add(next);
+        return bar;
+    }
+
+    /// <summary>Opens the review with only incomplete records (used by the work list on the overview).</summary>
+    private void OpenImportReviewIncomplete()
+    {
+        ShowPage("import");
+        importReviewGapFilter.SelectedIndex = 1;
+        OpenImportReview();
     }
 
     private void OpenImportReview()

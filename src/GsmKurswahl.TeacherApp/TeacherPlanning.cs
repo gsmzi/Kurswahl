@@ -228,7 +228,7 @@ public sealed partial class TeacherWindow
         })));
 
         var followUpStack = new StackPanel { Spacing = 6 };
-        followUpStack.Children.Add(Text("1. Unter „Kurswahlen“ den Filter „Nachwahl offen“ wählen."));
+        followUpStack.Children.Add(Text("1. Unter „Kurswahlen bearbeiten“ den Filter „Nachwahl offen“ wählen."));
         followUpStack.Children.Add(Text("2. Nachwahlbögen für alle Betroffenen als eine PDF drucken und aushändigen."));
         followUpStack.Children.Add(Text("3. Die Nachwahl dort direkt bei der Person eintragen und speichern."));
         var followUpButtons = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
@@ -276,7 +276,7 @@ public sealed partial class TeacherWindow
                     try { CreateReselectionSheets(); }
                     catch (Exception ex) { SetStatus("Kurs gestrichen. Nachwahlbögen konnten nicht erstellt werden: " + ex.Message, FeedbackKind.Warning); return; }
                 }
-                SetStatus($"{title} gestrichen und bei {(affected.Length == 1 ? "einer Person" : affected.Length + " Personen")} entfernt. " + (open == 0 ? "Niemand braucht eine Nachwahl." : $"{(open == 1 ? "Eine Person braucht" : open + " Personen brauchen")} eine Nachwahl: unter „Kurswahlen“ den Filter „Nachwahl offen“ wählen, dort direkt eintragen oder Nachwahlbögen drucken."), FeedbackKind.Success);
+                SetStatus($"{title} gestrichen und bei {(affected.Length == 1 ? "einer Person" : affected.Length + " Personen")} entfernt. " + (open == 0 ? "Niemand braucht eine Nachwahl." : $"{(open == 1 ? "Eine Person braucht" : open + " Personen brauchen")} eine Nachwahl: unter „Kurswahlen bearbeiten“ den Filter „Nachwahl offen“ wählen, dort direkt eintragen oder Nachwahlbögen drucken."), FeedbackKind.Success);
             }));
             confirm.Name = "CancelConfirm"; confirm.Margin = new Thickness(0, 0, 8, 0); cancelButtons.Children.Add(confirm);
             var abort = Button("Abbrechen", () => cancelHost.Children.Clear()); abort.Name = "CancelAbort"; cancelButtons.Children.Add(abort);

@@ -146,7 +146,7 @@ public sealed partial class TeacherWindow
         }, "Speichert die Angaben als neuen Stand des Datensatzes (mit Bearbeiter und Zeitpunkt).")));
         save.Name = "AbroadSave_" + id; save.Margin = new Thickness(0, 0, 10, 0);
         var choice = Compact(Button(hasChoice is null ? "Kurswahl erfassen →" : "Kurswahl bearbeiten →", () => { choiceSelectedId = id; ShowResults(); },
-            "Öffnet die Person in der Halbjahresansicht unter „Kurswahlen“, um die per Mail abgestimmte Wahl einzutragen."));
+            "Öffnet die Person in der Halbjahresansicht unter „Kurswahlen bearbeiten“, um die per Mail abgestimmte Wahl einzutragen."));
         choice.Name = "AbroadChoice_" + id; choice.Margin = new Thickness(0, 0, 10, 0);
         var details = Compact(Button("Alle Details", () => OpenStudent(id), "Schülerdetails mit allen Angaben (Sportbefreiung, Freigaben, Abgängerstatus, Ordner) und Historie."));
         details.Name = "AbroadDetails_" + id;

@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
@@ -24,7 +25,10 @@ public sealed partial class TeacherWindow
     // The open choice editor. It survives redraws of the list (filters, search, departure status) while it holds
     // unsaved input; switching person, closing it or leaving the page asks first (see ConfirmLeaveChoiceEditor).
     private ChoiceEditor? choiceEditor;
-    private sealed record ChoiceEditor(string StudentId, string StudentName, Control View, Func<bool> HasUnsavedInput, Func<bool> TrySave);
+    private bool choiceListCollapsed;
+    /// <summary>What the editor needs from the list: step to the previous/next shown person, collapse the list.</summary>
+    private sealed record ChoiceEditorNavigation(Func<int, string?> Neighbor, Func<int, Task> Move, Action ToggleList);
+    private sealed record ChoiceEditor(string StudentId, string StudentName, Control View, Func<bool> HasUnsavedInput, Func<bool> TrySave, Action UpdateNavigation);
     private sealed record FilterItem(string? Value, string Label) { public override string ToString() => Label; }
 
     private TeacherState[] YearStates() => [.. session!.Overview().Where(s => s.Record.Student.GraduationYear == session.Catalog.GraduationYear)];
@@ -55,9 +59,17 @@ public sealed partial class TeacherWindow
         foreach (var control in new Control[] { search, classBox, stateBox, offerBox, semesterBox, resetFilters }) filters.Children.Add(control);
         var actions = new WrapPanel { Orientation = Orientation.Horizontal };
         TeacherState[] shown = [];
+        // All printouts of the shown list in one menu instead of four buttons.
+        var printMenu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        var printButton = new Button { Name = "PrintMenu", Content = "Drucken und exportieren ▾", Flyout = printMenu, Margin = new Thickness(0, 0, 8, 6), Padding = new Thickness(10, 4) };
+        ToolTip.SetTip(printButton, "PDF-Ausgaben für die links angezeigten Personen (Filter werden berücksichtigt).");
+        actions.Children.Add(printButton);
         void AddAction(string label, string name, Func<Task> action, string help)
         {
-            var button = Button(label, action, help); button.Name = name; button.Margin = new Thickness(0, 0, 8, 6); button.Padding = new Thickness(10, 4); actions.Children.Add(button);
+            var item = new MenuItem { Header = label, Name = name };
+            ToolTip.SetTip(item, new TextBlock { Text = help, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 });
+            item.Click += async (_, _) => { ClearError(); try { await action(); } catch (Exception ex) { SetError(ex.Message); } };
+            printMenu.Items.Add(item);
         }
         AddAction("Übersicht (PDF) …", "PrintOverview", () => SavePdf(OverviewPdf(shown), "Kurswahlen-Uebersicht"),
             "Eine Zeile je angezeigter Person: Leistungsfächer, Basis- und Wahlfächer, mündliche Planung, Prüfstand.");
@@ -76,6 +88,20 @@ public sealed partial class TeacherWindow
         root.Children.Add(listPanel); root.Children.Add(detail);
 
         var resetting = false;
+        // Previous/next follow the list as currently filtered; a person outside the filter steps to the first/last shown.
+        string? Neighbor(int delta)
+        {
+            if (shown.Length == 0) return null;
+            var index = Array.FindIndex(shown, s => s.Record.Student.ExternalStudentId == choiceSelectedId);
+            var target = index < 0 ? (delta > 0 ? 0 : shown.Length - 1) : index + delta;
+            return target >= 0 && target < shown.Length ? shown[target].Record.Student.ExternalStudentId : null;
+        }
+        ChoiceEditorNavigation navigation = null!;
+        navigation = new ChoiceEditorNavigation(Neighbor, async delta =>
+        {
+            if (Neighbor(delta) is not { } next || !await ConfirmLeaveChoiceEditor()) return;
+            choiceSelectedId = next; Render();
+        }, () => { choiceListCollapsed = !choiceListCollapsed; Render(); });
         void Render()
         {
             all = YearStates();
@@ -84,11 +110,14 @@ public sealed partial class TeacherWindow
                 || choiceFilter.State != ChoiceStateFilter.All || choiceFilter.OfferId is not null || choiceFilter.Semester is not null;
             var selected = choiceSelectedId is null ? null : all.FirstOrDefault(s => s.Record.Student.ExternalStudentId == choiceSelectedId);
             var open = selected is not null;
-            root.ColumnDefinitions = new ColumnDefinitions(open ? "1.05*,14,*" : "*");
+            var collapsed = open && choiceListCollapsed;
+            root.ColumnDefinitions = new ColumnDefinitions(!open ? "*" : collapsed ? "0,0,*" : "1.05*,14,*");
+            listPanel.IsVisible = !collapsed;
             Grid.SetColumn(detail, open ? 2 : 0); detail.IsVisible = open;
             if (!open) choiceEditor = null;
             else if (choiceEditor is not { } kept || kept.StudentId != choiceSelectedId || !kept.HasUnsavedInput())
-                choiceEditor = BuildChoiceEditor(selected!, Render);
+                choiceEditor = BuildChoiceEditor(selected!, Render, navigation);
+            choiceEditor?.UpdateNavigation();
             var view = choiceEditor?.View;
             if (view?.Parent is ContentControl previousHost && !ReferenceEquals(previousHost, detail)) previousHost.Content = null;
             detail.Content = view;
@@ -185,7 +214,7 @@ public sealed partial class TeacherWindow
     }
 
     // The working copy stays in memory until it is saved with a reason as a new teacher revision.
-    private ChoiceEditor BuildChoiceEditor(TeacherState state, Action reload)
+    private ChoiceEditor BuildChoiceEditor(TeacherState state, Action reload, ChoiceEditorNavigation navigation)
     {
         var record = state.Record; var id = record.Student.ExternalStudentId; var active = state.Active; var catalog = session!.Catalog;
         var now = DateTimeOffset.UtcNow;
@@ -193,7 +222,18 @@ public sealed partial class TeacherWindow
             SubmissionStatus.Draft, ElectionPhase.Preliminary, [], []);
         var draft = original;
         var panel = new StackPanel { Spacing = 8, Margin = new Thickness(4, 0, 8, 0) };
-        var titleRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
+        var titleRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto") };
+        var navButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        Button NavButton(string name, string label, string tip, Func<Task> action)
+        {
+            var b = Button(label, action, tip); b.Name = name; b.Padding = new Thickness(8, 3); navButtons.Children.Add(b); return b;
+        }
+        var toggleList = NavButton("ChoiceToggleList", choiceListCollapsed ? "☰ Liste" : "⇤ Liste", choiceListCollapsed ? "Personenliste wieder einblenden." : "Personenliste ausblenden, um mehr Platz für die Bearbeitung zu haben.",
+            () => { navigation.ToggleList(); return Task.CompletedTask; });
+        var previous = NavButton("ChoicePrevious", "◀", "Vorherige Person der angezeigten Liste.", () => navigation.Move(-1));
+        var nextPerson = NavButton("ChoiceNext", "▶", "Nächste Person der angezeigten Liste.", () => navigation.Move(1));
+        void UpdateNavigation() { previous.IsEnabled = navigation.Neighbor(-1) is not null; nextPerson.IsEnabled = navigation.Neighbor(1) is not null; }
+        titleRow.Children.Add(navButtons);
         var titleWrap = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         titleWrap.Children.Add(new TextBlock { Name = "ChoiceEditorTitle", Text = $"{record.Student.DisplayName} · Klasse {record.Student.ClassName}", FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = Ink, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
         var dirtyBadge = new Border
@@ -202,13 +242,14 @@ public sealed partial class TeacherWindow
             CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2), Margin = new Thickness(8, 2, 0, 2), VerticalAlignment = VerticalAlignment.Center, IsVisible = false,
             Child = new TextBlock { Text = "Ungespeicherte Änderungen", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Yellow }
         };
-        titleWrap.Children.Add(dirtyBadge);
-        titleRow.Children.Add(titleWrap);
+        Grid.SetColumn(titleWrap, 1); titleRow.Children.Add(titleWrap);
         var master = Button("Stammdaten und Historie", async () => { if (await ConfirmLeaveChoiceEditor()) OpenStudent(id); }, "Vorbildung, Ordner, frühere Stände und Wiederherstellung dieser Person.");
-        master.Padding = new Thickness(8, 3); Grid.SetColumn(master, 1); titleRow.Children.Add(master);
+        master.Padding = new Thickness(8, 3); Grid.SetColumn(master, 2); titleRow.Children.Add(master);
         var close = Button("Schließen", async () => { if (!await ConfirmLeaveChoiceEditor()) return; choiceSelectedId = null; reload(); }); close.Name = "ChoiceClose"; close.Padding = new Thickness(8, 3); close.Margin = new Thickness(6, 0, 0, 0);
-        Grid.SetColumn(close, 2); titleRow.Children.Add(close);
+        Grid.SetColumn(close, 3); titleRow.Children.Add(close);
         panel.Children.Add(titleRow);
+        dirtyBadge.HorizontalAlignment = HorizontalAlignment.Left; dirtyBadge.Margin = new Thickness(0, 0, 0, 0);
+        panel.Children.Add(dirtyBadge);
         if (active is null) panel.Children.Add(Text("Für diese Person liegt noch keine Kurswahl vor. Sie können sie hier im Namen der Beratung erfassen."));
         else panel.Children.Add(new TextBlock { Foreground = Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap,
             Text = $"Aktueller Stand: {FormatRevisionSource(active.Source)} vom {active.ChangedAt.LocalDateTime:g}" + (state.RequiresReselection ? " · Nachwahl offen" + (string.IsNullOrWhiteSpace(state.Note) ? "" : " (" + state.Note + ")") : "") });
@@ -222,6 +263,9 @@ public sealed partial class TeacherWindow
         reason.TextChanged += (_, _) => { reason.ClearValue(BorderBrushProperty); SetInlineError(editorErrorBox, editorErrorText, null); };
         force.IsCheckedChanged += (_, _) => SetInlineError(editorErrorBox, editorErrorText, null);
         Button save = null!;
+        var storedValidation = active is null ? null : ChoiceOverview.Validate(original, catalog, record);
+        var comparison = new ContentControl { Name = "ChoiceComparisonHost" };
+        var lastProposal = "";
         bool Changed() => !draft.Selections.OrderBy(s => s.OfferId, StringComparer.Ordinal).Select(s => s.OfferId + ":" + string.Join(",", s.Semesters.Order()))
                 .SequenceEqual(original.Selections.OrderBy(s => s.OfferId, StringComparer.Ordinal).Select(s => s.OfferId + ":" + string.Join(",", s.Semesters.Order())))
             || !draft.PlannedOralSubjects.SequenceEqual(original.PlannedOralSubjects);
@@ -244,6 +288,7 @@ public sealed partial class TeacherWindow
                 feedback.Children.Add(new Border { Name = name, Background = background, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6), Child = list });
             }
             var violations = ChoiceOverview.Violations(validation); var hints = ChoiceOverview.Hints(validation);
+            RenderComparison(total, violations.Length, hints.Length);
             Box("ChoiceViolations", "Regelverletzungen", violations, RedSoft, Red);
             Box("ChoiceHints", "Besonderheiten – von der Oberstufenberatung zu klären", hints, YellowSoft, Yellow);
             if (violations.IsEmpty && hints.IsEmpty)
@@ -253,9 +298,39 @@ public sealed partial class TeacherWindow
             if (violations.IsEmpty) force.IsChecked = false;
             closeFollowUp.IsVisible = state.RequiresReselection && violations.IsEmpty;
             var changed = Changed();
+            // The list of changes is proposed as reason as long as the field holds no own text.
+            var proposal = ChoiceChanges.ReasonProposal(original, draft, catalog);
+            if ((reason.Text ?? "") == lastProposal) reason.Text = proposal;
+            lastProposal = proposal;
             dirtyBadge.IsVisible = changed;
             save.IsEnabled = changed;
             SetInlineError(editorErrorBox, editorErrorText, null);
+        }
+
+        // Stored state against the working copy, so the left list („gespeichert“) and the editor no longer seem to contradict each other.
+        void RenderComparison(int total, int violations, int hints)
+        {
+            if (!Changed()) { comparison.Content = null; return; }
+            var storedTotal = original.Selections.Sum(s => s.Semesters.Length);
+            var table = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,90,110"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto") };
+            void Cell(int row, int column, string text, bool bold = false, IBrush? color = null)
+            {
+                var t = new TextBlock { Text = text, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, Foreground = color ?? Ink, Margin = new Thickness(0, 1, 12, 1) };
+                if (column > 0) t.HorizontalAlignment = HorizontalAlignment.Right;
+                Grid.SetRow(t, row); Grid.SetColumn(t, column); table.Children.Add(t);
+            }
+            Cell(0, 1, "Gespeichert", true, Muted); Cell(0, 2, "Bearbeitung", true, Muted);
+            Cell(1, 0, "Halbjahreskurse"); Cell(1, 1, active is null ? "–" : storedTotal.ToString()); Cell(1, 2, total.ToString(), true, total < ChoiceWorkflow.MinimumCourses ? Red : Ink);
+            Cell(2, 0, "Regelverletzungen"); Cell(2, 1, storedValidation is null ? "–" : ChoiceOverview.Violations(storedValidation).Length.ToString()); Cell(2, 2, violations.ToString(), true, violations > 0 ? Red : Ink);
+            Cell(3, 0, "Fachlich zu klären"); Cell(3, 1, storedValidation is null ? "–" : ChoiceOverview.Hints(storedValidation).Length.ToString()); Cell(3, 2, hints.ToString(), true, hints > 0 ? Yellow : Ink);
+            var box = new StackPanel { Spacing = 4 };
+            box.Children.Add(new TextBlock { Text = "Gespeicherter Stand und Bearbeitung", FontWeight = FontWeight.SemiBold, Foreground = Ink });
+            box.Children.Add(table);
+            var changes = new StackPanel { Name = "ChoiceChangeList", Spacing = 2 };
+            foreach (var line in ChoiceChanges.Describe(original, draft, catalog)) changes.Children.Add(new TextBlock { Text = "• " + line, TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = Ink });
+            box.Children.Add(new TextBlock { Text = "Änderungen", FontWeight = FontWeight.SemiBold, Foreground = Muted, FontSize = 12, Margin = new Thickness(0, 4, 0, 0) });
+            box.Children.Add(changes);
+            comparison.Content = new Border { Name = "ChoiceComparison", Background = Brush.Parse("#F4F6FB"), BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6), Child = box };
         }
 
         void Set(CourseOffer offer, IEnumerable<int> semesters)
@@ -304,7 +379,15 @@ public sealed partial class TeacherWindow
                             if (offer.Type is CourseType.Lf or CourseType.Seminar) Set(offer, box.IsChecked == true ? offer.Schedule.Select(s => s.Semester) : []);
                             else Set(offer, box.IsChecked == true ? selection.Semesters.Add(semester) : selection.Semesters.Remove(semester));
                         };
-                        Grid.SetColumn(box, h); row.Children.Add(box);
+                        var stored = original.Selections.FirstOrDefault(s => s.OfferId == selection.OfferId)?.Semesters.Contains(semester) == true;
+                        Control cell = box;
+                        if (stored != selection.Semesters.Contains(semester))
+                        {
+                            cell = new Border { Name = $"ChoiceChanged_{key}_{semester}", Background = YellowSoft, BorderBrush = Brush.Parse("#C48723"), BorderThickness = new Thickness(1),
+                                CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Center, Child = box };
+                            ToolTip.SetTip(cell, stored ? "Gegenüber dem gespeicherten Stand abgewählt." : "Gegenüber dem gespeicherten Stand neu belegt.");
+                        }
+                        Grid.SetColumn(cell, h); row.Children.Add(cell);
                     }
                     var remove = new Button { Name = "ChoiceRemove_" + key, Content = "✕", Padding = new Thickness(6, 1), MinHeight = 24, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center };
                     ToolTip.SetTip(remove, "Diesen Kurs vollständig aus der Wahl entfernen.");
@@ -312,6 +395,21 @@ public sealed partial class TeacherWindow
                         PlannedOralSubjects = [.. draft.PlannedOralSubjects.Where(o => o != selection.SubjectId || draft.Selections.Any(s => s.SubjectId == o && s.OfferId != selection.OfferId && s.Type != CourseType.Lf))] }; RenderGrid(); };
                     Grid.SetColumn(remove, 5); row.Children.Add(remove);
                     gridHost.Children.Add(new Border { BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = row });
+                }
+                // Courses of the stored state that the working copy no longer contains: visible and restorable.
+                foreach (var removed in original.Selections.Where(o => (o.Type == CourseType.Lf) == group.Lf && !draft.Selections.Any(s => s.OfferId == o.OfferId))
+                    .OrderBy(s => SubjectName(s.SubjectId), StringComparer.CurrentCulture))
+                {
+                    var key = removed.OfferId.Replace('-', '_');
+                    var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), MinHeight = 30 };
+                    var label = new TextBlock { Name = "ChoiceRemoved_" + key, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Foreground = Muted,
+                        TextDecorations = TextDecorations.Strikethrough, Text = OfferLabel(removed.OfferId) + $" ({string.Join(", ", removed.Semesters.Select(h => "HJ " + h))})" };
+                    row.Children.Add(label);
+                    var restore = new Button { Name = "ChoiceRestore_" + key, Content = "↺ wiederherstellen", Padding = new Thickness(6, 1), MinHeight = 24, FontSize = 12 };
+                    ToolTip.SetTip(restore, "Diesen Kurs wie im gespeicherten Stand wieder aufnehmen.");
+                    restore.Click += (_, _) => { draft = draft with { Selections = [.. draft.Selections.Where(s => s.OfferId != removed.OfferId), removed] }; RenderGrid(); };
+                    Grid.SetColumn(restore, 1); row.Children.Add(restore);
+                    gridHost.Children.Add(new Border { Background = YellowSoft, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(4, 0), Child = row });
                 }
             }
             var profile = new ProfileContext(ProfileStatus.Verified, record.Student.Prerequisites);
@@ -395,22 +493,30 @@ public sealed partial class TeacherWindow
             }
         }, "Kontrollbogen dieser Person als PDF (ohne Unterschriftenzeile).");
         print.Name = "ChoicePrint";
-        var reset = Button("Verwerfen", () => { draft = original; reason.Text = ""; reason.ClearValue(BorderBrushProperty); SetInlineError(editorErrorBox, editorErrorText, null); RenderGrid(); }, "Ungespeicherte Änderungen zurücknehmen.");
+        var reset = Button("Verwerfen", () => { draft = original; reason.Text = ""; lastProposal = ""; reason.ClearValue(BorderBrushProperty); SetInlineError(editorErrorBox, editorErrorText, null); RenderGrid(); }, "Ungespeicherte Änderungen zurücknehmen.");
         reset.Name = "ChoiceReset";
         RenderGrid();
         // Warnings first: red and yellow must be visible without scrolling.
-        panel.Children.Add(feedback); panel.Children.Add(gridHost);
-        panel.Children.Add(reason); panel.Children.Add(force); panel.Children.Add(closeFollowUp); panel.Children.Add(editorErrorBox);
+        panel.Children.Add(comparison); panel.Children.Add(feedback); panel.Children.Add(gridHost);
+        // Reason and save stay visible at the bottom, however long the grid is.
+        var footer = new StackPanel { Name = "ChoiceSaveBar", Spacing = 6, Margin = new Thickness(4, 8, 8, 0) };
+        reason.AcceptsReturn = false; ToolTip.SetTip(reason, "Wird mit der Liste der Änderungen vorbelegt, solange Sie keinen eigenen Text eingeben.");
+        footer.Children.Add(reason); footer.Children.Add(force); footer.Children.Add(closeFollowUp); footer.Children.Add(editorErrorBox);
         var buttons = new WrapPanel { Orientation = Orientation.Horizontal };
         foreach (var button in new[] { Primary(save), reset, print }) { button.Margin = new Thickness(0, 0, 8, 6); buttons.Children.Add(button); }
-        panel.Children.Add(buttons);
-        var view = new Border { BorderBrush = Line, BorderThickness = new Thickness(1, 0, 0, 0), Padding = new Thickness(12, 0, 0, 0), Child = new ScrollViewer { Content = panel } };
+        footer.Children.Add(buttons);
+        var layout = new DockPanel();
+        var footerBorder = new Border { BorderBrush = Line, BorderThickness = new Thickness(0, 1, 0, 0), Background = Brushes.White, Child = footer };
+        DockPanel.SetDock(footerBorder, Dock.Bottom); layout.Children.Add(footerBorder);
+        layout.Children.Add(new ScrollViewer { Content = panel });
+        var view = new Border { BorderBrush = Line, BorderThickness = new Thickness(1, 0, 0, 0), Padding = new Thickness(12, 0, 0, 0), Child = layout };
         bool TrySave()
         {
             try { SaveEdits(); return true; }
             catch (Exception ex) { SetError(ex.Message); return false; }
         }
-        return new ChoiceEditor(id, record.Student.DisplayName, view, () => Changed() || !string.IsNullOrWhiteSpace(reason.Text), TrySave);
+        // A reason that only repeats the proposal is no own input; the changes themselves count.
+        return new ChoiceEditor(id, record.Student.DisplayName, view, () => Changed() || !string.IsNullOrWhiteSpace(reason.Text) && reason.Text != lastProposal, TrySave, UpdateNavigation);
     }
 
     /// <summary>

@@ -39,7 +39,7 @@ public sealed partial class TeacherWindow
         peopleCard.Children.Add(Button("Schülerbestand", () => ShowPage("people"), "Einzelne Personen öffnen und Stammdaten, Vorbildung oder Historie bearbeiten."));
         panel.Children.Add(SubtleCard(peopleCard, 14));
 
-        panel.Children.Add(new TextBlock { Text = "Nach dem Einsammeln läuft alles im Lehrerprogramm: unter „Kurswahlen“ prüfen, ändern und drucken, unter „Kursplanung“ Wahlzahlen ansehen und Kurse streichen.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 13 });
+        panel.Children.Add(new TextBlock { Text = "Nach dem Einsammeln läuft alles im Lehrerprogramm: unter „Kurswahlen bearbeiten“ prüfen, ändern und drucken, unter „Kursplanung“ Wahlzahlen ansehen und Kurse streichen.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 13 });
         pageHost.Content = Scroll(panel); UpdateVisualNavigation(); UpdateWorkflowProgress();
     }
 

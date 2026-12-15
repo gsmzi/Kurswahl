@@ -31,6 +31,13 @@ public sealed class ChoicePageTests
                 bool Exists<T>(string name) where T : Control => All<T>().Any(c => c.Name == name);
                 void Click(string label) { All<Button>().Single(b => b.Content?.ToString() == label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); window.UpdateLayout(); }
                 void ClickNamed(string name) { Named<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); window.UpdateLayout(); }
+                // The printouts sit in the menu „Drucken und exportieren“.
+                void ClickPrint(string name)
+                {
+                    var menu = (MenuFlyout)Named<Button>("PrintMenu").Flyout!;
+                    menu.Items.OfType<MenuItem>().Single(i => i.Name == name).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+                }
                 bool Failed() => All<TextBlock>().Any(t => t.Text?.Contains("Vorgang nicht abgeschlossen") == true);
                 void Capture(string name)
                 {
@@ -40,7 +47,7 @@ public sealed class ChoicePageTests
                 }
                 int Rows() => Named<StackPanel>("ResultRows").Children.OfType<Border>().Count();
 
-                Click("Kurswahlen");
+                Click("Kurswahlen bearbeiten");
                 Assert.Equal(80, Rows());
                 Capture("kurswahlen-liste");
                 // Former classes are part of the stock: four classes of twenty.
@@ -56,7 +63,7 @@ public sealed class ChoicePageTests
                 Named<ComboBox>("ResultsSemesterFilter").SelectedIndex = 3; window.UpdateLayout();
                 Assert.Equal(0, Rows());
                 Named<ComboBox>("ResultsSemesterFilter").SelectedIndex = 0; course.SelectedIndex = 0; window.UpdateLayout();
-                foreach (var print in new[] { "PrintOverview", "PrintControlSheets", "PrintCourseLists" }) { ClickNamed(print); Assert.False(Failed(), print); }
+                foreach (var print in new[] { "PrintOverview", "PrintControlSheets", "PrintCourseLists" }) { ClickPrint(print); Assert.False(Failed(), print); }
 
                 // Open one pupil: the grid shows the choice; removing history is a rule violation (red), not a silent change.
                 ClickNamed("ResultOpen_demo-001");
@@ -78,7 +85,7 @@ public sealed class ChoicePageTests
                 // The pupil now shows up under "Nachwahl offen" and "Unvollständige Kurswahl"; the re-election sheet can be printed.
                 Named<ComboBox>("ResultsStatusFilter").SelectedIndex = (int)ChoiceStateFilter.ReselectionOpen; window.UpdateLayout();
                 Assert.Equal(1, Rows());
-                ClickNamed("PrintReselections"); Assert.DoesNotContain(All<TextBlock>(), t => t.Text?.Contains("keine Nachwahl offen") == true);
+                ClickPrint("PrintReselections"); Assert.DoesNotContain(All<TextBlock>(), t => t.Text?.Contains("keine Nachwahl offen") == true);
                 Named<ComboBox>("ResultsStatusFilter").SelectedIndex = (int)ChoiceStateFilter.Incomplete; window.UpdateLayout();
                 Assert.Equal(1, Rows());
                 // Enter the re-election directly: add history again, save, the re-election is closed.
@@ -103,7 +110,7 @@ public sealed class ChoicePageTests
                 ClickNamed("CancelConfirm");
                 Assert.False(Failed());
                 Assert.False(Exists<Button>("CancelOffer_PSY_WF"));
-                Click("Kurswahlen");
+                Click("Kurswahlen bearbeiten");
                 Assert.DoesNotContain(Named<ComboBox>("ResultsCourseFilter").Items.Cast<object>(), i => i.ToString() == "Psychologie Wahlfach");
             }
             finally { window.Close(); }
@@ -151,7 +158,7 @@ public sealed class ChoicePageTests
                 window.Show(); window.UpdateLayout();
                 IEnumerable<T> All<T>() where T : Control => window.GetLogicalDescendants().OfType<T>().Distinct();
                 T Named<T>(string name) where T : Control => All<T>().Single(c => c.Name == name);
-                All<Button>().Single(b => b.Content?.ToString() == "Kurswahlen").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                All<Button>().Single(b => b.Content?.ToString() == "Kurswahlen bearbeiten").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 window.UpdateLayout();
 
                 Named<Button>("ResultOpen_demo-001").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

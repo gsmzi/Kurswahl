@@ -170,8 +170,8 @@ public sealed partial class TeacherWindow
         if (workspace?.Active?.Step == YearSetupStep.Complete)
         {
             navigation.Children.Add(Button("Übersicht", Leaving(() => ShowPage("start")), "Startseite mit dem nächsten empfohlenen Arbeitsschritt und den wichtigsten Zahlen des Jahrgangs."));
-            navigation.Children.Add(Button("Wahl", Leaving(ShowElection), "Wahl vorbereiten und durchführen: Fächer, Schülerliste, Schülerbestand, Schülerdateien verteilen, Kurswahlen einsammeln."));
-            navigation.Children.Add(Button("Kurswahlen", ShowResults, "Alle Kurswahlen filtern, einzeln ansehen und ändern, Abgänger markieren, Kontrollbögen, Kurslisten und Nachwahlbögen drucken."));
+            navigation.Children.Add(Button("Wahl organisieren", Leaving(ShowElection), "Wahl vorbereiten und durchführen: Fächer, Schülerliste, Schülerbestand, Schülerdateien verteilen, Kurswahlen einsammeln."));
+            navigation.Children.Add(Button("Kurswahlen bearbeiten", ShowResults, "Alle Kurswahlen filtern, einzeln ansehen und ändern, Abgänger markieren, Kontrollbögen, Kurslisten und Nachwahlbögen drucken."));
             navigation.Children.Add(Button("Kursplanung", Leaving(ShowPlanning), "Wahlzahlen je Fach und Halbjahr, Planungsstände sichern, Kursstreichungen simulieren und Nachwahlbögen erstellen."));
             navigation.Children.Add(Button("ASV-Abgleich", Leaving(ShowReconciliation), "ASV-Export „zz Kursstufe Fächerwahl“ einlesen und Deckungsgleichheit prüfen."));
         }
@@ -453,12 +453,13 @@ public sealed partial class TeacherWindow
         var nextButton = Primary(Button(action, () => ShowPage(target))); nextButton.Name = "NextTask"; nextButton.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(nextButton, 1); primary.Children.Add(nextButton);
         var nextCard = Surface(primary, 18); nextCard.Background = HighlightAccent; nextCard.BorderBrush = Accent; dashboardPanel.Children.Add(nextCard);
+        dashboardPanel.Children.Add(WorkList(summary));
         dashboardPanel.Children.Add(SummaryCards(summary));
-        dashboardPanel.Children.Add(new TextBlock { Text = $"Offene Nachwahlen: {summary.Reselections} · Neue Kurswahlen werden bei geöffneter App alle 60 Sekunden eingelesen. Kacheln oben anklicken zum Öffnen.", Foreground = Muted, TextWrapping = TextWrapping.Wrap });
+        dashboardPanel.Children.Add(new TextBlock { Text = "Neue Kurswahlen werden bei geöffneter App alle 60 Sekunden eingelesen. Kacheln und Einträge anklicken zum Öffnen.", Foreground = Muted, TextWrapping = TextWrapping.Wrap });
         dashboardPanel.Children.Add(new TextBlock { Text = "Weitere Aufgaben", FontWeight = FontWeight.SemiBold });
         var tasks = new WrapPanel { Orientation = Orientation.Horizontal };
         foreach (var task in new[] {
-            Button("Wahl organisieren", ShowElection, "Schülerliste, Schülerdateien und Wahleingang verwalten."),
+            Button("Schülerliste und Wahleingang", ShowElection, "Schülerliste, Schülerdateien und Wahleingang verwalten."),
             Button("Schülerbestand und Sonderfälle", () => ShowPage("people"), "Einzelne Personen öffnen: Vorbildung, Nachwahl, Lehreränderung und Historie."),
             Button("Kurswahlen prüfen und ändern", ShowResults, "Alle Wahlen filtern, einzeln ändern und drucken."),
             Button("Kursplanung öffnen", ShowPlanning, "Wahlzahlen auswerten und Kursstreichungen simulieren."),

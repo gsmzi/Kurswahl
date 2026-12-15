@@ -68,7 +68,7 @@ public sealed class DemoWorkspaceTests
                 window.Show(); window.UpdateLayout();
                 void Click(string label) { window.GetLogicalDescendants().OfType<Button>().Distinct().Single(b => b.Content?.ToString() == label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); window.UpdateLayout(); }
                 T Control<T>(string name) where T : Avalonia.Controls.Control => window.GetLogicalDescendants().OfType<T>().Distinct().Single(c => c.Name == name);
-                Click("Wahl"); Assert.True(Control<StackPanel>("WorkflowProgress").IsVisible);
+                Click("Wahl organisieren"); Assert.True(Control<StackPanel>("WorkflowProgress").IsVisible);
                 Click("Kursplanung"); Assert.False(Control<StackPanel>("WorkflowProgress").IsVisible);
                 window.UpdateLayout();
                 Assert.Contains(window.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text?.Contains("80 Personen") == true);
@@ -88,7 +88,7 @@ public sealed class DemoWorkspaceTests
                     using var frame = window.CaptureRenderedFrame(); Assert.NotNull(frame); frame.Save(Path.Combine(narrowScreenshots, "demo-80-analysis-narrow.png"));
                 }
                 window.Width = 1400; window.Height = 900; window.UpdateLayout();
-                Click("Kurswahlen"); Assert.False(Control<StackPanel>("WorkflowProgress").IsVisible);
+                Click("Kurswahlen bearbeiten"); Assert.False(Control<StackPanel>("WorkflowProgress").IsVisible);
                 Assert.Equal(80, Control<StackPanel>("ResultRows").Children.Count);
                 Assert.DoesNotContain(window.GetLogicalDescendants().OfType<ComboBox>(), c => c.Name == "PrereqImp");
                 Control<ComboBox>("ResultDeparture_demo-002").SelectedIndex = 2;
@@ -106,9 +106,9 @@ public sealed class DemoWorkspaceTests
                 {
                     using var frame = window.CaptureRenderedFrame(); Assert.NotNull(frame); frame.Save(Path.Combine(impactScreenshots, "streichung-vorschau.png"));
                 }
-                Click("Wahl"); Click("Schülerdateien verteilen");
+                Click("Wahl organisieren"); Click("Schülerdateien verteilen");
                 Assert.Contains(window.GetLogicalDescendants().OfType<Button>(), b => b.Content?.ToString() == "Stand für pädagogisches Netz speichern …");
-                Click("Wahl"); Click("Kurswahlen einsammeln");
+                Click("Wahl organisieren"); Click("Kurswahlen einsammeln");
                 Assert.Contains(window.GetLogicalDescendants().OfType<Button>(), b => b.Content?.ToString() == "Stand für Verwaltungsnetz speichern …");
             }
             finally { window.Close(); }

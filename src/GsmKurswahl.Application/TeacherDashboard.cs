@@ -4,7 +4,7 @@ using GsmKurswahl.Domain;
 namespace GsmKurswahl.Application;
 
 public sealed record TeacherDashboard(int Students, int UnconfirmedMappings, int ProfilesToIssue,
-    int ProfilesToDeliver, int Delivered, int Choices, int Reselections, int Reviews);
+    int ProfilesToDeliver, int Delivered, int Choices, int Reselections, int Reviews, int Violations = 0);
 public static class TeacherDashboardBuilder
 {
     public static TeacherDashboard Build(IAdministrationStore store, TeacherSession session)
@@ -29,6 +29,7 @@ public static class TeacherDashboardBuilder
             else deliver++;
         }
         return new(states.Length, states.Count(s => !s.Record.MappingConfirmed), issue, deliver, delivered,
-            states.Count(s => s.Active is not null), states.Count(s => s.RequiresReselection), states.Count(s => s.Validation?.Status == ReviewStatus.NeedsReview));
+            states.Count(s => s.Active is not null), states.Count(s => s.RequiresReselection), states.Count(s => s.Validation?.Status == ReviewStatus.NeedsReview),
+            states.Count(s => s.Active is not null && s.Validation?.Status == ReviewStatus.Invalid));
     }
 }

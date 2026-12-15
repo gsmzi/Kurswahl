@@ -315,8 +315,8 @@ public sealed partial class TeacherWindow
             button.Classes.Add("nav");
             var selected = button.Content?.ToString() switch
             {
-                "Übersicht" => visiblePage == "start", "Wahl" => visiblePage is "wahl" or "offer" or "import" or "profiles" or "collection" or "people",
-                "Kurswahlen" => visiblePage == "results",
+                "Übersicht" => visiblePage == "start", "Wahl organisieren" => visiblePage is "wahl" or "offer" or "import" or "profiles" or "collection" or "people",
+                "Kurswahlen bearbeiten" => visiblePage == "results",
                 "Kursplanung" => visiblePage == "planning",
                 "ASV-Abgleich" => visiblePage == "asv",
                 "Jahrgang verwalten" => visiblePage is "manage" or "catalog", "Einstellungen" => visiblePage == "settings",
@@ -377,23 +377,17 @@ public sealed partial class TeacherWindow
     }
     private Control SummaryCards(TeacherDashboard summary)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*") };
+        // Key figures only; everything that needs action is in the work list below.
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*") };
         (string Value, string Label, string Tip, Action Open)[] values = [
             (summary.Students.ToString(), "Schüler im Jahrgang", "Gesamtzahl der für diesen Abiturjahrgang im Lehrerbestand gespeicherten Personen.", () => ShowPage("people")),
             ($"{summary.Delivered} / {summary.Students}", "Profile zugestellt", "Anzahl der Personen, deren aktuelles persönliches Profil (profil.json) und Fachangebot erfolgreich im Wahlordner abgelegt wurden.", () => ShowPage("profiles")),
-            (summary.Choices.ToString(), "Wahlen eingelesen", "Anzahl der Personen, für die bereits eine Kurswahl im Lehrerbestand vorliegt.", () => { choiceFilter = new(); ShowResults(); }),
-            (summary.Reviews.ToString(), "Fachlich zu klären", "Wahlen mit offenen Vorbildungsfragen oder Sonderfällen (z. B. Sportersatz, Religion/Ethik).", () => { choiceFilter = new(State: ChoiceStateFilter.NeedsReview); ShowResults(); })];
-        if (summary.Students > 0 && summary.Choices == summary.Students)
-            values = [
-                (summary.Students.ToString(), "Schüler im Jahrgang", "Gesamtzahl der für diesen Abiturjahrgang im Lehrerbestand gespeicherten Personen.", () => ShowPage("people")),
-                (summary.Choices.ToString(), "Wahlen eingelesen", "Alle Schüler dieses Jahrgangs haben eine erfasste Kurswahl.", () => { choiceFilter = new(); ShowResults(); }),
-                (summary.Reselections.ToString(), "Offene Nachwahlen", "Schüler, die nach einer Kursstreichung oder wegen einer Regelverletzung erneut wählen müssen.", () => { choiceFilter = new(State: ChoiceStateFilter.ReselectionOpen); ShowResults(); }),
-                (summary.Reviews.ToString(), "Fachlich zu klären", "Wahlen mit offenen Vorbildungsfragen oder Sonderfällen.", () => { choiceFilter = new(State: ChoiceStateFilter.NeedsReview); ShowResults(); })];
+            ($"{summary.Choices} / {summary.Students}", "Wahlen eingelesen", "Anzahl der Personen, für die bereits eine Kurswahl im Lehrerbestand vorliegt.", () => { choiceFilter = new(); ShowResults(); })];
         for (var i = 0; i < values.Length; i++)
         {
             var entry = values[i];
             var body = new StackPanel { Spacing = 5 };
-            body.Children.Add(new TextBlock { Text = entry.Value, FontSize = 28, FontWeight = FontWeight.SemiBold, Foreground = i == 3 && summary.Reviews > 0 ? Brush.Parse("#946312") : Accent });
+            body.Children.Add(new TextBlock { Text = entry.Value, FontSize = 28, FontWeight = FontWeight.SemiBold, Foreground = Accent });
             body.Children.Add(new TextBlock { Text = entry.Label, FontSize = 12, Foreground = Muted, TextWrapping = TextWrapping.Wrap });
             var card = Surface(body); card.Margin = new Thickness(i == 0 ? 0 : 8, 0, 0, 0);
             card.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
@@ -403,5 +397,37 @@ public sealed partial class TeacherWindow
             Grid.SetColumn(card, i); grid.Children.Add(card);
         }
         return grid;
+    }
+
+    /// <summary>
+    /// „Heute zu erledigen“: open tasks with their number; a click opens the matching filtered view. Counts come from the
+    /// dashboard and the import review; no rule of its own.
+    /// </summary>
+    private Control WorkList(TeacherDashboard summary)
+    {
+        var incomplete = session is null || store is null ? 0 : store.Students().Where(s => s.Student.GraduationYear == session.Catalog.GraduationYear)
+            .Count(s => ReviewLine(s).Gaps.Any(g => g != "Wahlordner"));
+        (string Name, int Count, string Label, string Tip, Action Open)[] items = [
+            ("WorkMissingChoices", summary.Students - summary.Choices, "Fehlende Kurswahlen", "Personen ohne erfasste Kurswahl.", () => { choiceFilter = new(State: ChoiceStateFilter.WithoutChoice); ShowResults(); }),
+            ("WorkViolations", summary.Violations, "Regelverletzungen", "Kurswahlen mit mindestens einer Regelverletzung (rot).", () => { choiceFilter = new(State: ChoiceStateFilter.Violation); ShowResults(); }),
+            ("WorkReviews", summary.Reviews, "Fachlich zu klären", "Wahlen mit offenen Vorbildungsfragen oder Sonderfällen (z. B. Sportersatz, Religion/Ethik).", () => { choiceFilter = new(State: ChoiceStateFilter.NeedsReview); ShowResults(); }),
+            ("WorkReselections", summary.Reselections, "Offene Nachwahlen", "Schüler, die nach einer Kursstreichung oder wegen einer Regelverletzung erneut wählen müssen.", () => { choiceFilter = new(State: ChoiceStateFilter.ReselectionOpen); ShowResults(); }),
+            ("WorkIncompleteRecords", incomplete, "Unvollständige Stammdaten", "Datensätze mit unbekannter Vorbildung (Profil, bilingual, Religion/Ethik, Sprachen, Brückenkurs).", OpenImportReviewIncomplete)];
+        var list = new StackPanel { Name = "WorkList", Spacing = 0 };
+        list.Children.Add(new TextBlock { Text = "Heute zu erledigen", FontSize = 17, FontWeight = FontWeight.SemiBold, Foreground = Accent, Margin = new Thickness(0, 0, 0, 6) });
+        foreach (var item in items)
+        {
+            var open = item.Count > 0;
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,70,Auto"), MinHeight = 34 };
+            row.Children.Add(new TextBlock { Text = item.Label, VerticalAlignment = VerticalAlignment.Center, Foreground = open ? Ink : Muted });
+            var count = new TextBlock { Name = item.Name + "Count", Text = open ? item.Count.ToString() : "✓ 0", FontSize = 18, FontWeight = FontWeight.SemiBold,
+                Foreground = open ? Brush.Parse("#946312") : SuccessInk, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
+            Grid.SetColumn(count, 1); row.Children.Add(count);
+            var button = Compact(Button("Anzeigen →", item.Open, item.Tip)); button.Name = item.Name; button.IsEnabled = open; button.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(button, 2); row.Children.Add(button);
+            ToolTip.SetTip(row, item.Tip);
+            list.Children.Add(new Border { BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 2), Child = row });
+        }
+        return Surface(list, 16);
     }
 }

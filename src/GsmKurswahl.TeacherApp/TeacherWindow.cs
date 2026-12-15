@@ -101,8 +101,8 @@ public sealed partial class TeacherWindow : Window
             "3 · Schülerliste (Excel/CSV aus Klasse 10) im Verwaltungsnetz einlesen: Namen, Klassen und Vorbildung.",
             "4 · Wechsel ins pädagogische Netz & Schülerdateien verteilen: Im Verwaltungsnetz ein Paket inkl. Programm (.zip) speichern, im pädagogischen Netz vollständig im persönlichen Laufwerk (U:) entpacken, über „Lehrerprogramm starten.cmd“ öffnen und Profile + Fachangebot auf das Schülerlaufwerk verteilen.",
             "5 · Schüler wählen im pädagogischen Netz im Schülerprogramm. Das dortige Lehrerprogramm sammelt die Wahlen automatisch ein.",
-            "6 · Im pädagogischen Netz abschließend einsammeln, Rück-Transportdatei (.gsm-transfer) für das Verwaltungsnetz sichern und dort öffnen. Sobald die Datei sicher im Verwaltungsnetz angekommen und geöffnet ist, Programm und Arbeitsstand im pädagogischen Netz vollständig löschen. Ab dann läuft alles wieder im Verwaltungsnetz (unter „Kurswahlen“ prüfen, filtern, ändern, Abgänger markieren und drucken).",
-            "7 · Kursplanung: Wahlzahlen ansehen; kommt ein Kurs nicht zustande, über das ✕ neben der Wahlzahl streichen. Nachwahl unter „Kurswahlen“ direkt eintragen oder Nachwahlbögen drucken.",
+            "6 · Im pädagogischen Netz abschließend einsammeln, Rück-Transportdatei (.gsm-transfer) für das Verwaltungsnetz sichern und dort öffnen. Sobald die Datei sicher im Verwaltungsnetz angekommen und geöffnet ist, Programm und Arbeitsstand im pädagogischen Netz vollständig löschen. Ab dann läuft alles wieder im Verwaltungsnetz (unter „Kurswahlen bearbeiten“ prüfen, filtern, ändern, Abgänger markieren und drucken).",
+            "7 · Kursplanung: Wahlzahlen ansehen; kommt ein Kurs nicht zustande, über das ✕ neben der Wahlzahl streichen. Nachwahl unter „Kurswahlen bearbeiten“ direkt eintragen oder Nachwahlbögen drucken.",
             "8 · ASV-Abgleich: Den ASV-BW-Export „zz Kursstufe Fächerwahl“ einlesen und auf Deckungsgleichheit mit dem Lehrerbestand prüfen." })
         {
             stepsCard.Children.Add(Text(step));
@@ -195,12 +195,13 @@ public sealed partial class TeacherWindow : Window
         selectedStudentId = state.Record.Student.ExternalStudentId; personEditor.IsExpanded = true; detail.Children.Clear();
         var record = state.Record; var id = record.Student.ExternalStudentId;
         personEditor.Header = $"{record.Student.DisplayName} · Klasse {record.Student.ClassName}";
+        if (ImportReviewReturnBar(id) is { } returnBar) detail.Children.Add(returnBar);
         var summaryRow = new WrapPanel { Orientation = Orientation.Horizontal };
         var summary = Text($"Schüler-ID {id} · Prüfstand: {FormatStatus(state.Validation?.Status)}" + (state.RequiresReselection ? " · Nachwahl offen" : "") + (state.Record.Student.Departure == DepartureStatus.Active ? "" : " · Abgänger: " + FormatDeparture(state.Record.Student.Departure)));
         summary.Foreground = Muted; summary.Margin = new Thickness(0, 0, 12, 6); summary.VerticalAlignment = VerticalAlignment.Center;
         summaryRow.Children.Add(summary);
         var openInGrid = Compact(Button("Kurswahl im Raster bearbeiten →", () => { choiceSelectedId = id; ShowResults(); },
-            "Öffnet diese Person direkt in der komfortablen Halbjahresansicht unter „Kurswahlen“."));
+            "Öffnet diese Person direkt in der komfortablen Halbjahresansicht unter „Kurswahlen bearbeiten“."));
         openInGrid.Name = "OpenInChoiceGrid";
         summaryRow.Children.Add(openInGrid);
         detail.Children.Add(summaryRow);
@@ -394,7 +395,7 @@ public sealed partial class TeacherWindow : Window
                 Refresh(); SetStatus("Nachwahl vorgemerkt und protokolliert.", FeedbackKind.Success);
             }
             catch (Exception ex) { SetInlineError(choiceErrorBox, choiceErrorText, ex.Message); if (string.IsNullOrWhiteSpace(editReason.Text)) { editReason.BorderBrush = Brush.Parse("#A32D2D"); editReason.Focus(); } throw; }
-        }, "Markiert die Person als „Nachwahl offen“. Erscheint im Filter, auf der Übersicht und unter „Kurswahlen“.");
+        }, "Markiert die Person als „Nachwahl offen“. Erscheint im Filter, auf der Übersicht und unter „Kurswahlen bearbeiten“.");
         mark.Margin = new Thickness(0, 0, 10, 6); followRow.Children.Add(mark);
         followRow.Children.Add(Button("Nachwahl abschließen", () =>
         {
@@ -811,7 +812,7 @@ public sealed partial class TeacherWindow : Window
                 SetStatus($"Abschließendes Einsammeln: {results.Count(r => r.Status == "geräumt")} von {results.Count} Wahlordnern geräumt; übrige siehe Liste. Bitte unten die Rück-Transportdatei für das Verwaltungsnetz sichern und nach sicherer Ankunft das Programm im pädagogischen Netz löschen.", FeedbackKind.Success);
             }
             catch (Exception ex) { SetInlineError(finalErrorBox, finalErrorText, ex.Message); throw; }
-        }, "Liest zuerst alle neuen Wahlen ein; vorher können Sie jederzeit den Zwischenstand unter „Kurswahlen“ ansehen. Nach dem abschließenden Einsammeln liest das Programm die Ordner dieser Personen nicht mehr ein – Änderungen erfolgen dann nur noch im Lehrerprogramm. Danach werden je Person aktuell.json, Sicherung, Profil, Fachangebot und das verteilte Schülerprogramm entfernt – erst nachdem alle Dateien byte-genau im Lehrerbestand archiviert sind. Ordner mit offenem Konflikt oder nicht eingesammelter Wahl bleiben unverändert.");
+        }, "Liest zuerst alle neuen Wahlen ein; vorher können Sie jederzeit den Zwischenstand unter „Kurswahlen bearbeiten“ ansehen. Nach dem abschließenden Einsammeln liest das Programm die Ordner dieser Personen nicht mehr ein – Änderungen erfolgen dann nur noch im Lehrerprogramm. Danach werden je Person aktuell.json, Sicherung, Profil, Fachangebot und das verteilte Schülerprogramm entfernt – erst nachdem alle Dateien byte-genau im Lehrerbestand archiviert sind. Ordner mit offenem Konflikt oder nicht eingesammelter Wahl bleiben unverändert.");
         finalCollection.Name = "FinalCollection";
         var cleanupHint = new Border
         {

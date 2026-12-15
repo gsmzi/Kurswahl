@@ -49,7 +49,7 @@ public class TeacherWindowTests
                 window.GetLogicalDescendants().OfType<Button>().Single(b => b.Content?.ToString() == label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 window.UpdateLayout();
             }
-            Click("Wahl"); Click("Schülerbestand"); Click("Öffnen");
+            Click("Wahl organisieren"); Click("Schülerbestand"); Click("Öffnen");
             var boxes = window.GetLogicalDescendants().OfType<CheckBox>().ToArray();
             Assert.Contains(boxes, b => b.Name == "TeacherChoice_ETH_BF_1" && b.IsEnabled);
             if (grade10 is "ER" or "KR")
@@ -126,7 +126,7 @@ public class TeacherWindowTests
             window.JumpToWorkflowStep(2); window.UpdateLayout();
             Assert.Equal("Aktueller Schritt", State(2));
             Click("Später verteilen · Übersicht öffnen");
-            Assert.False(window.GetLogicalDescendants().OfType<StackPanel>().Single(p => p.Name == "WorkflowProgress").IsVisible); Capture("teacher-dashboard"); Click("Wahl"); Assert.Equal("Zustellungen offen", State(2));
+            Assert.False(window.GetLogicalDescendants().OfType<StackPanel>().Single(p => p.Name == "WorkflowProgress").IsVisible); Capture("teacher-dashboard"); Click("Wahl organisieren"); Assert.Equal("Zustellungen offen", State(2));
             window.Width = 900; window.Height = 600; window.UpdateLayout(); Capture("teacher-compact");
             AssertLogoFits();
             var strip = window.GetLogicalDescendants().OfType<StackPanel>().Single(p => p.Name == "WorkflowProgress");
@@ -308,7 +308,7 @@ public class TeacherWindowTests
                 window.GetLogicalDescendants().OfType<Button>().Single(b => b.Content?.ToString() == label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 window.UpdateLayout();
             }
-            Click("Wahl"); Click("Schülerbestand");
+            Click("Wahl organisieren"); Click("Schülerbestand");
             Click("Öffnen");
             var userBox = window.GetLogicalDescendants().OfType<TextBox>().Single(t => t.Name == "StudentUsername");
             userBox.Text = "DEMO\\test2";
@@ -547,9 +547,29 @@ public class TeacherWindowTests
             var gaps = window.GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Name == "ImportReviewGaps").Text!;
             Assert.Contains("Religion/Ethik 1×", gaps);
 
-            window.GetLogicalDescendants().OfType<CheckBox>().Single(c => c.Name == "ImportReviewGapsOnly").IsChecked = true;
+            window.GetLogicalDescendants().OfType<ComboBox>().Single(c => c.Name == "ImportReviewGapFilter").SelectedIndex = 1;
             window.UpdateLayout();
             Assert.Equal(["ImportReviewRow_demo-002"], window.GetLogicalDescendants().OfType<Grid>().Where(g => g.Name?.StartsWith("ImportReviewRow_") == true).Select(g => g.Name!).ToArray());
+
+            // One missing field only; the rows scroll below a fixed header.
+            var gapFilter = window.GetLogicalDescendants().OfType<ComboBox>().Single(c => c.Name == "ImportReviewGapFilter");
+            gapFilter.SelectedItem = "Religion/Ethik unbekannt"; window.UpdateLayout();
+            Assert.Equal(["ImportReviewRow_demo-002"], window.GetLogicalDescendants().OfType<Grid>().Where(g => g.Name?.StartsWith("ImportReviewRow_") == true).Select(g => g.Name!).ToArray());
+            Assert.Same(window.GetLogicalDescendants().OfType<StackPanel>().Single(p => p.Name == "ImportReviewRows"),
+                window.GetLogicalDescendants().OfType<ScrollViewer>().Single(v => v.Name == "ImportReviewScroll").Content);
+            gapFilter.SelectedIndex = 0; window.UpdateLayout();
+
+            // Next incomplete record opens the details with a way back to the same row.
+            void ClickNamed(string name) { window.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            ClickNamed("ImportReviewNextGapInList");
+            Assert.Contains(window.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text?.Contains("Schüler-ID demo-002") == true);
+            Assert.Contains(window.GetLogicalDescendants().OfType<WrapPanel>(), p => p.Name == "ImportReviewReturnBar");
+            ClickNamed("ImportReviewNextGap");
+            Assert.Contains(window.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text?.Contains("Keine weiteren unvollständigen Datensätze") == true);
+            ClickNamed("ImportReviewBack");
+            Assert.True(expander.IsExpanded);
+            var highlighted = window.GetLogicalDescendants().OfType<Grid>().Single(g => g.Name == "ImportReviewRow_demo-002").Parent as Border;
+            Assert.NotEqual(Avalonia.Media.Brushes.Transparent, highlighted!.Background);
         }
         finally { window.Close(); if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
@@ -661,7 +681,7 @@ public class TeacherWindowTests
                 window.GetLogicalDescendants().OfType<Button>().Single(b => b.Content?.ToString() == label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 window.UpdateLayout();
             }
-            Click("Wahl"); Click("Schülerbestand"); Click("Öffnen");
+            Click("Wahl organisieren"); Click("Schülerbestand"); Click("Öffnen");
 
             var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
             var store = (IAdministrationStore)typeof(TeacherWindow).GetField("store", flags)!.GetValue(window)!;
@@ -731,7 +751,7 @@ public class TeacherWindowTests
             var alertBanner = Named<Border>("AlertBanner");
 
             // Student details: inline errors + banner + stale error clearing + RestoreReason + no broken tab reference
-            Click("Wahl");
+            Click("Wahl organisieren");
             Click("Schülerbestand");
             All<Button>().First(b => b.Content?.ToString() == "Öffnen").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.UpdateLayout();
@@ -744,7 +764,7 @@ public class TeacherWindowTests
             Assert.True(alertBanner.IsVisible);
 
             // Navigating to another page clears stale error banners
-            Click("Kurswahlen");
+            Click("Kurswahlen bearbeiten");
             Assert.False(alertBanner.IsVisible);
 
             // Choices: filter reset & inline reason validation on save
@@ -850,7 +870,7 @@ public class TeacherWindowTests
             }
             string EditorTitle() => Named<TextBlock>("ChoiceEditorTitle").Text ?? "";
 
-            Click("Kurswahlen");
+            Click("Kurswahlen bearbeiten");
             ClickNamed("ResultOpen_demo-001");
             ClickNamed("ChoiceRemove_BIO_LF");
             Named<TextBox>("ChoiceReason").Text = "Synthetische Änderung";
@@ -897,7 +917,7 @@ public class TeacherWindowTests
             Assert.Contains(All<Expander>(), e => e.Name == "PlanningLegend");
 
             // Closing the window with unsaved changes asks as well; cancel keeps it open.
-            Click("Kurswahlen");
+            Click("Kurswahlen bearbeiten");
             ClickNamed("ResultOpen_demo-001");
             Named<TextBox>("ChoiceReason").Text = "Noch nicht gespeichert";
             Settle();
@@ -915,6 +935,175 @@ public class TeacherWindowTests
         {
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             if (!closed) { foreach (var owned in window.OwnedWindows.ToArray()) owned.Close(); window.Close(); }
+            try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); } catch { }
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void ChoiceEditorComparesWithStoredStateProposesReasonAndSteps()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gsm-choice-compare-ui-" + Guid.NewGuid());
+        var workspace = new TeacherWorkspace(root);
+        workspace.Create(TestData.WorkflowCatalog, "demo-beratung");
+        workspace.Update(workspace.Active! with { Step = YearSetupStep.Complete });
+        using (var db = workspace.OpenActive())
+        {
+            db.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-001", "Demo Eins", "10a", 2029, DepartureStatus.Active, PriorEducation.Unknown),
+                "", "10a/Eins.Demo", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
+            db.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-002", "Demo Zwei", "10b", 2029, DepartureStatus.Active, PriorEducation.Unknown),
+                "", "10b/Zwei.Demo", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
+            new GsmKurswahl.Application.TeacherSession(db, TestData.WorkflowCatalog, "demo-beratung").Save(TestData.Choice with
+            {
+                Selections = [TestData.Select(TestData.WorkflowCatalog.Offers.Single(o => o.Id == "D-LF")), TestData.Select(TestData.WorkflowCatalog.Offers.Single(o => o.Id == "BIO-LF"))]
+            }, null, RevisionSource.TeacherEdit, "Synthetischer Ausgangsstand");
+        }
+        var window = new TeacherWindow(root) { Width = 1400, Height = 900 };
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            IEnumerable<T> All<T>() where T : Control => window.GetLogicalDescendants().OfType<T>().Distinct();
+            T Named<T>(string name) where T : Control => All<T>().Single(c => c.Name == name);
+            bool Exists(string name) => All<Control>().Any(c => c.Name == name);
+            void Settle() { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            void ClickNamed(string name) { Named<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Settle(); }
+            string Changes() => string.Join("|", Named<StackPanel>("ChoiceChangeList").Children.OfType<TextBlock>().Select(t => t.Text));
+
+            All<Button>().Single(b => b.Content?.ToString() == "Kurswahlen bearbeiten").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Settle();
+            ClickNamed("ResultOpen_demo-001");
+            Assert.True(Exists("ChoiceSaveBar"));
+            Assert.False(Exists("ChoiceComparison"));
+            Assert.True(string.IsNullOrEmpty(Named<TextBox>("ChoiceReason").Text));
+
+            // Removing a course: comparison, change list, reason proposal and a restorable crossed-out row.
+            ClickNamed("ChoiceRemove_BIO_LF");
+            Assert.True(Exists("ChoiceComparison"));
+            Assert.Equal("• BIO LF entfernt", Changes());
+            Assert.Equal("BIO LF entfernt", Named<TextBox>("ChoiceReason").Text);
+            Assert.True(Exists("ChoiceRemoved_BIO_LF"));
+            ClickNamed("ChoiceRestore_BIO_LF");
+            Assert.False(Exists("ChoiceComparison"));
+            Assert.True(string.IsNullOrEmpty(Named<TextBox>("ChoiceReason").Text));
+            Assert.False(Named<Border>("ChoiceDirtyBadge").IsVisible);
+
+            // Adding a course marks its semesters as changed; an own reason is not overwritten.
+            var add = Named<ComboBox>("ChoiceAdd");
+            add.SelectedItem = add.Items.Cast<object>().First(i => i.ToString()!.StartsWith("CH BF")); Settle();
+            Assert.True(Exists("ChoiceChanged_CH_BF_1"));
+            Assert.False(Exists("ChoiceChanged_D_LF_1"));
+            Assert.Equal("CH BF hinzugefügt (HJ 1–4)", Named<TextBox>("ChoiceReason").Text);
+            Named<TextBox>("ChoiceReason").Text = "Eigene Begründung"; Settle();
+            add = Named<ComboBox>("ChoiceAdd");
+            add.SelectedItem = add.Items.Cast<object>().First(i => i.ToString()!.StartsWith("MU BF")); Settle();
+            Assert.Equal("Eigene Begründung", Named<TextBox>("ChoiceReason").Text);
+            Assert.Equal("• CH BF hinzugefügt (HJ 1–4)|• MU BF hinzugefügt (HJ 1–4)", Changes());
+            ClickNamed("ChoiceReset");
+            Assert.False(Exists("ChoiceComparison"));
+
+            // Previous/next follow the shown list.
+            Assert.False(Named<Button>("ChoicePrevious").IsEnabled);
+            ClickNamed("ChoiceNext");
+            Assert.Contains("Demo Zwei", Named<TextBlock>("ChoiceEditorTitle").Text);
+            Assert.False(Named<Button>("ChoiceNext").IsEnabled);
+            ClickNamed("ChoicePrevious");
+            Assert.Contains("Demo Eins", Named<TextBlock>("ChoiceEditorTitle").Text);
+
+            // The list can be hidden for more room and shown again.
+            ClickNamed("ChoiceToggleList");
+            Assert.False(Named<StackPanel>("ResultRows").IsEffectivelyVisible);
+            ClickNamed("ChoiceToggleList");
+            Assert.True(Named<StackPanel>("ResultRows").IsEffectivelyVisible);
+        }
+        finally
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            window.Close();
+            try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); } catch { }
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void ImportReviewTreatsMissingFolderOfAbroadPupilsAsExpected()
+    {
+        StudentRecord Record(string id, string className, string home) => new(SchemaVersions.StudentRecord,
+            new(Guid.NewGuid(), id, "Demo " + id, className, 2029, DepartureStatus.Active, PriorEducation.Unknown), "", home, home.Length > 0, 1, "demo-beratung", DateTimeOffset.UtcNow, null);
+        var abroad = TeacherWindow.ReviewLine(Record("demo-001", "Auslandsaufenthalt", ""));
+        var regular = TeacherWindow.ReviewLine(Record("demo-002", "10a", ""));
+        Assert.DoesNotContain("Wahlordner", abroad.Gaps);
+        Assert.Contains("Ausland", abroad.Folder);
+        Assert.Contains("Wahlordner", regular.Gaps);
+        Assert.Contains("Religion/Ethik", abroad.Gaps);
+    }
+
+    [AvaloniaFact]
+    public void OverviewWorkListOpensFilteredViewsAndPrintoutsSitInOneMenu()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gsm-worklist-ui-" + Guid.NewGuid());
+        var workspace = new TeacherWorkspace(root);
+        workspace.Create(TestData.WorkflowCatalog, "demo-beratung");
+        workspace.Update(workspace.Active! with { Step = YearSetupStep.Complete });
+        using (var db = workspace.OpenActive())
+        {
+            db.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-001", "Demo Eins", "10a", 2029, DepartureStatus.Active, PriorEducation.Unknown),
+                "", "10a/Eins.Demo", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
+            db.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-002", "Demo Zwei", "10b", 2029, DepartureStatus.Active, PriorEducation.Unknown),
+                "", "10b/Zwei.Demo", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
+            new GsmKurswahl.Application.TeacherSession(db, TestData.WorkflowCatalog, "demo-beratung").Save(TestData.Choice with
+            {
+                Selections = [TestData.Select(TestData.WorkflowCatalog.Offers.Single(o => o.Id == "D-LF"))]
+            }, null, RevisionSource.TeacherEdit, "Synthetischer Ausgangsstand mit nur einem Leistungsfach");
+        }
+        var window = new TeacherWindow(root) { Width = 1400, Height = 900 };
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            IEnumerable<T> All<T>() where T : Control => window.GetLogicalDescendants().OfType<T>().Distinct();
+            T Named<T>(string name) where T : Control => All<T>().Single(c => c.Name == name);
+            void Settle() { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            void Click(string label) { All<Button>().Single(b => b.Content?.ToString() == label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Settle(); }
+            void ClickNamed(string name) { Named<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Settle(); }
+            int Rows() => Named<StackPanel>("ResultRows").Children.OfType<Border>().Count();
+
+            // Navigation names say what the pages are for.
+            Assert.Contains(All<Button>(), b => b.Content?.ToString() == "Wahl organisieren");
+            Assert.Contains(All<Button>(), b => b.Content?.ToString() == "Kurswahlen bearbeiten");
+            Assert.DoesNotContain(All<Button>(), b => b.Content?.ToString() is "Wahl" or "Kurswahlen");
+
+            Assert.Equal("1", Named<TextBlock>("WorkMissingChoicesCount").Text);
+            Assert.Equal("1", Named<TextBlock>("WorkViolationsCount").Text);
+            // A rule violation opens a re-election, so it shows up there as well.
+            Assert.Equal("1", Named<TextBlock>("WorkReselectionsCount").Text);
+            // Nothing to do: shown as done, nothing to open.
+            Assert.Equal("✓ 0", Named<TextBlock>("WorkReviewsCount").Text);
+            Assert.False(Named<Button>("WorkReviews").IsEnabled);
+            Assert.Equal("2", Named<TextBlock>("WorkIncompleteRecordsCount").Text);
+
+            ClickNamed("WorkMissingChoices");
+            Assert.Equal((int)GsmKurswahl.Application.ChoiceStateFilter.WithoutChoice, Named<ComboBox>("ResultsStatusFilter").SelectedIndex);
+            Assert.Equal(1, Rows());
+            Assert.True(Named<Button>("ResultOpen_demo-002").IsVisible);
+            Assert.True(Named<Button>("PrintMenu").IsVisible);
+            var menu = (MenuFlyout)Named<Button>("PrintMenu").Flyout!;
+            Assert.Equal(["PrintOverview", "PrintControlSheets", "PrintCourseLists", "PrintReselections"], menu.Items.OfType<MenuItem>().Select(i => i.Name!).ToArray());
+            Assert.DoesNotContain(All<Button>(), b => b.Name == "PrintOverview");
+
+            Click("Übersicht");
+            ClickNamed("WorkViolations");
+            Assert.Equal((int)GsmKurswahl.Application.ChoiceStateFilter.Violation, Named<ComboBox>("ResultsStatusFilter").SelectedIndex);
+            Assert.Equal(1, Rows());
+            Assert.True(Named<Button>("ResultOpen_demo-001").IsVisible);
+
+            Click("Übersicht");
+            ClickNamed("WorkIncompleteRecords");
+            Assert.True(Named<Expander>("ImportReviewExpander").IsExpanded);
+            Assert.Equal(1, Named<ComboBox>("ImportReviewGapFilter").SelectedIndex);
+            Assert.Equal(2, All<Grid>().Count(g => g.Name?.StartsWith("ImportReviewRow_") == true));
+        }
+        finally
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            window.Close();
             try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); } catch { }
             if (Directory.Exists(root)) Directory.Delete(root, true);
         }
@@ -952,14 +1141,14 @@ public class TeacherWindowTests
                 w.UpdateLayout();
             }
 
-            ClickIn(sourceWindow, "Wahl");
+            ClickIn(sourceWindow, "Wahl organisieren");
             ClickIn(sourceWindow, "Schülerdateien verteilen");
             Assert.Contains(AllIn<TextBlock>(sourceWindow), t => t.Text?.Contains("im pädagogischen Netz") == true);
             Assert.True(NamedIn<Expander>(sourceWindow, "TransferOutExpander").IsExpanded);
             Assert.Contains(AllIn<Button>(sourceWindow), b => b.Name == "ExportTransferBundle");
             Assert.Contains(AllIn<Button>(sourceWindow), b => b.Content?.ToString() == "Stand für pädagogisches Netz speichern …");
 
-            ClickIn(sourceWindow, "Wahl");
+            ClickIn(sourceWindow, "Wahl organisieren");
             ClickIn(sourceWindow, "Kurswahlen einsammeln");
             var cleanupHint = NamedIn<Border>(sourceWindow, "PostCollectionCleanupHint");
             Assert.Contains(cleanupHint.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text?.Contains("löschen") == true);
