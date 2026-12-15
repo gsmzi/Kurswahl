@@ -336,8 +336,22 @@ function Start-Programm($programm, $server, [string[]]$aufgaben, [string]$erwart
     if ($adresse -and $erwartet) { Wait-Antwort $adresse $erwartet; Write-Log "Programm läuft und meldet Version $erwartet." }
 }
 
+# Läuft am Arbeitsplatz ohne Administratorrechte: kopiert das Symbol ins Benutzerprofil und legt die Verknüpfung damit auf
+# den Desktop. Nur ASCII, der Anzeigename kommt aus dem Dateinamen. Anderer Zielordner als Argument (für Tests).
+$desktopstarter = @'
+@echo off
+cls
+set "GSM_DATEI=%~f0"
+set "GSM_ZIEL=%~1"
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; try { $q=Split-Path -LiteralPath $env:GSM_DATEI; $n=[IO.Path]::GetFileNameWithoutExtension($env:GSM_DATEI) -replace ' auf den Desktop legen$',''; $z=$env:GSM_ZIEL; if (-not $z) { $z=[Environment]::GetFolderPath('Desktop') }; $o=Join-Path $env:LOCALAPPDATA 'GSM-Symbole'; [void][IO.Directory]::CreateDirectory($o); $i=Join-Path $o 'PROGRAMM.ico'; [IO.File]::Copy((Join-Path $q 'Symbole\PROGRAMM.ico'),$i,$true); $t=@([IO.File]::ReadAllLines((Join-Path $q ($n+'.url'))))+('IconFile='+$i)+'IconIndex=0'; [IO.File]::WriteAllLines((Join-Path $z ($n+'.url')),[string[]]$t,[Text.Encoding]::Default); Write-Host ('Fertig: '+$n+' liegt auf dem Desktop.') } catch { Write-Host ('Nicht angelegt: '+$_.Exception.Message); exit 1 }"
+set "GSM_CODE=%errorlevel%"
+if "%GSM_ZIEL%"=="" pause
+exit /b %GSM_CODE%
+'@
+
 # Verknüpfung zum Kopieren auf die Arbeitsplätze, im Stammordner und in der Lesefreigabe GSM-Start (nur Verknüpfungen
-# und Symbole, kein Programm, keine Daten). Die Symbole müssen dort liegen: Windows lädt sie nicht über HTTPS.
+# und Symbole, kein Programm, keine Daten). Windows zeigt bei Verknüpfungen nur Symbole von der eigenen Festplatte, weder
+# über HTTPS noch aus einer Freigabe. Deshalb gibt es dort je Serverprogramm eine Datei „… auf den Desktop legen.cmd“.
 # Serverprogramme bekommen eine .url. Die .lnk der Kurswahl legt Einrichten-Freigabe.ps1 an, hier wird sie nur kopiert.
 function Write-Verknuepfung($programm, $server) {
     $anzeige = Get-Wert $programm 'verknuepfung'
@@ -350,7 +364,6 @@ function Write-Verknuepfung($programm, $server) {
         if ($pruefadresse) {
             $datei = Join-Path $Stammordner "$anzeige.url"
             $inhalt = "[InternetShortcut]`r`nURL=$($pruefadresse -replace '/version$', '/')`r`n"
-            if ($symbol) { $inhalt += "IconFile=\\$(([uri]$pruefadresse).Host)\GSM-Start\Symbole\$($programm.programm).ico`r`nIconIndex=0`r`n" }
             if (-not (Test-Path -LiteralPath $datei) -or [IO.File]::ReadAllText($datei) -ne $inhalt) {
                 [IO.File]::WriteAllText($datei, $inhalt, [Text.Encoding]::ASCII)
                 Write-Log "Verknüpfung für die Arbeitsplätze: $datei"
@@ -364,6 +377,11 @@ function Write-Verknuepfung($programm, $server) {
         if ($symbol) { $kopien += , @((Join-Path $Stammordner $symbol), (Join-Path $start "Symbole\$($programm.programm).ico")) }
         foreach ($k in $kopien) {
             if (-not (Test-Path -LiteralPath $k[1]) -or (Get-Sha256 $k[0]) -ne (Get-Sha256 $k[1])) { [IO.File]::Copy($k[0], $k[1], $true) }
+        }
+        if ($pruefadresse -and $symbol) {
+            $cmd = Join-Path $start "$anzeige auf den Desktop legen.cmd"
+            $text = ($desktopstarter -replace "`r?`n", "`r`n").Replace('PROGRAMM', $programm.programm) + "`r`n"
+            if (-not (Test-Path -LiteralPath $cmd) -or [IO.File]::ReadAllText($cmd) -ne $text) { [IO.File]::WriteAllText($cmd, $text, [Text.Encoding]::ASCII) }
         }
     }
     catch { Write-Log "Hinweis: Verknüpfung nicht vollständig angelegt. $($_.Exception.Message)" }     # stört das Update nicht
