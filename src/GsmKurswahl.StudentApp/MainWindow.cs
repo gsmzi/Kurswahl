@@ -220,6 +220,8 @@ public sealed class MainWindow : Window
             timer.Stop();
             if (!session.IsDirty || await Confirm("Ungespeicherte Änderungen verwerfen und die gespeicherte Wahl laden?"))
                 await RunFileAction(() => session.LoadAsync(discardChanges: true));
+            // Cancelled (or loading failed): pending changes must still be saved automatically.
+            if (autosave.IsChecked == true && session.IsDirty && !session.LoadFailed) timer.Start();
         };
         timer.Tick += async (_, _) =>
         {
@@ -672,7 +674,10 @@ public sealed class MainWindow : Window
         var todo = rawTodo.Where(item => seenTodo.Add(item.Text)).ToArray();
 
         var todoPanel = new StackPanel { Name = "TodoList", Spacing = 6 };
-        todoPanel.Children.Add(Text(todo.Length == 0 ? "✓ Nichts mehr zu tun" : $"Das musst du noch tun ({todo.Length})", 16, FontWeight.SemiBold, todo.Length == 0 ? Done : Danger));
+        // The closing message follows the real file state: never ask to save a saved choice, never call an unsaved one done.
+        var saved = !session.IsDirty && !session.LoadFailed && session.HasSavedFile;
+        todoPanel.Children.Add(Text(todo.Length > 0 ? $"Das musst du noch tun ({todo.Length})" : saved || session.LoadFailed ? "✓ Nichts mehr zu tun" : "✓ Nichts mehr zu tun außer Speichern",
+            16, FontWeight.SemiBold, todo.Length == 0 ? Done : Danger));
         for (var idx = 0; idx < todo.Length; idx++)
         {
             var item = todo[idx];
@@ -698,7 +703,15 @@ public sealed class MainWindow : Window
             else
                 todoPanel.Children.Add(Text("• " + item.Text, 13));
         }
-        if (todo.Length == 0) todoPanel.Children.Add(Text("Deine Wahl ist aus Sicht der automatischen Prüfung vollständig. Speichere sie. Wenn du möchtest, kannst du zusätzlich den Kontrollbogen als PDF exportieren.", 13, color: Muted));
+        if (todo.Length == 0)
+        {
+            var closing = new TextBlock { Name = "ClosingMessage", TextWrapping = TextWrapping.Wrap, FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = saved ? Done : Warn,
+                Text = session.LoadFailed ? "Deine gespeicherte Datei ließ sich nicht lesen. Wende dich bitte an die Oberstufenberatung."
+                    : saved ? "✓ Deine Wahl ist gespeichert. Die Oberstufenberatung sammelt sie ein; eine eigene Abgabe ist nicht nötig. Du kannst das Programm jetzt schließen."
+                    : "Speichere deine Wahl jetzt mit „Entwurf speichern“. Erst die gespeicherte Wahl kann die Oberstufenberatung einsammeln." };
+            todoPanel.Children.Add(closing);
+            todoPanel.Children.Add(Text("Deine Wahl ist aus Sicht der automatischen Prüfung vollständig. Wenn du möchtest, kannst du zusätzlich den Kontrollbogen als PDF exportieren.", 13, color: Muted));
+        }
         panel.Children.Add(new Border { Child = todoPanel, Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8), Background = todo.Length == 0 ? DoneSoft : Brush("#FCEBEB") });
 
         var clarify = messages.Where(m => m.Rule.Severity != ReviewStatus.Invalid && !GeneralRuleIds.Contains(m.Rule.Id)).Select(m => PlainText(m.Explanation)).Distinct().ToArray();

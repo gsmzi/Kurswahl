@@ -167,8 +167,16 @@ public sealed class ChoicePageTests
                 Named<ComboBox>("ResultDeparture_demo-002").SelectedIndex = (int)DepartureStatus.ConfirmedDeparture;
                 window.UpdateLayout();
                 Assert.True(Named<Button>("ChoiceSave").IsEnabled);
+
+                // Closing with the unsaved edit asks first; the edit is discarded here.
+                window.Close();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.OwnedWindows.Single(w => w.Name == "UnsavedChoiceDialog").GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "UnsavedDiscard")
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.False(window.IsVisible);
             }
-            finally { window.Close(); }
+            finally { if (window.IsVisible) { foreach (var owned in window.OwnedWindows.ToArray()) owned.Close(); window.Close(); } }
 
             var workspace = new TeacherWorkspace(root);
             using var store = workspace.OpenActive();

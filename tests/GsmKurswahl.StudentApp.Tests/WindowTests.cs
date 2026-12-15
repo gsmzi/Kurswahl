@@ -239,6 +239,19 @@ public class WindowTests
             Assert.Contains(visibleTexts, t => t.Contains("✓ Nichts mehr zu tun"));
             Assert.Contains(visibleTexts, t => t.Contains("Wenn du möchtest, kannst du zusätzlich den Kontrollbogen als PDF exportieren."));
             Assert.DoesNotContain(visibleTexts, t => t.Contains("und exportiere den Kontrollbogen"));
+            // Not yet saved: the closing message asks to save and does not claim the choice is collected.
+            TextBlock Closing() => window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "ClosingMessage");
+            Assert.Contains("Speichere deine Wahl jetzt", Closing().Text);
+            Assert.DoesNotContain("gespeichert.", Closing().Text);
+
+            // Saved: no request to save any more, a clear final message instead.
+            await session.SaveAsync();
+            window.UpdateLayout();
+            Assert.StartsWith("✓ Deine Wahl ist gespeichert.", Closing().Text);
+            Assert.Contains("eine eigene Abgabe ist nicht nötig", Closing().Text);
+            visibleTexts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
+            Assert.DoesNotContain(visibleTexts, t => t.Contains("Speichere"));
+            Assert.DoesNotContain(visibleTexts, t => t.Contains("außer Speichern"));
 
             var exportButton = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ControlSheetButton");
             Assert.True(exportButton.IsEnabled);
@@ -295,6 +308,32 @@ public class WindowTests
             }
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task CancelledDraftLoadKeepsAutomaticSaveRunning()
+    {
+        var session = new StudentSession(TestData.WorkflowCatalog, "demo-001", new UiMemoryStore());
+        var window = new MainWindow(session, "demo.json", "demo-account");
+        try
+        {
+            window.Show();
+            var timer = (Avalonia.Threading.DispatcherTimer)typeof(MainWindow).GetField("timer", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(window)!;
+            window.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Name == "Offer_E_LF").IsChecked = true;
+            Assert.True(session.IsDirty);
+            Assert.True(timer.IsEnabled);
+
+            window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "LoadButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var dialog = window.OwnedWindows.Single();
+            dialog.GetLogicalDescendants().OfType<Button>().Single(b => b.Content?.ToString() == "Abbrechen").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            Assert.Empty(window.OwnedWindows);
+            Assert.True(session.IsDirty);
+            Assert.True(timer.IsEnabled);
+        }
+        finally { if (session.IsDirty) await session.SaveAsync(); window.Close(); }
     }
 
     [AvaloniaFact]

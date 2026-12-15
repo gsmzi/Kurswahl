@@ -602,7 +602,14 @@ public class TeacherWindowTests
             religion.SelectedItem = religion.Items.Cast<object>().Single(i => i.ToString() == "Ethik");
             Find<TextBox>("AbroadLanguages_demo-001").Text = "e, f, i";
             Find<ComboBox>("AbroadBridge_demo-001").SelectedItem = Knowledge.No;
+            // Unsaved input on the other card must survive saving the first one.
+            Find<TextBox>("AbroadLanguages_demo-002").Text = "E, L";
+            var religion2 = Find<ComboBox>("AbroadReligion_demo-002");
+            religion2.SelectedItem = religion2.Items.Cast<object>().Single(i => i.ToString() == "Ev. Religion");
             Click("AbroadSave_demo-001");
+            Assert.Equal("E, L", Find<TextBox>("AbroadLanguages_demo-002").Text);
+            Assert.Equal("Ev. Religion", Find<ComboBox>("AbroadReligion_demo-002").SelectedItem?.ToString());
+            Assert.Empty(db.Students().Single(s => s.Student.ExternalStudentId == "demo-002").Student.Prerequisites.ContinuedLanguages);
             {
                 var p = db.Students().Single(s => s.Student.ExternalStudentId == "demo-001").Student.Prerequisites;
                 Assert.Equal((Knowledge.Yes, Knowledge.No, Knowledge.No, Knowledge.No, "ETH"), (p.ItalianProfile, p.InformaticsImp, p.ContinuousBilingual, p.InformaticsBridge, p.ReligionEthicsGrade10));
@@ -754,8 +761,13 @@ public class TeacherWindowTests
             ClickNamed("ChoiceSave");
             Assert.True(Named<Border>("ChoiceEditorError").IsVisible);
 
-            // Planning: legend and follow-up instructions start collapsed
+            // Planning: legend and follow-up instructions start collapsed (the unsaved edit is discarded on the way)
             Click("Kursplanung");
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            window.OwnedWindows.Single(w => w.Name == "UnsavedChoiceDialog").GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "UnsavedDiscard")
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
             Assert.False(Named<Expander>("PlanningLegend").IsExpanded);
             Assert.False(Named<Expander>("PlanningFollowUp").IsExpanded);
 
@@ -795,6 +807,114 @@ public class TeacherWindowTests
         {
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             window.Close();
+            try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); } catch { }
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void ChoiceEditorKeepsUnsavedInputAcrossFiltersAndAsksBeforeLeaving()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gsm-choice-editor-ui-" + Guid.NewGuid());
+        var workspace = new TeacherWorkspace(root);
+        workspace.Create(TestData.WorkflowCatalog, "demo-beratung");
+        workspace.Update(workspace.Active! with { Step = YearSetupStep.Complete });
+        using (var db = workspace.OpenActive())
+        {
+            db.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-001", "Demo Eins", "10a", 2029, DepartureStatus.Active, PriorEducation.Unknown),
+                "", "10a/Eins.Demo", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
+            db.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-002", "Demo Zwei", "10b", 2029, DepartureStatus.Active, PriorEducation.Unknown),
+                "", "10b/Zwei.Demo", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
+            new GsmKurswahl.Application.TeacherSession(db, TestData.WorkflowCatalog, "demo-beratung").Save(TestData.Choice with
+            {
+                Selections = [TestData.Select(TestData.WorkflowCatalog.Offers.Single(o => o.Id == "D-LF")), TestData.Select(TestData.WorkflowCatalog.Offers.Single(o => o.Id == "BIO-LF"))]
+            }, null, RevisionSource.TeacherEdit, "Synthetischer Ausgangsstand");
+        }
+        var window = new TeacherWindow(root) { Width = 1400, Height = 900 };
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            var db = (IAdministrationStore)typeof(TeacherWindow).GetField("store", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(window)!;
+            IEnumerable<T> All<T>() where T : Control => window.GetLogicalDescendants().OfType<T>().Distinct();
+            T Named<T>(string name) where T : Control => All<T>().Single(c => c.Name == name);
+            void Settle() { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            void ClickNamed(string name) { Named<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Settle(); }
+            void Click(string label) { All<Button>().Single(b => b.Content?.ToString() == label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Settle(); }
+            Window? Dialog() => window.OwnedWindows.SingleOrDefault(w => w.Name == "UnsavedChoiceDialog");
+            void Answer(string name)
+            {
+                Dialog()!.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle();
+            }
+            string EditorTitle() => Named<TextBlock>("ChoiceEditorTitle").Text ?? "";
+
+            Click("Kurswahlen");
+            ClickNamed("ResultOpen_demo-001");
+            ClickNamed("ChoiceRemove_BIO_LF");
+            Named<TextBox>("ChoiceReason").Text = "Synthetische Änderung";
+            Settle();
+
+            // Filters, search and an unrelated class redraw the list, but keep the working copy and the reason.
+            Named<ComboBox>("ResultsClassFilter").SelectedIndex = 2;
+            Settle();
+            Named<TextBox>("ResultsSearch").Text = "Demo";
+            Settle();
+            Assert.Equal("Synthetische Änderung", Named<TextBox>("ChoiceReason").Text);
+            Assert.True(Named<Border>("ChoiceDirtyBadge").IsVisible);
+            Assert.DoesNotContain(All<Button>(), b => b.Name == "ChoiceRemove_BIO_LF");
+            ClickNamed("ResultsResetFilters");
+            Assert.Equal("Synthetische Änderung", Named<TextBox>("ChoiceReason").Text);
+
+            // Another person: cancel keeps the editor, discard switches.
+            ClickNamed("ResultOpen_demo-002");
+            Assert.NotNull(Dialog());
+            Answer("UnsavedCancel");
+            Assert.Null(Dialog());
+            Assert.Contains("Demo Eins", EditorTitle());
+            Assert.Equal("Synthetische Änderung", Named<TextBox>("ChoiceReason").Text);
+            ClickNamed("ResultOpen_demo-002");
+            Answer("UnsavedDiscard");
+            Assert.Contains("Demo Zwei", EditorTitle());
+            Assert.Single(db.History("demo-001"));
+
+            // Without changes no question is asked.
+            ClickNamed("ResultOpen_demo-001");
+            Assert.Null(Dialog());
+            Assert.Contains("Demo Eins", EditorTitle());
+            Assert.Contains(All<Button>(), b => b.Name == "ChoiceRemove_BIO_LF");
+
+            // Leaving the page: saving from the question stores a new revision and then navigates.
+            ClickNamed("ChoiceRemove_BIO_LF");
+            Named<TextBox>("ChoiceReason").Text = "Synthetische Änderung";
+            Named<CheckBox>("ChoiceForce").IsChecked = true;
+            Settle();
+            Click("Kursplanung");
+            Answer("UnsavedSave");
+            Assert.Equal(2, db.History("demo-001").Length);
+            Assert.DoesNotContain(db.History("demo-001").Last().Snapshot.Selections, s => s.OfferId == "BIO-LF");
+            Assert.Contains(All<Expander>(), e => e.Name == "PlanningLegend");
+
+            // Closing the window with unsaved changes asks as well; cancel keeps it open.
+            Click("Kurswahlen");
+            ClickNamed("ResultOpen_demo-001");
+            Named<TextBox>("ChoiceReason").Text = "Noch nicht gespeichert";
+            Settle();
+            window.Close();
+            Settle();
+            Assert.False(closed);
+            Answer("UnsavedCancel");
+            Assert.False(closed);
+            window.Close();
+            Settle();
+            Answer("UnsavedDiscard");
+            Assert.True(closed);
+        }
+        finally
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            if (!closed) { foreach (var owned in window.OwnedWindows.ToArray()) owned.Close(); window.Close(); }
             try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); } catch { }
             if (Directory.Exists(root)) Directory.Delete(root, true);
         }

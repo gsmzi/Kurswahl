@@ -30,6 +30,7 @@ public sealed partial class TeacherWindow
     private Control dashboardView = null!;
     private Control settingsView = null!, manageView = null!, catalogView = null!;
     private string visiblePage = "start";
+    private bool closeConfirmed, closePromptOpen;
 
     // Tests pass an isolated root; package launches preselect the bundled transfer folder; production remembers a local directory.
     public TeacherWindow(string? workspaceRoot = null, string? packageDirectory = null)
@@ -68,7 +69,17 @@ public sealed partial class TeacherWindow
         filter.TextChanged += (_, _) => Refresh(); followupFilter.IsCheckedChanged += (_, _) => Refresh(); statusFilter.SelectionChanged += (_, _) => Refresh();
         Opened += async (_, _) => { LoadWorkspace(); collectionTimer.Start(); await CollectAutomatically(); };
         // Closing would dispose the store under running explicit distribution.
-        Closing += (_, e) => { if (busy) { e.Cancel = true; SetStatus("Bitte warten: Die Verteilung läuft noch. Das Fenster lässt sich danach schließen.", FeedbackKind.Warning); } };
+        Closing += async (_, e) =>
+        {
+            if (busy) { e.Cancel = true; SetStatus("Bitte warten: Die Verteilung läuft noch. Das Fenster lässt sich danach schließen.", FeedbackKind.Warning); return; }
+            // Unsaved changes in the choice editor: ask before the window and with it the working copy disappear.
+            if (closeConfirmed || visiblePage != "results" || choiceEditor?.HasUnsavedInput() != true) return;
+            e.Cancel = true;
+            if (closePromptOpen) return;
+            closePromptOpen = true;
+            try { if (await ConfirmLeaveChoiceEditor()) { closeConfirmed = true; Close(); } }
+            finally { closePromptOpen = false; }
+        };
         Closed += (_, _) => { collectionTimer.Stop(); store?.Dispose(); store = null; session = null; schoolLogo?.Dispose(); schoolLogo = null; };
     }
     private void LoadWorkspace()
@@ -158,18 +169,20 @@ public sealed partial class TeacherWindow
         navigation.Children.Clear();
         if (workspace?.Active?.Step == YearSetupStep.Complete)
         {
-            navigation.Children.Add(Button("Übersicht", () => ShowPage("start"), "Startseite mit dem nächsten empfohlenen Arbeitsschritt und den wichtigsten Zahlen des Jahrgangs."));
-            navigation.Children.Add(Button("Wahl", ShowElection, "Wahl vorbereiten und durchführen: Fächer, Schülerliste, Schülerbestand, Schülerdateien verteilen, Kurswahlen einsammeln."));
+            navigation.Children.Add(Button("Übersicht", Leaving(() => ShowPage("start")), "Startseite mit dem nächsten empfohlenen Arbeitsschritt und den wichtigsten Zahlen des Jahrgangs."));
+            navigation.Children.Add(Button("Wahl", Leaving(ShowElection), "Wahl vorbereiten und durchführen: Fächer, Schülerliste, Schülerbestand, Schülerdateien verteilen, Kurswahlen einsammeln."));
             navigation.Children.Add(Button("Kurswahlen", ShowResults, "Alle Kurswahlen filtern, einzeln ansehen und ändern, Abgänger markieren, Kontrollbögen, Kurslisten und Nachwahlbögen drucken."));
-            navigation.Children.Add(Button("Kursplanung", ShowPlanning, "Wahlzahlen je Fach und Halbjahr, Planungsstände sichern, Kursstreichungen simulieren und Nachwahlbögen erstellen."));
-            navigation.Children.Add(Button("ASV-Abgleich", ShowReconciliation, "ASV-Export „zz Kursstufe Fächerwahl“ einlesen und Deckungsgleichheit prüfen."));
+            navigation.Children.Add(Button("Kursplanung", Leaving(ShowPlanning), "Wahlzahlen je Fach und Halbjahr, Planungsstände sichern, Kursstreichungen simulieren und Nachwahlbögen erstellen."));
+            navigation.Children.Add(Button("ASV-Abgleich", Leaving(ShowReconciliation), "ASV-Export „zz Kursstufe Fächerwahl“ einlesen und Deckungsgleichheit prüfen."));
         }
         else
             navigation.Children.Add(Button("Zur Einrichtung", () => { ClearError(); if (store is null) LoadWorkspace(); else ShowCurrentStep(); }, "Zurück zum geführten Einrichtungsassistenten."));
-        navigation.Children.Add(Button("Einstellungen", ShowSettings, "Speicherort, Jahrgang wechseln oder neu anlegen, Bearbeiterkennung, Transportdatei öffnen."));
-        navigation.Children.Add(Button("Hilfe", () => { ClearError(); visiblePage = "help"; pageHost.Content = Scroll(BuildOrientation()); UpdateVisualNavigation(); }, "Jahresablauf, Fachbegriffe und Dateitypen erklärt."));
+        navigation.Children.Add(Button("Einstellungen", Leaving(ShowSettings), "Speicherort, Jahrgang wechseln oder neu anlegen, Bearbeiterkennung, Transportdatei öffnen."));
+        navigation.Children.Add(Button("Hilfe", Leaving(() => { ClearError(); visiblePage = "help"; pageHost.Content = Scroll(BuildOrientation()); UpdateVisualNavigation(); }), "Jahresablauf, Fachbegriffe und Dateitypen erklärt."));
         UpdateVisualNavigation();
     }
+    /// <summary>Navigation away from the current page; asks first when the choice editor holds unsaved input.</summary>
+    private Func<Task> Leaving(Action show) => async () => { if (await ConfirmLeaveChoiceEditor()) show(); };
     private void ShowNewYear()
     {
         ClearError();

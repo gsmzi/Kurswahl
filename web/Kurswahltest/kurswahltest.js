@@ -2891,6 +2891,8 @@
       if (autosaveTimer) clearTimeout(autosaveTimer);
       if (!session.isDirty || await confirmDialog("Ungespeicherte Änderungen verwerfen und den im Browser gespeicherten Entwurf laden?", "Änderungen verwerfen")) {
         edit(() => session.loadFromBrowser(root.localStorage));
+      } else {
+        scheduleAutosave(); // cancelled: pending changes must still be saved automatically
       }
     });
     resetBtn.addEventListener("click", async () => {
@@ -2898,6 +2900,8 @@
       if (await confirmDialog("Aktuellen Probelauf und alle gespeicherten Testdaten im Browser zurücksetzen?", "Neu beginnen")) {
         expandedTask = null;
         edit(() => session.resetDraft(root.localStorage));
+      } else {
+        scheduleAutosave();
       }
     });
 

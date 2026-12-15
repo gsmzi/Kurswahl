@@ -21,6 +21,10 @@ public sealed partial class TeacherWindow
     private readonly TextBlock abroadSummary = new() { Name = "AbroadSummary", TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
     private Expander? abroadExpander;
     private bool abroadExpandedOnce;
+    // Unsaved inputs of each card. Every redraw (saving another card, automatic collection, import) reads them first
+    // and puts them back into the new card, as long as the stored record has not changed in between.
+    private readonly Dictionary<string, Func<AbroadInput>> abroadInputs = new(StringComparer.Ordinal);
+    private sealed record AbroadInput(int RecordVersion, object? Profile, object? Bilingual, object? Religion, string Languages, object? Bridge);
 
     private sealed record ProfileItem(AbroadStudents.Grade10Profile Value, string Label) { public override string ToString() => Label; }
     private static readonly ProfileItem[] ProfileItems =
@@ -58,6 +62,8 @@ public sealed partial class TeacherWindow
 
     private void RenderAbroadStudents()
     {
+        var pending = abroadInputs.ToDictionary(p => p.Key, p => p.Value(), StringComparer.Ordinal);
+        abroadInputs.Clear();
         abroadRows.Children.Clear(); abroadPriorYear.Children.Clear();
         if (abroadExpander is null) return;
         var records = AbroadRecords();
@@ -71,10 +77,10 @@ public sealed partial class TeacherWindow
         abroadSummary.Text = $"{records.Length} Auslandsschüler · {open} mit unbekannten Klasse-10-Angaben · {withoutChoice} ohne erfasste Kurswahl";
         abroadSummary.Foreground = open > 0 ? GapInk : SuccessInk;
         RenderPriorYearOffer();
-        foreach (var record in records) abroadRows.Children.Add(AbroadCard(record));
+        foreach (var record in records) abroadRows.Children.Add(AbroadCard(record, pending.GetValueOrDefault(record.Student.ExternalStudentId)));
     }
 
-    private Control AbroadCard(StudentRecord record)
+    private Control AbroadCard(StudentRecord record, AbroadInput? pending = null)
     {
         var id = record.Student.ExternalStudentId;
         var p = record.Student.Prerequisites;
@@ -103,6 +109,12 @@ public sealed partial class TeacherWindow
         ToolTip.SetTip(religion, "Besuchtes Fach Religion/Ethik in Klasse 10.");
         ToolTip.SetTip(languages, "Fortgeführte Fremdsprachen als Fachkürzel, getrennt durch Komma (z. B. E, F, L).");
         ToolTip.SetTip(bridge, "Informatik-Brückenkurs in Klasse 10 besucht.");
+        if (pending is not null && pending.RecordVersion == record.Version)
+        {
+            profile.SelectedItem = pending.Profile; bilingual.SelectedItem = pending.Bilingual; religion.SelectedItem = pending.Religion;
+            languages.Text = pending.Languages; bridge.SelectedItem = pending.Bridge;
+        }
+        abroadInputs[id] = () => new AbroadInput(record.Version, profile.SelectedItem, bilingual.SelectedItem, religion.SelectedItem, languages.Text ?? "", bridge.SelectedItem);
 
         var editors = new WrapPanel { Orientation = Orientation.Horizontal };
         void Field(string label, Control control)
