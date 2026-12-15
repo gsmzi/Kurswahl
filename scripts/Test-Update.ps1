@@ -47,9 +47,13 @@ function Set-Acl($LiteralPath, $AclObject) {
     Merke rechte "$(Split-Path $LiteralPath -Leaf) $binaer"
 }
 function Get-Acl($LiteralPath) { [pscustomobject]@{} | Add-Member ScriptMethod GetOwner { [pscustomobject]@{ Value = 'S-1-5-32-544' } } -PassThru }
-function Get-SmbShare($Name) { if (Test-Path "$PSScriptRoot\freigabe.txt") { [pscustomobject]@{ Path = ([IO.File]::ReadAllLines("$PSScriptRoot\freigabe.txt"))[0] } } }
+function Get-SmbShare($Name) { if ($Name -eq 'GSM-Start') { if (Test-Path "$PSScriptRoot\start.txt") { [pscustomobject]@{ Path = [IO.File]::ReadAllText("$PSScriptRoot\start.txt") } } } elseif (Test-Path "$PSScriptRoot\freigabe.txt") { [pscustomobject]@{ Path = ([IO.File]::ReadAllLines("$PSScriptRoot\freigabe.txt"))[0] } } }
 function Remove-SmbShare($Name, [switch]$Force) { Remove-Item "$PSScriptRoot\freigabe.txt" }
-function New-SmbShare($Name, $Path, $Description, $ChangeAccess, $CachingMode, $EncryptData) { [IO.File]::WriteAllText("$PSScriptRoot\freigabe.txt", "$Path`r`n$Name|$($ChangeAccess -join ',')|$CachingMode|$EncryptData") }
+function New-SmbShare($Name, $Path, $Description, $ChangeAccess, $CachingMode, $EncryptData, $ReadAccess) {
+    if ($Name -eq 'GSM-Start') { [IO.File]::WriteAllText("$PSScriptRoot\start.txt", $Path); return }
+    [IO.File]::WriteAllText("$PSScriptRoot\freigabe.txt", "$Path`r`n$Name|$($ChangeAccess -join ',')|$CachingMode|$EncryptData") }
+# Einrichten.ps1 ruft das Update-Skript in einer eigenen PowerShell auf, auch dort gelten die Nachahmungen.
+function powershell.exe { $rest = @($args | Select-Object -Skip 4); & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\nach.ps1" @rest }
 & $Skript @args
 exit $LASTEXITCODE
 '@
@@ -100,6 +104,8 @@ try {
     finally { $offen.Dispose() }
     Assert-True ((Starten "$stamm\_Update\Update-GsmProgramm.ps1" @('-Stammordner', $stamm)) -eq 0 -and (Lies "$stamm\StudentApp\GsmKurswahl.StudentApp.exe") -eq 'schueler 1.0.1') 'Update ersetzt beide Programme'
     Assert-True ((Lies "$stamm\TeacherApp\schulvorgaben.json") -match 'Eigen' -and (Lies "$stamm\daten\workspace.json") -eq 'Bestand' -and (Test-Path "$stamm\Kurswahl.lnk")) 'Schulvorgaben, Daten und Verknüpfung bleiben'
+    # Ohne Domäne (GitHub) gibt es die Freigabe nicht, das Update läuft trotzdem.
+    if ((Get-CimInstance Win32_ComputerSystem).PartOfDomain) { Assert-True (Test-Path "$basis\GSM-Start\Kurswahl.lnk") 'Verknüpfung liegt auch in GSM-Start' }
     Assert-True ((Einrichten) -eq 0 -and (Lies "$work\freigabe.txt") -match [regex]::Escape($ich.Name)) 'Einrichtung wiederholbar, Berechtigte sind gemerkt'
 
     [IO.File]::WriteAllText("$work\freigabe.txt", "C:\Anderswo`r`nx")

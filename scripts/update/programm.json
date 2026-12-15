@@ -1,5 +1,6 @@
 {
   "programm": "GSM-Kurswahl",
+  "verknuepfung": "Kurswahl",
   "teile": ["TeacherApp", "StudentApp", "docs"],
   "beibehalten": ["TeacherApp\\schulvorgaben.json"],
   "sperrdatei": "TeacherApp\\lehrerprogramm.sperre"

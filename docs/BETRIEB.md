@@ -51,7 +51,7 @@ Das Skript baut nur einen committeten Stand, führt vorher `Test.ps1 -LockedMode
    .\Einrichten.cmd -Berechtigte "SCHULE\muster,SCHULE\beispiel"
    ```
 
-3. Die Berechtigten kopieren sich `Kurswahl` aus `\\vrwapp01\GSM-Kurswahl` auf den Desktop.
+3. Die Berechtigten kopieren sich `Kurswahl` aus `\\vrwapp01\GSM-Kurswahl` auf den Desktop. Nach dem nächsten Lauf von `Aktualisieren.cmd` liegt sie auch in `\\vrwapp01\GSM-Start` neben den Verknüpfungen der anderen GSM-Programme. Starten können sie trotzdem nur die Berechtigten.
 
 Ein erneuter Lauf ist ungefährlich. Ohne `-Berechtigte` gilt die bisherige Liste weiter, mit `-Berechtigte` ersetzt die neue sie vollständig. So lassen sich Personen hinzufügen und entfernen. Vorher alle Lehrerprogramme schließen.
 

@@ -68,7 +68,7 @@ function Test-RelativerPfad([string]$pfad) {
 # Liest programm.json. Pfade gelten mit "/" und "\" und müssen im Stammordner bleiben.
 function Read-Programm([string]$pfad) {
     $p = Read-Json $pfad
-    foreach ($feld in 'datenbank', 'sperrdatei', 'beibehalten', 'sicherungsbefehl', 'umstellungsbefehl') {
+    foreach ($feld in 'datenbank', 'sperrdatei', 'symbol', 'beibehalten', 'sicherungsbefehl', 'umstellungsbefehl') {
         $werte = @(Get-Wert $p $feld @())
         if ($werte.Count -eq 0) { continue }
         # Bei den Befehlen ist nur der erste Teil ein Pfad, der Rest sind Argumente.
@@ -77,7 +77,7 @@ function Read-Programm([string]$pfad) {
             $werte[$i] = ([string]$werte[$i]).Replace('/', '\')
             if (-not (Test-RelativerPfad $werte[$i])) { throw "Unzulässiger Pfad in programm.json ($feld): $($werte[$i])" }
         }
-        $p.$feld = if ($feld -in 'datenbank', 'sperrdatei') { $werte[0] } else { $werte }
+        $p.$feld = if ($feld -in 'datenbank', 'sperrdatei', 'symbol') { $werte[0] } else { $werte }
     }
     return $p
 }
@@ -336,6 +336,65 @@ function Start-Programm($programm, $server, [string[]]$aufgaben, [string]$erwart
     if ($adresse -and $erwartet) { Wait-Antwort $adresse $erwartet; Write-Log "Programm läuft und meldet Version $erwartet." }
 }
 
+# Verknüpfung zum Kopieren auf die Arbeitsplätze, im Stammordner und in der Lesefreigabe GSM-Start (nur Verknüpfungen
+# und Symbole, kein Programm, keine Daten). Die Symbole müssen dort liegen: Windows lädt sie nicht über HTTPS.
+# Serverprogramme bekommen eine .url. Die .lnk der Kurswahl legt Einrichten-Freigabe.ps1 an, hier wird sie nur kopiert.
+function Write-Verknuepfung($programm, $server) {
+    $anzeige = Get-Wert $programm 'verknuepfung'
+    if (-not $anzeige) { return }
+    try {
+        if ($anzeige -notmatch '^[\p{L}\p{N}][\p{L}\p{N} -]*$') { throw "Unzulässiger Name: $anzeige" }
+        $pruefadresse = [string](Get-Wert $server 'pruefadresse')
+        $symbol = Get-Wert $programm 'symbol'
+        $datei = Join-Path $Stammordner "$anzeige.lnk"
+        if ($pruefadresse) {
+            $datei = Join-Path $Stammordner "$anzeige.url"
+            $inhalt = "[InternetShortcut]`r`nURL=$($pruefadresse -replace '/version$', '/')`r`n"
+            if ($symbol) { $inhalt += "IconFile=\\$(([uri]$pruefadresse).Host)\GSM-Start\Symbole\$($programm.programm).ico`r`nIconIndex=0`r`n" }
+            if (-not (Test-Path -LiteralPath $datei) -or [IO.File]::ReadAllText($datei) -ne $inhalt) {
+                [IO.File]::WriteAllText($datei, $inhalt, [Text.Encoding]::ASCII)
+                Write-Log "Verknüpfung für die Arbeitsplätze: $datei"
+            }
+        }
+        if (-not (Test-Path -LiteralPath $datei)) { return }
+
+        $start = Join-Path (Split-Path $Stammordner -Parent) 'GSM-Start'
+        Enable-Startfreigabe $start
+        $kopien = @(, @($datei, (Join-Path $start (Split-Path $datei -Leaf))))
+        if ($symbol) { $kopien += , @((Join-Path $Stammordner $symbol), (Join-Path $start "Symbole\$($programm.programm).ico")) }
+        foreach ($k in $kopien) {
+            if (-not (Test-Path -LiteralPath $k[1]) -or (Get-Sha256 $k[0]) -ne (Get-Sha256 $k[1])) { [IO.File]::Copy($k[0], $k[1], $true) }
+        }
+    }
+    catch { Write-Log "Hinweis: Verknüpfung nicht vollständig angelegt. $($_.Exception.Message)" }     # stört das Update nicht
+}
+
+# Legt die Freigabe beim ersten Mal an: Domänenbenutzer dürfen nur lesen. Eine vorhandene bleibt, wie sie ist.
+function Enable-Startfreigabe([string]$ordner) {
+    $freigabe = Get-SmbShare -Name 'GSM-Start' -ErrorAction SilentlyContinue
+    if ($freigabe) {
+        if ($freigabe.Path.TrimEnd('\') -ne $ordner) { throw "Die Freigabe GSM-Start zeigt auf einen anderen Ordner: $($freigabe.Path)" }
+        New-Item -ItemType Directory -Path (Join-Path $ordner 'Symbole') -Force | Out-Null
+        return
+    }
+    $rechner = Get-CimInstance Win32_ComputerSystem
+    if (-not $rechner.PartOfDomain) { throw 'Der Rechner gehört zu keiner Domäne, deshalb keine Freigabe GSM-Start.' }
+    # Die Gruppe heißt je nach Sprache anders, ihre Kennung ist immer gleich gebaut. krbtgt gibt es in jeder Domäne.
+    $sidTyp = [Security.Principal.SecurityIdentifier]
+    $domaene = (New-Object Security.Principal.NTAccount $rechner.Domain, 'krbtgt').Translate($sidTyp).AccountDomainSid
+    $benutzer = New-Object Security.Principal.SecurityIdentifier ([Security.Principal.WellKnownSidType]::AccountDomainUsersSid), $domaene
+    New-Item -ItemType Directory -Path (Join-Path $ordner 'Symbole') -Force | Out-Null
+    $rechte = New-Object Security.AccessControl.DirectorySecurity
+    $rechte.SetAccessRuleProtection($true, $false)
+    foreach ($r in @(@('S-1-5-18', 'FullControl'), @('S-1-5-32-544', 'FullControl'), @($benutzer.Value, 'ReadAndExecute'))) {
+        $rechte.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier $r[0]), $r[1], 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+    }
+    Set-Acl -LiteralPath $ordner -AclObject $rechte -ErrorAction Stop
+    $gruppe = $benutzer.Translate([Security.Principal.NTAccount]).Value
+    New-SmbShare -Name 'GSM-Start' -Path $ordner -Description 'Verknüpfungen zu den GSM-Programmen' -ReadAccess $gruppe -CachingMode None -ErrorAction Stop | Out-Null
+    Write-Log "Lesefreigabe GSM-Start angelegt für $gruppe."
+}
+
 # --- Sicherung und Wiederherstellung --------------------------------------
 
 function Get-Datenbankdateien($programm) {
@@ -407,13 +466,14 @@ function Invoke-Update {
     if ($NurStarten) {
         if (-not $installiert) { throw 'Es ist noch kein Programm installiert.' }
         Start-Programm $alt $server @() $installiert
+        Write-Verknuepfung $alt $server
         return 0
     }
 
     $auswahl = Select-Paket $server.paketordner $name
     Write-Log "Paket: $($auswahl.Datei.FullName)"
     if ($installiert) {
-        if ($auswahl.Version -eq [version]$installiert) { Write-Log "Version $installiert ist bereits installiert. Nichts zu tun."; return 2 }
+        if ($auswahl.Version -eq [version]$installiert) { Write-Verknuepfung $alt $server; Write-Log "Version $installiert ist bereits installiert. Nichts zu tun."; return 2 }
         if ($auswahl.Version -lt [version]$installiert -and -not $ErlaubeAeltereVersion) { throw "Das Paket ($($auswahl.Version)) ist älter als die installierte Version ($installiert). Für eine bewusste Rückkehr: Aktualisieren.cmd -Version $($auswahl.Version) -ErlaubeAeltereVersion" }
     }
 
@@ -541,6 +601,7 @@ function Invoke-Update {
         foreach ($o in $alle | Select-Object -Skip $SicherungenBehalten) { Remove-Sicher $o.FullName; Write-Log "Alte Sicherung entfernt: $($o.Name)" }
     }
     catch { Write-Log "Hinweis: Alte Sicherungen nicht aufgeräumt. $($_.Exception.Message)" }
+    Write-Verknuepfung $neu $server
     Write-Log "Fertig: $name $neueVersion ist installiert. Vorheriger Stand: $sicherung"
     return 0
 }
