@@ -8,6 +8,9 @@ namespace GsmKurswahl.StudentApp.Tests;
 /// <summary>Closes a window in tests; an unsaved-changes question that this raises is answered with „Verwerfen“.</summary>
 internal static class TestWindows
 {
+    /// <summary>Answers the LF change preview with „Übernehmen“ (for tests about the resulting state).</summary>
+    public static Task<bool> AcceptPreview(string title, GsmKurswahl.Application.ChoicePreview preview) => Task.FromResult(true);
+
     public static void CloseDiscarding(Window window)
     {
         window.Close();

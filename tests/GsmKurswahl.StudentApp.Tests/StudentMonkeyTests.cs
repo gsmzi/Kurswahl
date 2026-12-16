@@ -57,7 +57,7 @@ public class StudentMonkeyTests
         var random = new Random(seed);
         var store = new MemoryStore();
         var session = new StudentSession(catalog, "demo-001", store, profile);
-        var window = new MainWindow(session, "demo.json", "demo-account");
+        var window = new MainWindow(session, "demo.json", "demo-account") { LfChangeConfirmation = TestWindows.AcceptPreview };
         var errorBlock = (TextBlock)typeof(MainWindow).GetField("error", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
         var trace = new List<string>();
         void Report(string kind, string detail)
@@ -218,7 +218,7 @@ public class StudentMonkeyTests
         {
             var random = new Random(1000 + seed);
             var session = new StudentSession(catalog, "demo-001", new MemoryStore(), Profile(profileName));
-            var window = new MainWindow(session, "demo.json", "demo-account");
+            var window = new MainWindow(session, "demo.json", "demo-account") { LfChangeConfirmation = TestWindows.AcceptPreview };
             var errorBlock = (TextBlock)typeof(MainWindow).GetField("error", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
             var trace = new List<string>();
             void Report(string kind, string detail)

@@ -21,6 +21,7 @@ public sealed class StudentSession
     private sealed record DisplacedBasic(CourseSelection Basic, bool WasOral);
     private readonly Dictionary<string, DisplacedBasic> displacedBasics = [];
     private string? lfChangeSubject;
+    private bool previewing;
     public OfferCatalog Catalog { get; }
     public ProfileContext Profile { get; private set; }
     public bool AllowSelfServicePrerequisites { get; }
@@ -458,7 +459,31 @@ public sealed class StudentSession
         else if (removesLf && lfChangeSubject == offer.SubjectId) { LfChangeMessage = ""; lfChangeSubject = null; }
         IsDirty = true;
         Message = "Ungespeicherte Änderungen – vorläufig, nicht eingereicht.";
-        Changed?.Invoke();
+        if (!previewing) Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// What <see cref="SetSelection"/> would change, without changing anything: the selection runs on the real code path
+    /// and the session is restored afterwards. Null when the selection would be refused.
+    /// </summary>
+    public ChoicePreview? Preview(string offerId, IEnumerable<int> semesters)
+    {
+        var before = Choice; var displaced = new Dictionary<string, DisplacedBasic>(displacedBasics);
+        var (message, lfMessage, lfSubject, dirty) = (Message, LfChangeMessage, lfChangeSubject, IsDirty);
+        previewing = true;
+        try
+        {
+            SetSelection(offerId, semesters);
+            return ChoicePreview.Compare(before, Choice, Catalog, Profile);
+        }
+        catch (InvalidOperationException) { return null; }
+        finally
+        {
+            Choice = before; displacedBasics.Clear();
+            foreach (var entry in displaced) displacedBasics[entry.Key] = entry.Value;
+            (Message, LfChangeMessage, lfChangeSubject, IsDirty) = (message, lfMessage, lfSubject, dirty);
+            previewing = false;
+        }
     }
 
     public async Task LoadAsync(bool discardChanges = false, CancellationToken cancellationToken = default)

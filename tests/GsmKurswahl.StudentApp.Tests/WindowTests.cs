@@ -10,6 +10,7 @@ using Avalonia.Themes.Fluent;
 using Avalonia.VisualTree;
 using GsmKurswahl.Application;
 using GsmKurswahl.Domain;
+using GsmKurswahl.Rules;
 using GsmKurswahl.Storage;
 using GsmKurswahl.Tests;
 
@@ -311,6 +312,38 @@ public class WindowTests
     }
 
     [AvaloniaFact]
+    public async Task ExtraCoursesShowCountAndHoursBeforeTheyAreAdded()
+    {
+        var profile = new ProfileContext(ProfileStatus.Verified,
+            new PriorEducation(Knowledge.No, Knowledge.No, Knowledge.No, Knowledge.No, "ETH", []) { ContinuedLanguages = ["E", "F"], ReligionEthicsPermission = Knowledge.Yes, PermanentSportExemption = Knowledge.No });
+        var session = new StudentSession(TestData.WorkflowCatalog, "demo-001", new UiMemoryStore(), profile);
+        var window = new MainWindow(session, "demo.json", "demo-account");
+        try
+        {
+            window.Show();
+            foreach (var subject in new[] { "D", "M", "E" }) session.SetSelection(subject + "-LF", [1, 2, 3, 4]);
+            session.NextStep();
+            session.SetOral("BIO", true); session.SetOral("G", true);
+            session.NextStep();
+            session.ChooseTaskOption("PLAN-AREA-ART", "BK-BF", true);
+            session.ChooseTaskOption("PLAN-AREA-RELIGION", "ETH-BF", true);
+            session.ChooseTaskOption("PLAN-AREA-BREADTH", "CH-BF", true);
+            session.NextStep();
+            window.UpdateLayout();
+            Assert.Equal(4, session.Step);
+            var courses = ChoiceWorkflow.CoursesForMinimum(session.Choice, session.Profile);
+            var previews = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Name?.StartsWith("Preview_") == true).ToArray();
+            Assert.NotEmpty(previews);
+            var mu = previews.Single(t => t.Name == "Preview_MU_BF");
+            Assert.StartsWith($"Mit diesem Kurs: Halbjahreskurse: {courses} → {courses + 4} · Wochenstunden je HJ: ", mu.Text);
+            // The preview changes nothing.
+            Assert.Equal(courses, ChoiceWorkflow.CoursesForMinimum(session.Choice, session.Profile));
+            Assert.DoesNotContain(session.Choice.Selections, s => s.OfferId == "MU-BF");
+        }
+        finally { if (session.IsDirty) await session.SaveAsync(); window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task CancelledDraftLoadKeepsAutomaticSaveRunning()
     {
         var session = new StudentSession(TestData.WorkflowCatalog, "demo-001", new UiMemoryStore());
@@ -441,8 +474,29 @@ public class WindowTests
             Assert.Equal(5, session.Step);
             Click("Step_1");
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<ToggleButton>(), b => b.Name == "Offer_E_BF");
+            // An LF change after the later steps shows its effects first; cancel keeps everything as it was.
+            Window Preview() => window.OwnedWindows.Single(w => w.Name == "ChangePreview");
+            string PreviewText() => string.Join("|", Preview().GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+            void Answer(string name) { Preview().GetLogicalDescendants().OfType<Button>().Single(b => b.Name == name).RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent)); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); }
+            var before = session.Choice;
             Box("Offer_W_LF").IsChecked = false;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Contains("Du wählst W als Leistungsfach ab.", PreviewText());
+            Assert.Contains("W LF entfernt", PreviewText());
+            Assert.Contains("Halbjahreskurse:", PreviewText());
+            Answer("PreviewCancel");
+            Assert.Empty(window.OwnedWindows);
+            Assert.Same(before, session.Choice);
+            Assert.True(Box("Offer_W_LF").IsChecked);
+            Box("Offer_W_LF").IsChecked = false;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Answer("PreviewApply");
+            Assert.DoesNotContain(session.Choice.Selections, s => s.OfferId == "W-LF");
             Box("Offer_E_LF").IsChecked = true;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Contains("E BF entfernt", PreviewText());
+            Assert.Contains("E LF hinzugefügt (HJ 1–4)", PreviewText());
+            Answer("PreviewApply");
             Assert.True(Button("NextStep").IsEnabled);
             Assert.Equal("E-LF", Assert.Single(session.Choice.Selections.Where(s => s.SubjectId == "E")).OfferId);
             Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("Basisfachbelegung wurde automatisch entfernt") == true);

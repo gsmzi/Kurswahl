@@ -57,6 +57,9 @@ public sealed class MainWindow : Window
     private bool closeConfirmed;
     private bool closePromptOpen;
 
+    /// <summary>Asks before an LF change with side effects; defaults to the preview dialog. Automated runs may answer directly.</summary>
+    public Func<string, ChoicePreview, Task<bool>>? LfChangeConfirmation { get; set; }
+
     public MainWindow(StudentSession session, string filePath, string account)
     {
         this.session = session;
@@ -467,7 +470,15 @@ public sealed class MainWindow : Window
                 var isChosen = chosen.Any(s => s.OfferId == offer.Id);
                 // A fourth LF cannot be checked; otherwise its basic course would be removed by accident.
                 var box = new CheckBox { Name = ControlName("Offer", offer.Id), Content = OfferLabel(offer), IsChecked = isChosen, IsEnabled = !session.IsBusy && (isChosen || chosen.Length < 3) };
-                box.IsCheckedChanged += (_, _) => Edit(() => session.SetSelection(offer.Id, box.IsChecked == true ? offer.Schedule.Select(h => h.Semester) : []));
+                box.IsCheckedChanged += async (_, _) =>
+                {
+                    var semesters = box.IsChecked == true ? offer.Schedule.Select(h => h.Semester).ToArray() : [];
+                    // Once later steps are filled, an LF change shows its effects first and takes effect only when confirmed.
+                    if (session.Choice.Selections.Any(s => s.Type != CourseType.Lf) && session.Preview(offer.Id, semesters) is { HasSideEffects: true } preview
+                        && !await (LfChangeConfirmation ?? ConfirmPreview)(box.IsChecked == true ? $"Du wählst {session.SubjectName(offer.SubjectId)} als Leistungsfach." : $"Du wählst {session.SubjectName(offer.SubjectId)} als Leistungsfach ab.", preview))
+                    { Refresh(); return; }
+                    Edit(() => session.SetSelection(offer.Id, semesters));
+                };
                 panel.Children.Add(Option(box, isChosen));
             }
         }
@@ -599,7 +610,16 @@ public sealed class MainWindow : Window
                     : initial.Length == 1 ? " · +1 Kurs" : $" · +{initial.Length} Kurse";
                 var box = new CheckBox { Name = ControlName("Offer", offer.Id), Content = OfferLabel(offer) + hint, IsEnabled = !session.IsBusy };
                 box.IsCheckedChanged += (_, _) => Edit(() => session.SetSelection(offer.Id, initial));
-                panel.Children.Add(Option(box, false));
+                // Effect on course count and weekly hours before the course is added.
+                var option = new StackPanel { Spacing = 2 };
+                option.Children.Add(box);
+                if (session.Preview(offer.Id, initial) is { } preview)
+                {
+                    var line = Text("Mit diesem Kurs: " + preview.Totals, 12, color: Muted);
+                    line.Name = ControlName("Preview", offer.Id); line.Margin = new Thickness(28, 0, 0, 0);
+                    option.Children.Add(line);
+                }
+                panel.Children.Add(Option(option, false));
             }
         }
         AddRestricted(panel, session.RestrictedOffers(lf: false), "Weitere derzeit nicht wählbare Angebote");
@@ -936,6 +956,28 @@ public sealed class MainWindow : Window
         var cancel = new Button { Content = "Abbrechen" }; var discard = new Button { Content = "Änderungen verwerfen" };
         cancel.Click += (_, _) => dialog.Close(false); discard.Click += (_, _) => dialog.Close(true);
         buttons.Children.Add(cancel); buttons.Children.Add(discard); panel.Children.Add(buttons); dialog.Content = panel;
+        return await dialog.ShowDialog<bool>(this);
+    }
+
+    /// <summary>Shows the effects of a change before it is made; true = apply.</summary>
+    private async Task<bool> ConfirmPreview(string title, ChoicePreview preview)
+    {
+        var dialog = new Window { Name = "ChangePreview", Title = "Auswirkungen der Änderung", Width = 560, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, RequestedThemeVariant = ThemeVariant.Light, Background = Brushes.White, Foreground = Ink };
+        dialog.Styles.Add(new StyleInclude(new Uri("avares://GsmKurswahl.StudentApp/")) { Source = new Uri("avares://GsmKurswahl.StudentApp/StudentStyles.axaml") });
+        var panel = new StackPanel { Margin = new Thickness(22), Spacing = 10 };
+        panel.Children.Add(Text(title, 16, FontWeight.SemiBold));
+        panel.Children.Add(Text("Das ändert sich dadurch:", 13, color: Muted));
+        var list = new StackPanel { Name = "PreviewLines", Spacing = 4 };
+        foreach (var line in preview.Lines) list.Children.Add(Text("• " + line, 13));
+        panel.Children.Add(list);
+        panel.Children.Add(Text("Pflichtkurse ergänzt das Programm im nächsten Schritt. Gehe danach die weiteren Schritte erneut durch.", 12, color: Muted));
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
+        var cancel = new Button { Content = "Abbrechen", Name = "PreviewCancel" };
+        var apply = new Button { Content = "Übernehmen", Name = "PreviewApply" };
+        apply.Classes.Add("primary");
+        cancel.Click += (_, _) => dialog.Close(false); apply.Click += (_, _) => dialog.Close(true);
+        buttons.Children.Add(cancel); buttons.Children.Add(apply);
+        panel.Children.Add(buttons); dialog.Content = panel;
         return await dialog.ShowDialog<bool>(this);
     }
 

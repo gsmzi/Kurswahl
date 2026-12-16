@@ -622,6 +622,13 @@ public class KurswahltestWebParityTests
             AutomaticMessage: session.AutomaticMessage,
             ReviewTodos: [.. session.ReviewTodos.Select(t => new ReviewTodoSnap(NormalizeAllPlanHours(t.Text), t.TargetStep))],
             ReviewClarifications: [.. session.ReviewClarifications.Select(NormalizeAllPlanHours)],
+            Previews: [.. session.Catalog.Offers.Select(o =>
+            {
+                var selected = session.Choice.Selections.Any(x => x.OfferId == o.Id);
+                var semesters = selected ? [] : o.Type == CourseType.Lf ? o.Schedule.Select(h => h.Semester).ToArray() : GsmKurswahl.Rules.AcademicRules.InitialExtraSemesters(o).ToArray();
+                var preview = session.Preview(o.Id, semesters);
+                return new PreviewSnap(o.Id, preview is null ? null : [.. preview.Lines], preview?.HasSideEffects ?? false);
+            })],
             Availabilities: [.. session.Catalog.Offers.Select(o =>
             {
                 var a = session.Availability(o);
@@ -699,6 +706,12 @@ function capture(session, error) {
     automaticMessage: session.automaticMessage,
     reviewTodos: session.reviewTodos.map((t) => ({ text: normalizeAllPlanHours(t.text), targetStep: t.targetStep })),
     reviewClarifications: session.reviewClarifications.map(normalizeAllPlanHours),
+    previews: session.catalog.offers.map((o) => {
+      const selected = session.choice.selections.some((x) => x.offerId === o.id);
+      const semesters = selected ? [] : o.type === "lf" ? o.schedule.map((h) => h.semester) : api.AcademicRules.initialExtraSemesters(o);
+      const preview = session.preview(o.id, semesters);
+      return { offerId: o.id, lines: preview ? preview.lines : null, hasSideEffects: preview ? preview.hasSideEffects : false };
+    }),
     availabilities: session.catalog.offers.map((o) => {
       const a = session.availability(o);
       return { offerId: o.id, canSelect: a.canSelect, status: a.status, explanation: a.explanation };
@@ -816,6 +829,14 @@ process.stdout.write(JSON.stringify(out));
         Assert.True(cs.AutomaticMessage == js.AutomaticMessage, $"{ctx}: AutomaticMessage C#='{cs.AutomaticMessage}' vs JS='{js.AutomaticMessage}'");
         Assert.Equal(cs.ReviewTodos, js.ReviewTodos);
         Assert.Equal(cs.ReviewClarifications, js.ReviewClarifications);
+        Assert.Equal(cs.Previews.Length, js.Previews.Length);
+        for (var p = 0; p < cs.Previews.Length; p++)
+        {
+            Assert.True(cs.Previews[p].OfferId == js.Previews[p].OfferId && cs.Previews[p].HasSideEffects == js.Previews[p].HasSideEffects,
+                $"{ctx}: Vorschau {cs.Previews[p].OfferId} C#={cs.Previews[p].HasSideEffects} vs JS={js.Previews[p].HasSideEffects}");
+            Assert.True((cs.Previews[p].Lines is null) == (js.Previews[p].Lines is null), $"{ctx}: Vorschau {cs.Previews[p].OfferId} nur in einer Version vorhanden");
+            if (cs.Previews[p].Lines is { } lines) Assert.Equal(lines, js.Previews[p].Lines!);
+        }
         Assert.Equal(cs.Availabilities, js.Availabilities);
         Assert.Equal(cs.ValidationStatus, js.ValidationStatus);
         Assert.Equal(cs.ValidationMessages, js.ValidationMessages);
@@ -920,6 +941,7 @@ process.stdout.write(JSON.stringify(out));
     private sealed record SummarySnap(int Semester, int CourseCount, int WeeklyHours);
     private sealed record ExamSnap(string First, string Second, int MinimumCredits);
     private sealed record ReviewTodoSnap(string Text, int? TargetStep);
+    private sealed record PreviewSnap(string OfferId, string[]? Lines, bool HasSideEffects);
     private sealed record StepSnapshot(
         string? Error,
         int Step,
@@ -932,6 +954,7 @@ process.stdout.write(JSON.stringify(out));
         string AutomaticMessage,
         ReviewTodoSnap[] ReviewTodos,
         string[] ReviewClarifications,
+        PreviewSnap[] Previews,
         AvailabilitySnap[] Availabilities,
         string ValidationStatus,
         MessageSnap[] ValidationMessages,

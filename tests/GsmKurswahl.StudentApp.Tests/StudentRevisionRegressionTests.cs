@@ -21,7 +21,7 @@ public class StudentRevisionRegressionTests
         public Harness(ProfileContext? profile = null)
         {
             Session = new StudentSession(Shipped, "demo-001", new NullStore(), profile);
-            Window = new MainWindow(Session, "demo.json", "demo-account");
+            Window = new MainWindow(Session, "demo.json", "demo-account") { LfChangeConfirmation = TestWindows.AcceptPreview };
             Window.Show();
         }
         public ToggleButton Box(string name) { Window.UpdateLayout(); return Window.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Name == name); }
@@ -163,7 +163,7 @@ public class StudentRevisionRegressionTests
         // Nutzerfestlegung 29.10.2026: no single-semester sport replacement at course selection.
         var profile = new ProfileContext(ProfileStatus.Verified, PriorEducation.Unknown with { SportExemptSemesters = [2], PermanentSportExemption = Knowledge.No });
         var session = new StudentSession(Shipped, "demo-001", new NullStore(), profile);
-        var window = new MainWindow(session, "demo.json", "demo-account");
+        var window = new MainWindow(session, "demo.json", "demo-account") { LfChangeConfirmation = TestWindows.AcceptPreview };
         try
         {
             window.Show();
@@ -195,7 +195,7 @@ public class StudentRevisionRegressionTests
             Selections = [new("D-LF", "D", CourseType.Lf, CourseVariant.Normal, [1, 2, 3, 4]), new("M-LF", "M", CourseType.Lf, CourseVariant.Normal, [1, 2, 3, 4]),
                 new("BIO-LF", "BIO", CourseType.Lf, CourseVariant.Normal, [1, 2, 3, 4]), new("E-BF-ALT", "E", CourseType.Bf, CourseVariant.Normal, [1, 2, 3, 4])]
         }, "t");
-        var window = new MainWindow(session, "demo.json", "demo-account");
+        var window = new MainWindow(session, "demo.json", "demo-account") { LfChangeConfirmation = TestWindows.AcceptPreview };
         try
         {
             window.Show();

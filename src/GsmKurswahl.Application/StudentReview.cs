@@ -87,7 +87,8 @@ public static class StudentReview
         return names.Length switch { 0 => "", 1 => names[0], _ => string.Join(", ", names[..^1]) + " oder " + names[^1] };
     }
 
-    private static string Semesters(ImmutableArray<int> semesters)
+    /// <summary>„in allen vier Halbjahren“, „in HJ 3 und 4“, „in HJ 1–3“ …</summary>
+    public static string Semesters(ImmutableArray<int> semesters)
     {
         var s = semesters.Distinct().Order().ToArray();
         if (s.SequenceEqual([1, 2, 3, 4])) return "in allen vier Halbjahren";

@@ -1129,6 +1129,7 @@
     let message = "Neuer vorläufiger Entwurf – noch nicht gespeichert.";
     let automaticMessage = "";
     let lfChangeMessage = "";
+    let previewing = false;
     const listeners = [];
 
     function emit() {
@@ -1628,7 +1629,26 @@
         }
         isDirty = true;
         message = "Ungespeicherte Änderungen – vorläufig, nicht eingereicht.";
-        emit();
+        if (!previewing) emit();
+      },
+      // What setSelection would change, without changing anything (same code path, state restored afterwards).
+      preview(offerId, semesters) {
+        const before = choice;
+        const displaced = new Map(displacedBasics);
+        const saved = { message, lfChangeMessage, lfChangeSubject, isDirty };
+        previewing = true;
+        try {
+          session.setSelection(offerId, semesters);
+          return ChoicePreview.compare(before, choice, catalog, profile);
+        } catch (e) {
+          return null;
+        } finally {
+          choice = before;
+          displacedBasics.clear();
+          for (const [k, v] of displaced) displacedBasics.set(k, v);
+          ({ message, lfChangeMessage, lfChangeSubject, isDirty } = saved);
+          previewing = false;
+        }
       },
       chooseTaskOption(taskId, offerId, selected) {
         const task = session.tasks.find((t) => t.id === taskId);
@@ -1856,6 +1876,89 @@
       if (s.length === 1) return `in HJ ${s[0]}`;
       if (s.length >= 3 && s[s.length - 1] - s[0] === s.length - 1) return `in HJ ${s[0]}–${s[s.length - 1]}`;
       return "in HJ " + s.slice(0, -1).join(", ") + " und " + s[s.length - 1];
+    }
+  };
+
+  // Differences between two choices in words (mirror of GsmKurswahl.Application.ChoiceChanges).
+  const ChoiceChanges = {
+    describe(stored, working, catalog, offerTitle) {
+      const toMap = (c) => new Map(c.selections.map((s) => [s.offerId, [...new Set(s.semesters)].sort((a, b) => a - b)]));
+      const before = toMap(stored); const after = toMap(working);
+      const ids = [...new Set([...before.keys(), ...after.keys()])];
+      const lines = [];
+      const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+      for (const id of ids) {
+        const had = before.get(id) || []; const has = after.get(id) || [];
+        if (same(had, has)) continue;
+        const title = offerTitle(id);
+        if (had.length === 0) lines.push({ title, text: `${title} hinzugefügt (${ChoiceChanges.semesters(has)})` });
+        else if (has.length === 0) lines.push({ title, text: `${title} entfernt` });
+        else {
+          const added = has.filter((h) => !had.includes(h)); const removed = had.filter((h) => !has.includes(h));
+          const parts = [];
+          if (added.length > 0) parts.push(ChoiceChanges.semesters(added) + " hinzugefügt");
+          if (removed.length > 0) parts.push(ChoiceChanges.semesters(removed) + " entfernt");
+          lines.push({ title, text: `${title}: ${parts.join(", ")}` });
+        }
+      }
+      const result = lines.sort((a, b) => a.title.localeCompare(b.title, "de")).map((l) => l.text);
+      const sortedOral = (c) => c.plannedOralSubjects.slice().sort();
+      const so = sortedOral(stored); const wo = sortedOral(working);
+      if (!(so.length === wo.length && so.every((v, i) => v === wo[i]))) {
+        const name = (id) => (catalog.subjects.find((x) => x.id === id) || {}).name || id;
+        result.push(`Mündliche Prüfungsfächer: ${working.plannedOralSubjects.length === 0 ? "keine" : working.plannedOralSubjects.map(name).join(" und ")}`);
+      }
+      return result;
+    },
+    semesters(values) {
+      const s = values.slice().sort((a, b) => a - b);
+      if (s.length === 1) return "HJ " + s[0];
+      if (s[s.length - 1] - s[0] === s.length - 1) return `HJ ${s[0]}–${s[s.length - 1]}`;
+      return "HJ " + s.join(", ");
+    }
+  };
+
+  // Effects of one change before it is made (mirror of GsmKurswahl.Application.ChoicePreview).
+  const ChoicePreview = {
+    offerTitle(catalog, offerId) {
+      const offer = catalog.offers.find((o) => o.id === offerId);
+      if (!offer) return offerId;
+      const name = (catalog.subjects.find((x) => x.id === offer.subjectId) || {}).name || offer.subjectId;
+      const type = offer.type === "lf" ? "LF" : offer.type === "bf" ? "BF" : offer.type === "elective" ? "Wahlfach" : "Seminarkurs";
+      return name + " " + type + (offer.variant === "bilingual" ? " bilingual" : "");
+    },
+    compare(before, after, catalog, profile) {
+      const name = (id) => (catalog.subjects.find((x) => x.id === id) || {}).name || id;
+      const reqMap = (c) => new Map(ChoiceWorkflow.required(c, profile).map((r) => [r.subjectId, r.semesters]));
+      const rb = reqMap(before); const ra = reqMap(after);
+      const nowRequired = [...ra.entries()].filter(([k, v]) => !rb.has(k) || v.some((h) => !rb.get(k).includes(h)))
+        .map(([k, v]) => `${name(k)} ${StudentReview.semesters(v)}`);
+      const noLongerRequired = [...rb.keys()].filter((k) => !ra.has(k)).map(name);
+      const preview = {
+        changes: ChoiceChanges.describe(before, after, catalog, (id) => ChoicePreview.offerTitle(catalog, id)),
+        nowRequired,
+        noLongerRequired,
+        oralBefore: ChoiceWorkflow.oralCandidates(before, catalog, profile).map(name),
+        oralAfter: ChoiceWorkflow.oralCandidates(after, catalog, profile).map(name),
+        coursesBefore: ChoiceWorkflow.coursesForMinimum(before, profile),
+        coursesAfter: ChoiceWorkflow.coursesForMinimum(after, profile),
+        hoursBefore: ChoiceValidator.summarize(before, catalog).map((x) => x.weeklyHours),
+        hoursAfter: ChoiceValidator.summarize(after, catalog).map((x) => x.weeklyHours)
+      };
+      preview.oralChanged = !(preview.oralBefore.length === preview.oralAfter.length && preview.oralBefore.every((v, i) => v === preview.oralAfter[i]));
+      preview.hasSideEffects = preview.changes.length > 1 || nowRequired.length > 0 || noLongerRequired.length > 0 || preview.oralChanged;
+      preview.totals = `Halbjahreskurse: ${preview.coursesBefore} → ${preview.coursesAfter} · Wochenstunden je HJ: ${preview.hoursBefore.join(" / ")} → ${preview.hoursAfter.join(" / ")}`;
+      const addedOral = preview.oralAfter.filter((n, i, a) => !preview.oralBefore.includes(n) && a.indexOf(n) === i);
+      const removedOral = preview.oralBefore.filter((n, i, a) => !preview.oralAfter.includes(n) && a.indexOf(n) === i);
+      preview.lines = [
+        ...preview.changes,
+        ...nowRequired.map((r) => `Zusätzlich als Pflichtkurs nötig: ${r}.`),
+        ...noLongerRequired.map((r) => `Nicht mehr als Pflichtkurs nötig: ${r}.`),
+        ...(addedOral.length > 0 ? [`Neu als mündliches Prüfungsfach möglich: ${addedOral.join(", ")}.`] : []),
+        ...(removedOral.length > 0 ? [`Nicht mehr als mündliches Prüfungsfach möglich: ${removedOral.join(", ")}.`] : []),
+        preview.totals
+      ];
+      return preview;
     }
   };
 
@@ -2288,7 +2391,20 @@
             "data-control-name": "Offer_" + offer.id.replaceAll("-", "_"),
             checked: isChosen,
             disabled,
-            onChange: () => edit(() => session.setSelection(offer.id, box.checked ? offer.schedule.map((h) => h.semester) : []))
+            onChange: async () => {
+              const semesters = box.checked ? offer.schedule.map((h) => h.semester) : [];
+              // Once later steps are filled, an LF change shows its effects first and takes effect only when confirmed.
+              if (session.choice.selections.some((s) => s.type !== "lf")) {
+                const preview = session.preview(offer.id, semesters);
+                if (preview && preview.hasSideEffects) {
+                  const title = box.checked ? `Du wählst ${session.subjectName(offer.subjectId)} als Leistungsfach.` : `Du wählst ${session.subjectName(offer.subjectId)} als Leistungsfach ab.`;
+                  const text = title + "\n\nDas ändert sich dadurch:\n" + preview.lines.map((l) => "• " + l).join("\n")
+                    + "\n\nPflichtkurse ergänzt das Programm im nächsten Schritt. Gehe danach die weiteren Schritte erneut durch.";
+                  if (!await confirmDialog(text, "Übernehmen")) { render(); return; }
+                }
+              }
+              edit(() => session.setSelection(offer.id, semesters));
+            }
           });
           const lbl = el("label", { className: `option-label${disabled ? " disabled" : ""}` }, [box, el("span", { textContent: offerLabel(offer) })]);
           container.appendChild(optionBox(lbl, isChosen));
@@ -2496,9 +2612,10 @@
             checked: false,
             onChange: () => edit(() => session.setSelection(offer.id, initial))
           });
-          container.appendChild(optionBox(el("label", { className: "option-label" }, [
-            box,
-            el("span", { textContent: offerLabel(offer) + hint })
+          const preview = session.preview(offer.id, initial);
+          container.appendChild(optionBox(el("div", {}, [
+            el("label", { className: "option-label" }, [box, el("span", { textContent: offerLabel(offer) + hint })]),
+            preview ? el("p", { className: "small-muted", "data-control-name": "Preview_" + offer.id.replaceAll("-", "_"), style: "margin: 2px 0 0 28px;", textContent: "Mit diesem Kurs: " + preview.totals }) : null
           ]), false));
         }
       }
@@ -2966,6 +3083,8 @@
     displayText,
     plainText,
     StudentReview,
+    ChoiceChanges,
+    ChoicePreview,
     formatSemesters
   };
 

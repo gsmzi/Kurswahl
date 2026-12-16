@@ -9,11 +9,12 @@ namespace GsmKurswahl.Application;
 /// </summary>
 public static class ChoiceChanges
 {
-    public static ImmutableArray<string> Describe(CourseChoice stored, CourseChoice working, OfferCatalog catalog)
+    public static ImmutableArray<string> Describe(CourseChoice stored, CourseChoice working, OfferCatalog catalog, Func<string, string>? offerTitle = null)
     {
         var before = stored.Selections.ToDictionary(s => s.OfferId, s => s.Semesters.Distinct().Order().ToArray(), StringComparer.Ordinal);
         var after = working.Selections.ToDictionary(s => s.OfferId, s => s.Semesters.Distinct().Order().ToArray(), StringComparer.Ordinal);
-        string Title(string offerId) => catalog.Offers.FirstOrDefault(o => o.Id == offerId) is { } offer ? ChoiceOverview.OfferTitle(catalog, offer) : offerId;
+        string Title(string offerId) => offerTitle is not null ? offerTitle(offerId)
+            : catalog.Offers.FirstOrDefault(o => o.Id == offerId) is { } offer ? ChoiceOverview.OfferTitle(catalog, offer) : offerId;
         var lines = new List<(string Title, string Text)>();
         foreach (var id in before.Keys.Union(after.Keys))
         {
