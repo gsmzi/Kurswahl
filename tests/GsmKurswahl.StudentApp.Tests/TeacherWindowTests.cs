@@ -80,7 +80,7 @@ public class TeacherWindowTests
                 if (stored && box.Name == "OralSubject1") Assert.False(((ComboBoxItem)box.SelectedItem!).IsEnabled);
             }
         }
-        finally { window.Close(); if (Directory.Exists(root)) Directory.Delete(root, true); }
+        finally { TestWindows.CloseDiscarding(window); if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
     [AvaloniaFact]
@@ -630,6 +630,15 @@ public class TeacherWindowTests
             Assert.Equal("E, L", Find<TextBox>("AbroadLanguages_demo-002").Text);
             Assert.Equal("Ev. Religion", Find<ComboBox>("AbroadReligion_demo-002").SelectedItem?.ToString());
             Assert.Empty(db.Students().Single(s => s.Student.ExternalStudentId == "demo-002").Student.Prerequisites.ContinuedLanguages);
+            // The other card is marked and can be saved together with all changed cards.
+            Assert.True(Find<TextBlock>("AbroadDirty_demo-002").IsVisible);
+            Assert.False(Find<TextBlock>("AbroadDirty_demo-001").IsVisible);
+            Assert.Equal("Alle Änderungen speichern (1)", Find<Button>("AbroadSaveAll").Content?.ToString());
+            Click("AbroadSaveAll");
+            Assert.Equal(["E", "L"], db.Students().Single(s => s.Student.ExternalStudentId == "demo-002").Student.Prerequisites.ContinuedLanguages.ToArray());
+            Assert.Equal("ER", db.Students().Single(s => s.Student.ExternalStudentId == "demo-002").Student.Prerequisites.ReligionEthicsGrade10);
+            Assert.False(Find<Button>("AbroadSaveAll").IsEnabled);
+            Assert.False(Find<TextBlock>("AbroadDirty_demo-002").IsVisible);
             {
                 var p = db.Students().Single(s => s.Student.ExternalStudentId == "demo-001").Student.Prerequisites;
                 Assert.Equal((Knowledge.Yes, Knowledge.No, Knowledge.No, Knowledge.No, "ETH"), (p.ItalianProfile, p.InformaticsImp, p.ContinuousBilingual, p.InformaticsBridge, p.ReligionEthicsGrade10));
@@ -1104,6 +1113,83 @@ public class TeacherWindowTests
         {
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             window.Close();
+            try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); } catch { }
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void StudentDetailsKeepUnsavedInputWhileFilteringAndAskBeforeSwitching()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gsm-student-detail-ui-" + Guid.NewGuid());
+        var workspace = new TeacherWorkspace(root); workspace.Create(TestData.WorkflowCatalog, "demo-beratung");
+        workspace.Update(workspace.Active! with { Step = YearSetupStep.Complete });
+        using (var db = workspace.OpenActive())
+        {
+            db.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-001", "Demo Eins", "10a", 2029, DepartureStatus.Active, PriorEducation.Unknown), "", "10a/Eins.Demo", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
+            db.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-002", "Demo Zwei", "10b", 2029, DepartureStatus.Active, PriorEducation.Unknown), "", "10b/Zwei.Demo", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
+        }
+        var window = new TeacherWindow(root) { Width = 1400, Height = 900 };
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            IEnumerable<T> All<T>() where T : Control => window.GetLogicalDescendants().OfType<T>().Distinct();
+            T Named<T>(string name) where T : Control => All<T>().Single(c => c.Name == name);
+            void Settle() { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            void Click(string label) { All<Button>().Single(b => b.Content?.ToString() == label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Settle(); }
+            Window? Dialog() => window.OwnedWindows.SingleOrDefault(w => w.Name == "UnsavedStudentDialog");
+            void Answer(string name) { Dialog()!.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Settle(); }
+            string Header() => Named<Expander>("PersonEditor").Header?.ToString() ?? "";
+            void Open(int index) { All<Button>().Where(b => b.Content?.ToString() == "Öffnen").ElementAt(index).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Settle(); }
+
+            Click("Wahl organisieren"); Click("Schülerbestand");
+            Open(0);
+            Assert.Contains("Demo Eins", Header());
+            Settle();
+            // Opening alone is no change.
+            Named<TextBox>("RosterFilter").Text = "Demo"; Settle();
+            Assert.Null(Dialog());
+
+            Named<TextBox>("PrereqLanguages").Text = "E, F"; Settle();
+            Named<TextBox>("RosterFilter").Text = "Demo E"; Settle();
+            Named<TextBox>("RosterFilter").Text = ""; Settle();
+            Assert.Equal("E, F", Named<TextBox>("PrereqLanguages").Text);
+
+            // Another person: cancel keeps the input, discard switches.
+            Open(1);
+            Assert.NotNull(Dialog());
+            Answer("UnsavedCancel");
+            Assert.Contains("Demo Eins", Header());
+            Assert.Equal("E, F", Named<TextBox>("PrereqLanguages").Text);
+            Open(1);
+            Answer("UnsavedDiscard");
+            Assert.Contains("Demo Zwei", Header());
+
+            // Saving a section clears the state; leaving the page then asks nothing.
+            Named<TextBox>("PrereqLanguages").Text = "E"; Settle();
+            Named<Button>("SavePrerequisites").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Settle();
+            Click("Kursplanung");
+            Assert.Null(Dialog());
+            Assert.Contains(All<Expander>(), e => e.Name == "PlanningLegend");
+
+            // Leaving the page and closing the window with unsaved input ask first.
+            Click("Wahl organisieren"); Click("Schülerbestand");
+            Open(0);
+            Named<TextBox>("PrereqLanguages").Text = "L"; Settle();
+            Click("Kursplanung");
+            Answer("UnsavedCancel");
+            Assert.Equal("L", Named<TextBox>("PrereqLanguages").Text);
+            window.Close(); Settle();
+            Assert.False(closed);
+            Answer("UnsavedDiscard");
+            Assert.True(closed);
+        }
+        finally
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            if (!closed) { foreach (var owned in window.OwnedWindows.ToArray()) owned.Close(); window.Close(); }
             try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); } catch { }
             if (Directory.Exists(root)) Directory.Delete(root, true);
         }

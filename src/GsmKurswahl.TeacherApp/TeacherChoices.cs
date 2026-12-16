@@ -534,25 +534,9 @@ public sealed partial class TeacherWindow
         }
     }
 
-    private enum UnsavedChoiceAnswer { Cancel, Discard, Save }
-    private Task<UnsavedChoiceAnswer> AskUnsavedChoice(string studentName)
-    {
-        var dialog = new Window { Name = "UnsavedChoiceDialog", Title = "Ungespeicherte Änderungen", Width = 560, SizeToContent = SizeToContent.Height, CanResize = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Brushes.White, Foreground = Ink };
-        var panel = new StackPanel { Margin = new Thickness(22), Spacing = 16 };
-        panel.Children.Add(new TextBlock { Text = $"Die Kurswahl von {studentName} enthält ungespeicherte Änderungen.", FontSize = 16, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
-        panel.Children.Add(new TextBlock { Text = "Speichern legt einen neuen Stand mit der eingegebenen Begründung an. Verwerfen nimmt die Änderungen zurück.", Foreground = Muted, TextWrapping = TextWrapping.Wrap });
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
-        foreach (var (label, name, answer) in new[] { ("Abbrechen", "UnsavedCancel", UnsavedChoiceAnswer.Cancel), ("Verwerfen", "UnsavedDiscard", UnsavedChoiceAnswer.Discard), ("Speichern", "UnsavedSave", UnsavedChoiceAnswer.Save) })
-        {
-            var button = new Button { Content = label, Name = name };
-            if (answer == UnsavedChoiceAnswer.Save) button.Classes.Add("primary");
-            button.Click += (_, _) => dialog.Close(answer);
-            buttons.Children.Add(button);
-        }
-        panel.Children.Add(buttons); dialog.Content = panel;
-        return dialog.ShowDialog<UnsavedChoiceAnswer>(this);
-    }
+    private Task<UnsavedChoiceAnswer> AskUnsavedChoice(string studentName) => AskUnsaved("UnsavedChoiceDialog",
+        $"Die Kurswahl von {studentName} enthält ungespeicherte Änderungen.",
+        "Speichern legt einen neuen Stand mit der eingegebenen Begründung an. Verwerfen nimmt die Änderungen zurück.", allowSave: true);
 
     private string FilterDescription()
     {

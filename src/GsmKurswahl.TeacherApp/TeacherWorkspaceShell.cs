@@ -73,11 +73,11 @@ public sealed partial class TeacherWindow
         {
             if (busy) { e.Cancel = true; SetStatus("Bitte warten: Die Verteilung läuft noch. Das Fenster lässt sich danach schließen.", FeedbackKind.Warning); return; }
             // Unsaved changes in the choice editor: ask before the window and with it the working copy disappear.
-            if (closeConfirmed || visiblePage != "results" || choiceEditor?.HasUnsavedInput() != true) return;
+            if (closeConfirmed || !HasUnsavedPageInput()) return;
             e.Cancel = true;
             if (closePromptOpen) return;
             closePromptOpen = true;
-            try { if (await ConfirmLeaveChoiceEditor()) { closeConfirmed = true; Close(); } }
+            try { if (await ConfirmLeavePage()) { closeConfirmed = true; Close(); } }
             finally { closePromptOpen = false; }
         };
         Closed += (_, _) => { collectionTimer.Stop(); store?.Dispose(); store = null; session = null; schoolLogo?.Dispose(); schoolLogo = null; };
@@ -182,7 +182,7 @@ public sealed partial class TeacherWindow
         UpdateVisualNavigation();
     }
     /// <summary>Navigation away from the current page; asks first when the choice editor holds unsaved input.</summary>
-    private Func<Task> Leaving(Action show) => async () => { if (await ConfirmLeaveChoiceEditor()) show(); };
+    private Func<Task> Leaving(Action show) => async () => { if (await ConfirmLeavePage()) show(); };
     private void ShowNewYear()
     {
         ClearError();

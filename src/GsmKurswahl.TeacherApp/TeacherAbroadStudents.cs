@@ -24,6 +24,9 @@ public sealed partial class TeacherWindow
     // Unsaved inputs of each card. Every redraw (saving another card, automatic collection, import) reads them first
     // and puts them back into the new card, as long as the stored record has not changed in between.
     private readonly Dictionary<string, Func<AbroadInput>> abroadInputs = new(StringComparer.Ordinal);
+    // Per card: stored record and the prerequisites the inputs currently describe (for „Alle Änderungen speichern“).
+    private readonly Dictionary<string, Func<(StudentRecord Record, PriorEducation Updated)>> abroadEdits = new(StringComparer.Ordinal);
+    private readonly Button abroadSaveAll = new() { Name = "AbroadSaveAll", Content = "Alle Änderungen speichern", IsEnabled = false, Margin = new Thickness(0, 0, 0, 4) };
     private sealed record AbroadInput(int RecordVersion, object? Profile, object? Bilingual, object? Religion, string Languages, object? Bridge);
 
     private sealed record ProfileItem(AbroadStudents.Grade10Profile Value, string Label) { public override string ToString() => Label; }
@@ -44,6 +47,10 @@ public sealed partial class TeacherWindow
             Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 13
         });
         content.Children.Add(abroadSummary);
+        abroadSaveAll.Classes.Add("primary");
+        ToolTip.SetTip(abroadSaveAll, "Speichert die Angaben aller Karten mit ungespeicherten Änderungen, je Person als neuer Stand.");
+        abroadSaveAll.Click += (_, _) => { ClearError(); try { SaveAllAbroad(); } catch (Exception ex) { SetError(ex.Message); } };
+        content.Children.Add(abroadSaveAll);
         content.Children.Add(abroadPriorYear);
         content.Children.Add(abroadRows);
         abroadExpander = new Expander
@@ -63,7 +70,7 @@ public sealed partial class TeacherWindow
     private void RenderAbroadStudents()
     {
         var pending = abroadInputs.ToDictionary(p => p.Key, p => p.Value(), StringComparer.Ordinal);
-        abroadInputs.Clear();
+        abroadInputs.Clear(); abroadEdits.Clear();
         abroadRows.Children.Clear(); abroadPriorYear.Children.Clear();
         if (abroadExpander is null) return;
         var records = AbroadRecords();
@@ -78,6 +85,52 @@ public sealed partial class TeacherWindow
         abroadSummary.Foreground = open > 0 ? GapInk : SuccessInk;
         RenderPriorYearOffer();
         foreach (var record in records) abroadRows.Children.Add(AbroadCard(record, pending.GetValueOrDefault(record.Student.ExternalStudentId)));
+        UpdateAbroadSaveAll();
+    }
+
+    private (StudentRecord Record, PriorEducation Updated)[] AbroadChanges() =>
+        [.. abroadEdits.Values.Select(edit => edit()).Where(e => AbroadStudents.ChangedFields(e.Record.Student.Prerequisites, e.Updated).Length > 0)];
+
+    private void UpdateAbroadSaveAll()
+    {
+        var count = AbroadChanges().Length;
+        abroadSaveAll.IsEnabled = count > 0;
+        abroadSaveAll.Content = count > 0 ? $"Alle Änderungen speichern ({count})" : "Alle Änderungen speichern";
+    }
+
+    /// <summary>Saves every card with changed inputs; a record changed elsewhere in the meantime is skipped and named.</summary>
+    private bool SaveAllAbroad()
+    {
+        var changes = AbroadChanges();
+        if (changes.Length == 0) { SetStatus("Keine ungespeicherten Änderungen bei den Auslandsschülern.", FeedbackKind.Info); return true; }
+        var skipped = new List<string>();
+        foreach (var (record, updated) in changes)
+        {
+            var current = store!.Students().Single(s => s.Student.ExternalStudentId == record.Student.ExternalStudentId);
+            if (current.Version != record.Version) { skipped.Add(record.Student.DisplayName); continue; }
+            AbroadStudents.SavePrerequisites(store!, current, updated, Actor);
+        }
+        Refresh();
+        var saved = changes.Length - skipped.Count;
+        if (skipped.Count > 0)
+        {
+            SetStatus($"{saved} von {changes.Length} Datensätzen gespeichert. Inzwischen anderweitig geändert und nicht gespeichert: {string.Join(", ", skipped)}. Bitte dort erneut eingeben.", FeedbackKind.Warning);
+            return false;
+        }
+        SetStatus($"Klasse-10-Angaben von {saved} {(saved == 1 ? "Person" : "Personen")} gespeichert. Die Kurswahlen werden damit neu geprüft.", FeedbackKind.Success);
+        return true;
+    }
+
+    private async Task<bool> ConfirmLeaveAbroad()
+    {
+        if (AbroadChanges().Length == 0) return true;
+        switch (await AskUnsaved("UnsavedAbroadDialog", "Bei Auslandsschülern gibt es ungespeicherte Klasse-10-Angaben.",
+            "Speichern legt je Person einen neuen Stand an. Verwerfen nimmt die Eingaben zurück.", allowSave: true))
+        {
+            case UnsavedChoiceAnswer.Save: return SaveAllAbroad();
+            case UnsavedChoiceAnswer.Discard: abroadInputs.Clear(); abroadEdits.Clear(); RenderAbroadStudents(); return true;
+            default: return false;
+        }
     }
 
     private Control AbroadCard(StudentRecord record, AbroadInput? pending = null)
@@ -115,6 +168,24 @@ public sealed partial class TeacherWindow
             languages.Text = pending.Languages; bridge.SelectedItem = pending.Bridge;
         }
         abroadInputs[id] = () => new AbroadInput(record.Version, profile.SelectedItem, bilingual.SelectedItem, religion.SelectedItem, languages.Text ?? "", bridge.SelectedItem);
+        PriorEducation Updated(PriorEducation basis) => AbroadStudents.WithProfile(basis, ((ProfileItem)profile.SelectedItem!).Value) with
+        {
+            ContinuousBilingual = (Knowledge)bilingual.SelectedItem!,
+            ReligionEthicsGrade10 = ((SubjectItem)religion.SelectedItem!).Id,
+            ContinuedLanguages = [.. (languages.Text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(s => s.ToUpperInvariant()).Distinct()],
+            InformaticsBridge = (Knowledge)bridge.SelectedItem!
+        };
+        abroadEdits[id] = () => (record, Updated(record.Student.Prerequisites));
+        var dirty = new TextBlock { Name = "AbroadDirty_" + id, Text = "● Ungespeicherte Änderungen", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Brush.Parse("#854F0B") };
+        void UpdateDirty()
+        {
+            dirty.IsVisible = AbroadStudents.ChangedFields(record.Student.Prerequisites, Updated(record.Student.Prerequisites)).Length > 0;
+            UpdateAbroadSaveAll();
+        }
+        dirty.IsVisible = AbroadStudents.ChangedFields(record.Student.Prerequisites, Updated(record.Student.Prerequisites)).Length > 0;
+        foreach (var box in new[] { profile, bilingual, religion, bridge }) box.SelectionChanged += (_, _) => UpdateDirty();
+        languages.TextChanged += (_, _) => UpdateDirty();
+        stack.Children.Add(dirty);
 
         var editors = new WrapPanel { Orientation = Orientation.Horizontal };
         void Field(string label, Control control)
@@ -132,13 +203,7 @@ public sealed partial class TeacherWindow
         {
             var current = store!.Students().Single(s => s.Student.ExternalStudentId == id);
             if (current.Version != record.Version) throw new InvalidOperationException("Datensatz inzwischen geändert. Ansicht wurde aktualisiert; bitte erneut eingeben.");
-            var updated = AbroadStudents.WithProfile(current.Student.Prerequisites, ((ProfileItem)profile.SelectedItem!).Value) with
-            {
-                ContinuousBilingual = (Knowledge)bilingual.SelectedItem!,
-                ReligionEthicsGrade10 = ((SubjectItem)religion.SelectedItem!).Id,
-                ContinuedLanguages = [.. (languages.Text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(s => s.ToUpperInvariant()).Distinct()],
-                InformaticsBridge = (Knowledge)bridge.SelectedItem!
-            };
+            var updated = Updated(current.Student.Prerequisites);
             if (AbroadStudents.ChangedFields(current.Student.Prerequisites, updated).Length == 0) { SetStatus(record.Student.DisplayName + ": keine Änderung.", FeedbackKind.Info); return; }
             AbroadStudents.SavePrerequisites(store!, current, updated, Actor);
             Refresh();

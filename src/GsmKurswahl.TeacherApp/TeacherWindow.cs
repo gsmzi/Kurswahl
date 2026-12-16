@@ -21,13 +21,13 @@ public sealed partial class TeacherWindow : Window
     private TeacherSession? session;
     private readonly TextBlock status = new() { Text = "Lokalen Verwaltungsbestand und Jahrgangskatalog öffnen.", TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel roster = new() { Spacing = 2 };
-    private readonly Expander personEditor = new() { Header = "Person in der Liste links öffnen", HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+    private readonly Expander personEditor = new() { Name = "PersonEditor", Header = "Person in der Liste links öffnen", HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
     private readonly StackPanel detail = new() { Spacing = 8 };
     private readonly StackPanel importPanel = new() { Spacing = 8 };
     private readonly StackPanel profilePanel = new() { Spacing = 8 };
     private readonly StackPanel collectionPanel = new() { Spacing = 8 };
     private readonly StackPanel catalogPanel = new() { Spacing = 8 };
-    private readonly TextBox filter = new() { Watermark = "Name, Klasse oder Schüler-ID" };
+    private readonly TextBox filter = new() { Name = "RosterFilter", Watermark = "Name, Klasse oder Schüler-ID" };
     private readonly CheckBox followupFilter = new() { Content = "Nur offene Nachwahlen" };
     private readonly ComboBox statusFilter = new() { ItemsSource = new[] { "Alle Prüfstände", "Ohne Wahl", "Regelverletzung", "Fachlich zu klären", "Formal gültig", "Religion/Ethik: Wechsel", "Feststellungsprüfung nötig" }, SelectedIndex = 0 };
     private readonly TextBox actor = new() { Text = "Oberstufenberatung", Watermark = "Bearbeiterkennung" };
@@ -155,7 +155,7 @@ public sealed partial class TeacherWindow : Window
             if (statusFilter.SelectedIndex == 5 && religion is null || statusFilter.SelectedIndex == 6 && religion?.AssessmentSubject is null) continue;
             shownCount++;
             var notes = string.Join(" · ", new[] { state.RequiresReselection ? "Nachwahl offen" : "", religion?.Note ?? "", state.Record.Student.Departure == DepartureStatus.Active ? "" : "Abgänger: " + FormatDeparture(state.Record.Student.Departure), state.Record.MappingConfirmed ? "" : "Ordner nicht bestätigt" }.Where(s => s.Length > 0));
-            var open = Compact(Button("Öffnen", () => ShowStudent(state), "Stammdaten, Vorbildung, Kurswahl und Historie dieser Person rechts anzeigen."));
+            var open = Compact(Button("Öffnen", async () => { if (await ConfirmLeaveStudentDetail()) ShowStudent(state); }, "Stammdaten, Vorbildung, Kurswahl und Historie dieser Person rechts anzeigen."));
             var selected = state.Record.Student.ExternalStudentId == selectedStudentId && personEditor.IsExpanded;
             roster.Children.Add(new Border { Background = selected ? HighlightAccent : Brushes.Transparent, BorderBrush = selected ? Accent : Brushes.Transparent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
                 Child = TableLine(state.Record.Student.DisplayName, state.Record.Student.ClassName, FormatStatus(state.Validation?.Status), notes, open) });
@@ -177,7 +177,8 @@ public sealed partial class TeacherWindow : Window
             profileTargets.SelectedItems!.Clear();
             foreach (var item in profileTargets.ItemsSource!.Cast<Target>().Where(t => !AbroadStudents.IsAbroad(t.Record))) profileTargets.SelectedItems.Add(item);
         }
-        if (!preserveEditor && personEditor.IsExpanded && selectedStudentId is not null && states.SingleOrDefault(s => s.Record.Student.ExternalStudentId == selectedStudentId) is { } current)
+        // Filters and search only redraw the list; unsaved input in the open details stays.
+        if (!preserveEditor && !HasStudentDetailChanges() && personEditor.IsExpanded && selectedStudentId is not null && states.SingleOrDefault(s => s.Record.Student.ExternalStudentId == selectedStudentId) is { } current)
             ShowStudent(current);
     }
     /// <summary>Opens the people page with one person selected (used by the results table).</summary>
@@ -314,7 +315,7 @@ public sealed partial class TeacherWindow : Window
                     Student = record.Student with { Departure = (DepartureStatus)departureBox.SelectedItem!, Prerequisites = updatedPrior },
                     Version = record.Version + 1, Actor = Actor, ChangedAt = DateTimeOffset.UtcNow
                 }, record.Version);
-                Refresh(); SetStatus("Vorbildung und Abgängerstatus gespeichert. Bei geänderter Vorbildung danach Schülerdateien erneut verteilen.", FeedbackKind.Success);
+                StudentSaved(); SetStatus("Vorbildung und Abgängerstatus gespeichert. Bei geänderter Vorbildung danach Schülerdateien erneut verteilen.", FeedbackKind.Success);
             }
             catch (Exception ex) { SetInlineError(prereqErrorBox, prereqErrorText, ex.Message); throw; }
         }, "Speichert als neuen Stand. Geänderte Vorbildung erfordert eine neue Verteilung der Schülerdateien, damit das Schülerprogramm sie kennt.");
@@ -362,7 +363,7 @@ public sealed partial class TeacherWindow : Window
                             throw new ArgumentException("Verknüpfte Ordner bitte durch einen direkten Pfad ersetzen.");
                 }
                 store!.SaveStudent(record with { WindowsUsername = trimmedUser, HomeDirectory = normalizedHome, MappingConfirmed = confirmed.IsChecked == true, Version = record.Version + 1, Actor = Actor, ChangedAt = DateTimeOffset.UtcNow }, record.Version);
-                Refresh(); SetStatus("Zuordnung gespeichert.", FeedbackKind.Success);
+                StudentSaved(); SetStatus("Zuordnung gespeichert.", FeedbackKind.Success);
             }
             catch (Exception ex) { SetInlineError(folderErrorBox, folderErrorText, ex.Message); throw; }
         }, "Speichert Konto und Wahlordner als neuen Stand. Frühere Stände bleiben in der Historie."));
@@ -392,7 +393,7 @@ public sealed partial class TeacherWindow : Window
             try
             {
                 session!.FollowUp(id, true, deadline.SelectedDate is { } d ? new DateTimeOffset(d.Date) : null, editReason.Text ?? "");
-                Refresh(); SetStatus("Nachwahl vorgemerkt und protokolliert.", FeedbackKind.Success);
+                StudentSaved(); SetStatus("Nachwahl vorgemerkt und protokolliert.", FeedbackKind.Success);
             }
             catch (Exception ex) { SetInlineError(choiceErrorBox, choiceErrorText, ex.Message); if (string.IsNullOrWhiteSpace(editReason.Text)) { editReason.BorderBrush = Brush.Parse("#A32D2D"); editReason.Focus(); } throw; }
         }, "Markiert die Person als „Nachwahl offen“. Erscheint im Filter, auf der Übersicht und unter „Kurswahlen bearbeiten“.");
@@ -402,7 +403,7 @@ public sealed partial class TeacherWindow : Window
             try
             {
                 session!.FollowUp(id, false, null, editReason.Text ?? "");
-                Refresh(); SetStatus("Nachwahl abgeschlossen.", FeedbackKind.Success);
+                StudentSaved(); SetStatus("Nachwahl abgeschlossen.", FeedbackKind.Success);
             }
             catch (Exception ex) { SetInlineError(choiceErrorBox, choiceErrorText, ex.Message); if (string.IsNullOrWhiteSpace(editReason.Text)) { editReason.BorderBrush = Brush.Parse("#A32D2D"); editReason.Focus(); } throw; }
         }, "Beendet die offene Nachwahl; der Vorgang bleibt im Protokoll."));
@@ -471,7 +472,7 @@ public sealed partial class TeacherWindow : Window
                 var selected = selections.Where(s => s.Box.IsChecked == true).GroupBy(s => s.Offer).Select(g => new CourseSelection(g.Key.Id, g.Key.SubjectId, g.Key.Type, g.Key.Variant, [.. g.Select(v => v.Semester)])).ToImmutableArray();
                 var oral = new[] { ((SubjectItem)((ComboBoxItem)oral1.SelectedItem!).Tag!).Id, ((SubjectItem)((ComboBoxItem)oral2.SelectedItem!).Tag!).Id }.OfType<string>().Distinct().ToImmutableArray();
                 session.Save(choice with { OfferVersion = session.Catalog.Version, RuleVersion = GsmKurswahl.Rules.ChoiceValidator.Version, Revision = active is null ? 1 : active.Snapshot.Revision + 1, Selections = selected, PlannedOralSubjects = oral, UpdatedAt = DateTimeOffset.UtcNow }, active?.Id, RevisionSource.TeacherEdit, editReason.Text ?? "");
-                Refresh(); SetStatus("Lehreränderung gespeichert und gegen die aktuellen Stammdaten geprüft.", FeedbackKind.Success);
+                StudentSaved(); SetStatus("Lehreränderung gespeichert und gegen die aktuellen Stammdaten geprüft.", FeedbackKind.Success);
             }
             catch (Exception ex) { SetInlineError(choiceErrorBox, choiceErrorText, ex.Message); if (string.IsNullOrWhiteSpace(editReason.Text)) { editReason.BorderBrush = Brush.Parse("#A32D2D"); editReason.Focus(); } throw; }
         }, "Speichert die geänderte Belegung als neuen Stand mit Begründung. Die Begründung oben ist Pflicht.");
@@ -515,7 +516,7 @@ public sealed partial class TeacherWindow : Window
                     try
                     {
                         session.Restore(id, revision.Id, active.Id, reasonText);
-                        Refresh(); SetStatus("Früherer Stand als neuer Stand wiederhergestellt.", FeedbackKind.Success);
+                        StudentSaved(); SetStatus("Früherer Stand als neuer Stand wiederhergestellt.", FeedbackKind.Success);
                     }
                     catch (Exception ex) { SetInlineError(restoreErrorBox, restoreErrorText, ex.Message); if (string.IsNullOrWhiteSpace(reasonText)) { restoreReason.BorderBrush = Brush.Parse("#A32D2D"); restoreReason.Focus(); } throw; }
                 }, "Übernimmt diesen früheren Stand als neue, aktuelle Wahl. Begründung oben eintragen."));
@@ -546,7 +547,7 @@ public sealed partial class TeacherWindow : Window
                 if (deleteConfirm.IsChecked != true) throw new InvalidOperationException("Bitte die Löschung ausdrücklich bestätigen.");
                 if (store is not SqliteAdministrationStore sql) throw new InvalidOperationException("Löschen ist nur im lokalen Lehrerbestand möglich.");
                 var log = sql.DeleteStudent(id, record.Student.Id, Actor, deleteReason.Text ?? "");
-                detail.Children.Clear(); Refresh();
+                detail.Children.Clear(); studentDetailSnapshot = null; Refresh();
                 SetStatus($"Person gelöscht ({log.RemovedRows} Datensätze, {log.UpdatedPlanningSnapshots} Planungsstände bereinigt).", FeedbackKind.Success);
             }
             catch (Exception ex) { SetInlineError(deleteErrorBox, deleteErrorText, ex.Message); throw; }
@@ -557,6 +558,7 @@ public sealed partial class TeacherWindow : Window
             Name = "StudentDeleteExpander", Header = "Gefahrenbereich: Person endgültig löschen", IsExpanded = false, HorizontalAlignment = HorizontalAlignment.Stretch,
             Content = new Border { Background = Brush.Parse("#FFF8F8"), BorderBrush = Brush.Parse("#E09B9B"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(14), Child = deletion }
         });
+        TrackStudentDetail();
     }
     private void BuildImport()
     {
