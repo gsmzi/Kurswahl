@@ -620,6 +620,8 @@ public class KurswahltestWebParityTests
             PlannedOralSubjects: [.. session.Choice.PlannedOralSubjects],
             LfChangeMessage: session.LfChangeMessage,
             AutomaticMessage: session.AutomaticMessage,
+            ReviewTodos: [.. session.ReviewTodos.Select(t => new ReviewTodoSnap(NormalizeAllPlanHours(t.Text), t.TargetStep))],
+            ReviewClarifications: [.. session.ReviewClarifications.Select(NormalizeAllPlanHours)],
             Availabilities: [.. session.Catalog.Offers.Select(o =>
             {
                 var a = session.Availability(o);
@@ -695,6 +697,8 @@ function capture(session, error) {
     plannedOralSubjects: session.choice.plannedOralSubjects.slice(),
     lfChangeMessage: session.lfChangeMessage,
     automaticMessage: session.automaticMessage,
+    reviewTodos: session.reviewTodos.map((t) => ({ text: normalizeAllPlanHours(t.text), targetStep: t.targetStep })),
+    reviewClarifications: session.reviewClarifications.map(normalizeAllPlanHours),
     availabilities: session.catalog.offers.map((o) => {
       const a = session.availability(o);
       return { offerId: o.id, canSelect: a.canSelect, status: a.status, explanation: a.explanation };
@@ -810,6 +814,8 @@ process.stdout.write(JSON.stringify(out));
         Assert.Equal(cs.PlannedOralSubjects, js.PlannedOralSubjects);
         Assert.True(cs.LfChangeMessage == js.LfChangeMessage, $"{ctx}: LfChangeMessage C#='{cs.LfChangeMessage}' vs JS='{js.LfChangeMessage}'");
         Assert.True(cs.AutomaticMessage == js.AutomaticMessage, $"{ctx}: AutomaticMessage C#='{cs.AutomaticMessage}' vs JS='{js.AutomaticMessage}'");
+        Assert.Equal(cs.ReviewTodos, js.ReviewTodos);
+        Assert.Equal(cs.ReviewClarifications, js.ReviewClarifications);
         Assert.Equal(cs.Availabilities, js.Availabilities);
         Assert.Equal(cs.ValidationStatus, js.ValidationStatus);
         Assert.Equal(cs.ValidationMessages, js.ValidationMessages);
@@ -913,6 +919,7 @@ process.stdout.write(JSON.stringify(out));
     }
     private sealed record SummarySnap(int Semester, int CourseCount, int WeeklyHours);
     private sealed record ExamSnap(string First, string Second, int MinimumCredits);
+    private sealed record ReviewTodoSnap(string Text, int? TargetStep);
     private sealed record StepSnapshot(
         string? Error,
         int Step,
@@ -923,6 +930,8 @@ process.stdout.write(JSON.stringify(out));
         string[] PlannedOralSubjects,
         string LfChangeMessage,
         string AutomaticMessage,
+        ReviewTodoSnap[] ReviewTodos,
+        string[] ReviewClarifications,
         AvailabilitySnap[] Availabilities,
         string ValidationStatus,
         MessageSnap[] ValidationMessages,

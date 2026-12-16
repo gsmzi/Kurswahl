@@ -1206,6 +1206,8 @@
       get usefulOralCandidates() { return ChoiceWorkflow.usefulOralCandidates(choice, catalog, profile); },
       get planningNotes() { return ChoiceWorkflow.remaining(choice, catalog, profile); },
       get tasks() { return ChoiceWorkflow.tasks(choice, catalog, profile); },
+      get reviewTodos() { return StudentReview.todos(choice, catalog, profile, ChoiceValidator.validate(choice, catalog, profile), ChoiceWorkflow.tasks(choice, catalog, profile)); },
+      get reviewClarifications() { return StudentReview.clarifications(catalog, ChoiceValidator.validate(choice, catalog, profile)); },
       get countedCourses() { return ChoiceWorkflow.countedCourses(choice); },
       get examOptions() { return AcademicRules.examOptions(choice, catalog, profile); },
       get lfOffers() { return catalog.offers.filter((o) => o.type === "lf" && availability(o).canSelect); },
@@ -1786,6 +1788,76 @@
     }
     return out;
   }
+
+  // Pupil-facing wording of the overview (mirror of GsmKurswahl.Application.StudentReview, checked by the parity test).
+  const StudentReview = {
+    todos(choice, catalog, profile, validation, tasks) {
+      const progress = ChoiceWorkflow.coursesForMinimum(choice, profile);
+      const onlyCountMissing = progress < MINIMUM_COURSES && choice.selections.filter((x) => x.type === "lf").length === 3;
+      const raw = [
+        ...validation.messages.filter((m) => m.rule.severity === "invalid" && !(onlyCountMissing && m.rule.id === "AGVO-COURSES"))
+          .map((m) => ({ text: StudentReview.wording(m, catalog), targetStep: StudentReview.targetStep(m.rule.id) })),
+        ...tasks.filter((t) => !t.isSatisfied).map((t) => ({ text: `Noch zu entscheiden: ${t.title}.`, targetStep: 3 })),
+        ...(progress < MINIMUM_COURSES ? [{ text: StudentReview.missingCourses(MINIMUM_COURSES - progress), targetStep: 4 }] : [])
+      ];
+      const seen = new Set();
+      return raw.filter((t) => { if (seen.has(t.text)) return false; seen.add(t.text); return true; });
+    },
+    clarifications(catalog, validation) {
+      return [...new Set(validation.messages.filter((m) => m.rule.severity !== "invalid" && !GENERAL_RULE_IDS.includes(m.rule.id))
+        .map((m) => plainText(m.explanation, catalog)))];
+    },
+    missingCourses(missing) {
+      return missing === 1
+        ? `Dir fehlt noch ein Halbjahreskurs bis zur Mindestzahl von ${MINIMUM_COURSES}.`
+        : `Dir fehlen noch ${missing} Halbjahreskurse bis zur Mindestzahl von ${MINIMUM_COURSES}.`;
+    },
+    wording(message, catalog) {
+      const ids = message.subjectIds || [];
+      const names = ids.map((id) => (catalog.subjects.find((x) => x.id === id) || {}).name || id);
+      const subjects = names.length === 0 ? "" : names.length === 1 ? names[0] : names.slice(0, -1).join(", ") + " oder " + names[names.length - 1];
+      switch (message.rule.id) {
+        case "AGVO-REQUIRED":
+          if (ids.length > 0) return `Dir fehlt noch ${subjects} ${StudentReview.semesters(message.semesters || [])}.`;
+          break;
+        case "AGVO-LF":
+          return "Wähle genau drei verschiedene Leistungsfächer. Mindestens zwei davon müssen Deutsch, Mathematik, eine geeignete fortgeführte Fremdsprache oder Biologie, Chemie bzw. Physik sein.";
+        case "AGVO-COURSES":
+          return "Dir fehlen noch Kurse: Du brauchst 12 Halbjahreskurse in deinen Leistungsfächern und mindestens 30 weitere Kurse. Der Seminarkurs zählt dabei nur mit seinen zwei Halbjahren.";
+        case "AGVO-EXAM":
+          return "Mit deiner aktuellen Wahl ist noch keine passende Kombination für die mündlichen Prüfungen möglich. Zusammen mit den Leistungsfächern müssen Deutsch, Mathematik und alle Aufgabenfelder abgedeckt sein.";
+        case "GSM-RELIGION-EXCLUSIVE":
+          return "Du kannst nur eines der Fächer Ethik, Evangelische Religion und Katholische Religion belegen. Entscheide dich für genau eines.";
+        case "AGVO-SEMESTERS":
+          if (ids.length > 0) {
+            const dot = message.explanation.indexOf(". ");
+            const rest = dot > 0 ? message.explanation.slice(dot + 2) : "";
+            return `Wähle bei ${subjects} HJ 1 und 2 bzw. HJ 3 und 4 jeweils zusammen.` + (rest.length > 0 ? " " + rest : "");
+          }
+          break;
+        default:
+          break;
+      }
+      return plainText(message.explanation, catalog);
+    },
+    targetStep(ruleId) {
+      switch (ruleId) {
+        case "AGVO-LF": case "PLAN-LF": return 1;
+        case "PLAN-ORAL": case "AGVO-EXAM": return 2;
+        case "GSM-RELIGION-EXCLUSIVE": case "AGVO-RELIGION": case "AGVO-LANGUAGE-SCIENCE": case "GSM-RELIGION-CONFESSION": case "AGVO-LANGUAGE-REVIEW": case "AGVO-REQUIRED": return 3;
+        case "AGVO-COURSES": case "AGVO-SPORT-REPLACEMENT": case "AGVO-SEMESTERS": case "GSM-GK-CONTINUITY": case "PLAN-MIN-COURSES": return 4;
+        default: return null;
+      }
+    },
+    semesters(values) {
+      const s = [...new Set(values)].sort((a, b) => a - b);
+      if (s.length === 4 && s.every((v, i) => v === i + 1)) return "in allen vier Halbjahren";
+      if (s.length === 0) return "";
+      if (s.length === 1) return `in HJ ${s[0]}`;
+      if (s.length >= 3 && s[s.length - 1] - s[0] === s.length - 1) return `in HJ ${s[0]}–${s[s.length - 1]}`;
+      return "in HJ " + s.slice(0, -1).join(", ") + " und " + s[s.length - 1];
+    }
+  };
 
   function formatSemesters(semesters) {
     const list = sortNumbers(semesters);
@@ -2549,50 +2621,12 @@
       }
     }
 
-    function targetStepForRule(ruleId) {
-      switch (ruleId) {
-        case "AGVO-LF":
-        case "PLAN-LF":
-          return 1;
-        case "PLAN-ORAL":
-        case "AGVO-EXAM":
-          return 2;
-        case "GSM-RELIGION-EXCLUSIVE":
-        case "AGVO-RELIGION":
-        case "AGVO-LANGUAGE-SCIENCE":
-        case "GSM-RELIGION-CONFESSION":
-        case "AGVO-LANGUAGE-REVIEW":
-        case "AGVO-REQUIRED":
-          return 3;
-        case "AGVO-COURSES":
-        case "AGVO-SPORT-REPLACEMENT":
-        case "AGVO-SEMESTERS":
-        case "GSM-GK-CONTINUITY":
-        case "PLAN-MIN-COURSES":
-          return 4;
-        default:
-          return null;
-      }
-    }
-
     function renderReviewStep(container) {
       container.appendChild(el("h2", { className: "step-title", textContent: "Überblick" }));
       container.appendChild(el("p", { className: "step-hint", textContent: "Hier siehst du, was noch fehlt und welche Punkte die Oberstufenberatung in der echten Wahl mit dir klärt. In dieser Testversion findet keine Abgabe an die Schule statt." }));
 
       const messages = session.validation.messages;
-      const onlyCountMissing = progressCourses() < MINIMUM_COURSES && session.choice.selections.filter((x) => x.type === "lf").length === 3;
-      const rawTodo = [
-        ...messages.filter((m) => m.rule.severity === "invalid" && !(onlyCountMissing && m.rule.id === "AGVO-COURSES"))
-          .map((m) => ({ text: plainText(m.explanation, session.catalog), targetStep: targetStepForRule(m.rule.id) })),
-        ...session.tasks.filter((t) => !t.isSatisfied).map((t) => ({ text: t.title + " ist noch offen (Schritt 3).", targetStep: 3 })),
-        ...(progressCourses() < MINIMUM_COURSES ? [{ text: `Fehlende Halbjahreskurse bis zur Mindestzahl von ${MINIMUM_COURSES}: ${MINIMUM_COURSES - progressCourses()} (Schritt 4).`, targetStep: 4 }] : [])
-      ];
-      const seenTodo = new Set();
-      const todo = rawTodo.filter((item) => {
-        if (seenTodo.has(item.text)) return false;
-        seenTodo.add(item.text);
-        return true;
-      });
+      const todo = session.reviewTodos;
 
       const todoBox = el("div", { className: `review-box ${todo.length === 0 ? "ok" : "danger"}` }, [
         el("p", {
@@ -2621,8 +2655,7 @@
       ]);
       container.appendChild(todoBox);
 
-      const clarify = distinct(messages.filter((m) => m.rule.severity !== "invalid" && !GENERAL_RULE_IDS.includes(m.rule.id))
-        .map((m) => plainText(m.explanation, session.catalog)));
+      const clarify = session.reviewClarifications;
       if (clarify.length > 0) {
         container.appendChild(el("div", { className: "review-box warn" }, [
           el("p", { className: "review-box-title", style: "color: var(--warn);", textContent: `Das klärt die Oberstufenberatung mit dir (${clarify.length})` }),
@@ -2932,6 +2965,7 @@
     normalizePriorEducation,
     displayText,
     plainText,
+    StudentReview,
     formatSemesters
   };
 

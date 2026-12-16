@@ -43,6 +43,9 @@ public sealed class StudentSession
     public ImmutableArray<string> UsefulOralCandidates => ChoiceWorkflow.UsefulOralCandidates(Choice, Catalog, Profile);
     public ImmutableArray<string> PlanningNotes => ChoiceWorkflow.Remaining(Choice, Catalog, Profile);
     public ImmutableArray<ChoiceTask> Tasks => ChoiceWorkflow.Tasks(Choice, Catalog, Profile);
+    /// <summary>„Das musst du noch tun“ of the overview, worded for pupils (<see cref="StudentReview"/>).</summary>
+    public ImmutableArray<ReviewTodo> ReviewTodos => StudentReview.Todos(Choice, Catalog, Profile, Validation, Tasks);
+    public ImmutableArray<string> ReviewClarifications => StudentReview.Clarifications(Catalog, Validation);
     public int CountedCourses => ChoiceWorkflow.CountedCourses(Choice);
     public ImmutableArray<ExamOption> ExamOptions => AcademicRules.ExamOptions(Choice, Catalog, Profile);
     public string AutomaticMessage { get; private set; } = "";

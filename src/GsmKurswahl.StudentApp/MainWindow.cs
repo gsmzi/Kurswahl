@@ -638,40 +638,13 @@ public sealed class MainWindow : Window
         return Option(row, true);
     }
 
-    private static readonly string[] GeneralRuleIds = ["PROFILE-TRUST"];
-
-    private string PlainText(string text)
-    {
-        // Rule ids are for the advisers; pupils read subject names.
-        var colon = text.IndexOf(": ", StringComparison.Ordinal);
-        if (colon > 0 && colon < 28 && text[..colon].All(c => char.IsUpper(c) || char.IsDigit(c) || c == '-')) text = text[(colon + 2)..];
-        foreach (var subject in session.Catalog.Subjects.OrderByDescending(x => x.Id.Length))
-            if (text.StartsWith(subject.Id + " ", StringComparison.Ordinal) || text.StartsWith(subject.Id + ":", StringComparison.Ordinal))
-            { text = subject.Name + text[subject.Id.Length..]; break; }
-        return text;
-    }
-
-    private static int? TargetStepForRule(string ruleId) => ruleId switch
-    {
-        "AGVO-LF" or "PLAN-LF" => 1,
-        "PLAN-ORAL" or "AGVO-EXAM" => 2,
-        "GSM-RELIGION-EXCLUSIVE" or "AGVO-RELIGION" or "AGVO-LANGUAGE-SCIENCE" or "GSM-RELIGION-CONFESSION" or "AGVO-LANGUAGE-REVIEW" or "AGVO-REQUIRED" => 3,
-        "AGVO-COURSES" or "AGVO-SPORT-REPLACEMENT" or "AGVO-SEMESTERS" or "GSM-GK-CONTINUITY" or "PLAN-MIN-COURSES" => 4,
-        _ => null
-    };
+    private string PlainText(string text) => StudentReview.PlainText(text, session.Catalog);
 
     private Control ReviewStep()
     {
         var panel = Step("Überblick", "Hier siehst du, was noch fehlt und was die Oberstufenberatung mit dir klärt. Gespeicherte Wahlen sammelt die Oberstufenberatung ein; eine eigene Abgabe ist nicht nötig.");
         var messages = session.Validation.Messages;
-        var onlyCountMissing = ProgressCourses < ChoiceWorkflow.MinimumCourses && session.Choice.Selections.Count(x => x.Type == CourseType.Lf) == 3;
-        var rawTodo = messages.Where(m => m.Rule.Severity == ReviewStatus.Invalid && !(onlyCountMissing && m.Rule.Id == "AGVO-COURSES"))
-                .Select(m => (Text: PlainText(m.Explanation), TargetStep: TargetStepForRule(m.Rule.Id)))
-            .Concat(session.Tasks.Where(t => !t.IsSatisfied).Select(t => (Text: t.Title + " ist noch offen (Schritt 3).", TargetStep: (int?)3)))
-            .Concat(ProgressCourses < ChoiceWorkflow.MinimumCourses ? [(Text: $"Fehlende Halbjahreskurse bis zur Mindestzahl von {ChoiceWorkflow.MinimumCourses}: {ChoiceWorkflow.MinimumCourses - ProgressCourses} (Schritt 4).", TargetStep: (int?)4)] : Array.Empty<(string Text, int? TargetStep)>())
-            .ToArray();
-        var seenTodo = new HashSet<string>(StringComparer.Ordinal);
-        var todo = rawTodo.Where(item => seenTodo.Add(item.Text)).ToArray();
+        var todo = session.ReviewTodos;
 
         var todoPanel = new StackPanel { Name = "TodoList", Spacing = 6 };
         // The closing message follows the real file state: never ask to save a saved choice, never call an unsaved one done.
@@ -714,7 +687,7 @@ public sealed class MainWindow : Window
         }
         panel.Children.Add(new Border { Child = todoPanel, Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8), Background = todo.Length == 0 ? DoneSoft : Brush("#FCEBEB") });
 
-        var clarify = messages.Where(m => m.Rule.Severity != ReviewStatus.Invalid && !GeneralRuleIds.Contains(m.Rule.Id)).Select(m => PlainText(m.Explanation)).Distinct().ToArray();
+        var clarify = session.ReviewClarifications;
         if (clarify.Length > 0)
         {
             var clarifyPanel = new StackPanel { Name = "ClarifyList", Spacing = 4 };
