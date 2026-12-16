@@ -49,7 +49,7 @@ public sealed class M3RegressionTests : IDisposable
             await Collect(window);
             Assert.Equal(Knowledge.Yes, Control<ComboBox>(window, "PrereqImp").SelectedItem);
         }
-        finally { window.Close(); }
+        finally { TestWindows.CloseDiscarding(window); }
     }
     [Fact]
     public void ChangingConfirmedFolderMustInvalidatePreviousDelivery()
