@@ -1384,3 +1384,10 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
 - **Abschlusslauf** auf GSM03 (Windows): `scripts/Test.ps1 -LockedMode` erfolgreich. Locked Restore, Release-Build 0 Warnungen, 0 Fehler. **529 von 529 Tests bestanden**, keine übersprungen (Domain 8, Rules 120, Application 81, ImportExport 45, Storage 164, StudentApp 111). `Test-Update.ps1`: alle Update-Tests bestanden. **Schemaprüfung ausgelassen:** Sie braucht PowerShell 7, das auf diesem Rechner fehlt; sie läuft bei GitHub mit jedem Push. Schemadateien und Dateiformate wurden nicht geändert.
 - Sichtprüfung: Lehrer- und Schülerfenster headless gerendert (1400×900 bzw. 1280×760); Merkblatt, Kontrollbogen und Nachwahlbogen als PDF angesehen, Nachwahlbogen zusätzlich aus Word heraus. Browser-Testversion über einen lokalen Server bis zum unvollständigen Überblick durchgeklickt, keine Konsolenfehler.
 - **Nicht geprüft:** Schulnetz (Laufwerk M:, zwei Netze), Papierdruck, Erprobung mit Lehrkräften oder Schülern. Kein Testpaket und kein Programmpaket gebaut.
+
+## 22.12.2026 – Updatepaket 1.0.31
+
+- Auf GSM03 mit `scripts/Publish-Release.ps1 -Ziel T:\Softwareupdates\GSM-Kurswahl` aus Commit `4e15a3b` gebaut und signiert: `GSM-Kurswahl-1.0.31.zip` (93.530.590 Bytes, SHA-256 `27a76ee9d23545ca7e3211f62bcd6741329357e1e6d4009a75b3ae7810600e95`). Markierung `v1.0.31` gesetzt, `version.txt` steht auf 1.0.32.
+- Vorher `Test.ps1 -LockedMode` durch das Skript: Release-Build 0 Warnungen, 0 Fehler; **529 von 529 Tests bestanden** (Domain 8, Rules 120, Application 81, ImportExport 45, Storage 164, StudentApp 111); alle Update-Tests bestanden. Schemaprüfung lokal ausgelassen (PowerShell 7 fehlt).
+- Paket nachgerechnet: 489 Prüfsummen stimmen; keine Datenbanken, Profile, Wahlen oder Schlüssel enthalten.
+- **Nicht geprüft:** Installation auf `vrwapp01` und Start der Programme aus dem Paket.
