@@ -217,3 +217,10 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 - Umgesetzt nach Nutzerauftrag: Erkennung über „Ausland“ im Klassennamen, Handeintrag der Klasse-10-Angaben, Schutz vor Überschreiben durch unbekannte Importwerte und Übernahme aus dem Vorjahrgang über die Schüler-ID (siehe `LEHRERVERWALTUNG.md`).
 - Geklärt (Nutzerangabe 14.12.2026): Die ASV-ID bleibt nach dem Auslandsjahr gleich; die Vorjahresübernahme über die Schüler-ID ist damit tragfähig.
 - Entschieden (Nutzerentscheidung 14.12.2026): Auslandsschüler werden von der gemeinsamen Verteilung ausgenommen; unter „Einzelfälle“ sind sie vorab abgewählt, lassen sich dort aber gezielt auswählen.
+
+## Ablaufhinweise und Ausdrucke (22.12.2026)
+
+- Umgesetzt nach Nutzerauftrag: Der Ablauf erklärt sich über aufklappbare Hinweise im Lehrerprogramm; dazu Merkblatt für Schüler, überarbeiteter Nachwahl- und Kontrollbogen, Begriffserklärungen im Schülerprogramm und in der Browser-Testversion (siehe `LEHRERVERWALTUNG.md`).
+- Offen (Schulentscheidung): Müssen Erziehungsberechtigte den Nachwahlbogen mitunterschreiben? Bis dahin enthält er nur die Unterschrift der Schülerin oder des Schülers.
+- Offen (Schulentscheidung): Wie kommen die geprüften Wahlen nach ASV (Eintrag von Hand, durch wen, bis wann), und auf welchem Weg bestätigen die Schüler die endgültige Wahl? Das Programm erklärt nur den Abgleich mit dem ASV-Export und überträgt nichts nach ASV.
+- Offen (Pilot): Merkblatt und Schülertexte mit Schülern erproben; Papierdruck und der Weg `M:\Allgemein` → Klasse → persönlicher Ordner auf einem Schulrechner prüfen.

@@ -16,9 +16,10 @@ Grundlage ist `GSM_Vorlage_Dokumente.docx`, SHA-256 `12C4F3A64D33556DFFB0058CC01
 
 - A4 hoch; links/rechts 1418 Twips (ca. 25 mm), oberer Schulkopf bei 1134 Twips (ca. 20 mm), unten 851 Twips (ca. 15 mm).
 - Originales Schullogo rechts, links „Kurswahl“ und Oberstufenberatung/Datum in der Arial-Narrow-Hierarchie der Vorlage; schwarzer Titelkasten mit zentrierter Arial-Überschrift.
-- Schwarze, druckgeeignete Schrift, dezente graue Tabellenköpfe, wiederholte Tabellenüberschriften und fortlaufende Seitenzahlen. Jede Person beginnt in Sammelbögen auf einer neuen Seite; umfangreiche Fälle dürfen Folgeseiten erzeugen.
-- Kontrollbögen: Halbjahresraster, kompakte Kurs-/Stundenbilanz, unverbindliche mündliche Planung, getrennte Korrekturen und Klärhinweise. Schülerbögen bleiben ausdrücklich vorläufig.
-- Nachwahl: Anlass zuerst, verbleibende Kurse danach, drei Schreibzeilen sowie Datum und Schülerunterschrift. Auch Nachwahl ohne Kursstreichung gibt den tatsächlichen Anlass aus.
+- Schwarze, druckgeeignete Schrift, dezente graue Tabellenköpfe, wiederholte Tabellenüberschriften. Seitenzahlen zählen seit 22.12.2026 je Person ab 1; Name und Klasse stehen in der Fußzeile, damit lose Blätter zuzuordnen sind. Jede Person beginnt in Sammelbögen auf einer neuen Seite; umfangreiche Fälle dürfen Folgeseiten erzeugen.
+- Kontrollbögen: beim Schülerbogen zuerst, was noch fehlt; danach Halbjahresraster, kompakte Kurs-/Stundenbilanz, unverbindliche mündliche Planung, getrennte Korrekturen und Klärhinweise. Schülerbögen bleiben ausdrücklich vorläufig.
+- Nachwahl: Anlass und Auftrag zuerst, dann Eintragstabelle (Fach, Kursart, HJ 1–4 zum Ankreuzen, ersetztes Fach), Abgabedatum, Datum und Schülerunterschrift; verbleibende Kurse zuletzt. PDF und Word verwenden dieselben Texte (`ReselectionText`). Auch Nachwahl ohne Kursstreichung gibt den tatsächlichen Anlass aus.
+- Merkblatt zur Kurswahl (`PupilLeaflet`): eine Seite für Schüler mit Ordnerweg, Startdatei, Abgabetermin, fünf Schritten und Begriffen. Die Begriffe kommen aus `PupilGuide` und stehen wortgleich im Schülerprogramm und in der Browser-Testversion.
 
 PDFs werden durch den gemeinsamen `SchoolPaper` offline erzeugt. Das Word-Dokument wird aus der eingebetteten, bereinigten Vorlage erzeugt: ursprünglicher Kopf und Titelkasten werden als wiederholte Abschnittskopfzeilen verwendet. Die obere Textgrenze wird dafür nach unten verlegt; die sichtbare Position des Schulkopfs und die seitlichen Ränder bleiben erhalten. Abschnittsinhalte verwenden Arial 10 pt; PDF-Tabellen 9,5 pt. Die ursprüngliche Fußzeile „Ggf. bitte wenden“ wird durch Seitenzahl und im PDF zusätzlich den Berichtskontext ersetzt. Word-Seitenfelder werden beim Öffnen aktualisiert.
 

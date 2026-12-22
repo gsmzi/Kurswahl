@@ -46,6 +46,21 @@ public class StudentRevisionRegressionTests
     }
 
     [AvaloniaFact]
+    public void SkippedStepIsNotMarkedAsDoneInTheStepBar()
+    {
+        using var h = new Harness();
+        foreach (var s in new[] { "D", "M", "BIO" }) h.Box($"Offer_{s}_LF").IsChecked = true;
+        h.Click("NextStep");
+        h.Box("Oral_E").IsChecked = true; h.Box("Oral_G").IsChecked = true;
+        h.Click("NextStep"); h.Click("NextStep"); h.Click("NextStep");
+        h.Window.UpdateLayout();
+        string Label(int step) => h.Window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "Step_" + step).Content!.ToString()!;
+        Assert.StartsWith("✓ ", Label(2));
+        Assert.StartsWith("○ ", Label(3)); Assert.EndsWith("offen", Label(3));
+        Assert.StartsWith("○ ", Label(4)); // fewer than 42 courses
+    }
+
+    [AvaloniaFact]
     public void MathematicsExtensionStartsWithFirstYearAndAllowsSecondYearOnlyAsAnExtension()
     {
         using var h = new Harness();
