@@ -221,6 +221,6 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 ## Ablaufhinweise und Ausdrucke (22.12.2026)
 
 - Umgesetzt nach Nutzerauftrag: Der Ablauf erklärt sich über aufklappbare Hinweise im Lehrerprogramm; dazu Merkblatt für Schüler, überarbeiteter Nachwahl- und Kontrollbogen, Begriffserklärungen im Schülerprogramm und in der Browser-Testversion (siehe `LEHRERVERWALTUNG.md`).
-- Offen (Schulentscheidung): Müssen Erziehungsberechtigte den Nachwahlbogen mitunterschreiben? Bis dahin enthält er nur die Unterschrift der Schülerin oder des Schülers.
+- Entschieden (Nutzerentscheidung 22.12.2026): Den Nachwahlbogen unterschreibt nur die Schülerin oder der Schüler; eine Unterschrift der Erziehungsberechtigten ist nicht vorgesehen. PDF und Word sind bereits so aufgebaut.
 - Offen (Schulentscheidung): Wie kommen die geprüften Wahlen nach ASV (Eintrag von Hand, durch wen, bis wann), und auf welchem Weg bestätigen die Schüler die endgültige Wahl? Das Programm erklärt nur den Abgleich mit dem ASV-Export und überträgt nichts nach ASV.
 - Offen (Pilot): Merkblatt und Schülertexte mit Schülern erproben; Papierdruck und der Weg `M:\Allgemein` → Klasse → persönlicher Ordner auf einem Schulrechner prüfen.
