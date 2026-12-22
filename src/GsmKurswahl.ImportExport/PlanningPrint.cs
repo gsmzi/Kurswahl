@@ -10,6 +10,8 @@ public sealed record CourseListPrint(string Title, string[][] Rows);
 public static class PlanningPrint
 {
     private static string TypeLabel(CourseType type) => type switch { CourseType.Lf => "LF", CourseType.Bf => "BF", CourseType.Elective => "Wahlfach", _ => "Seminar" };
+    // The name stands in the footer of every page, so a loose second page can still be assigned.
+    private static string Label(string kind, StudentRecord student) => $"{kind} · {student.Student.DisplayName} · Klasse {student.Student.ClassName}";
     private static string SubjectLabel(OfferCatalog catalog, string id) => catalog.Subjects.FirstOrDefault(x => x.Id == id)?.Name ?? id;
 
     /// <summary>Control sheets, one pupil per page, in the order supplied. Overview only without signature line; binding confirmation comes from Untis.</summary>
@@ -17,11 +19,11 @@ public static class PlanningPrint
     {
         var rows = items.ToArray();
         if (rows.Length == 0) throw new ArgumentException("Keine Person für den Kontrollbogen ausgewählt.");
-        using var pdf = new SchoolPaper("Kontrollbogen - " + rows[0].Student.Student.ExternalStudentId, catalog.GraduationYear);
+        using var pdf = new SchoolPaper(Label("Kontrollbogen", rows[0].Student), catalog.GraduationYear);
         for (var i = 0; i < rows.Length; i++)
         {
             var item = rows[i];
-            if (i > 0) pdf.StartStudent("Kontrollbogen - " + item.Student.Student.ExternalStudentId);
+            if (i > 0) pdf.StartStudent(Label("Kontrollbogen", item.Student));
             pdf.Title("Kontrollbogen zur Kurswahl");
             pdf.Paragraph("Stand der Lehrerverwaltung · Abitur " + catalog.GraduationYear);
             pdf.Paragraph(item.Student.Student.DisplayName + "  |  Klasse " + item.Student.Student.ClassName + "  |  " + item.Student.Student.ExternalStudentId);
@@ -115,10 +117,10 @@ public static class PlanningPrint
             .ThenBy(x => x.Student.Student.SortName().First, StringComparer.CurrentCulture)
             .ThenBy(x => x.Remaining.StudentId, StringComparer.Ordinal).ToArray();
         if (rows.Length == 0) throw new ArgumentException("Keine Nachwahlbögen vorhanden.");
-        using var pdf = new SchoolPaper("Nachwahl - " + rows[0].Remaining.StudentId, catalog.GraduationYear);
+        using var pdf = new SchoolPaper(Label("Nachwahl", rows[0].Student), catalog.GraduationYear);
         for (var i = 0; i < rows.Length; i++)
         {
-            if (i > 0) pdf.StartStudent("Nachwahl - " + rows[i].Remaining.StudentId);
+            if (i > 0) pdf.StartStudent(Label("Nachwahl", rows[i].Student));
             WriteReselection(pdf, rows[i], catalog);
         }
         return pdf.Finish();
@@ -131,44 +133,33 @@ public static class PlanningPrint
         var removed = item.Removed;
         pdf.Title("Nachwahl zur Kurswahl");
         pdf.Paragraph(student.Student.DisplayName + "  |  Klasse " + student.Student.ClassName);
-        if (removed.Length > 0)
-        {
-            pdf.Heading("Warum eine Nachwahl nötig ist");
-            pdf.Paragraph(removed.Length == 1
-                ? "Folgender gewählter Kurs kann leider nicht angeboten werden:"
-                : "Folgende gewählte Kurse können leider nicht angeboten werden:");
-            foreach (var id in removed)
-            {
-                var offer = catalog.Offers.Single(o => o.Id == id);
-                pdf.Paragraph("• " + PlainDocumentText.FormatOfferFull(offer, catalog));
-            }
-        }
-        else
-        {
-            pdf.Heading("Warum eine Nachwahl oder Korrektur nötig ist");
-            pdf.Paragraph("Deine bisherige Kurswahl ist noch nicht vollständig oder enthält noch offene Punkte, die angepasst werden müssen.");
-        }
-
+        pdf.Heading(ReselectionText.ReasonHeading(item));
+        pdf.Paragraph(ReselectionText.Reason(item));
+        foreach (var id in removed)
+            pdf.Paragraph("• " + PlainDocumentText.FormatOfferFull(catalog.Offers.Single(o => o.Id == id), catalog));
         if (item.Steps.Length > 0)
         {
-            pdf.Heading(removed.Length > 0 ? "Was du jetzt neu wählen musst" : "Was du jetzt ergänzen oder korrigieren musst");
+            pdf.Heading(ReselectionText.TaskHeading(item));
             foreach (var step in item.Steps)
                 pdf.Bullet(step.Heading, step.Text, step.Options);
         }
         else if (item.Notes.Length > 0)
         {
-            pdf.Heading(removed.Length > 0 ? "Was du jetzt neu wählen musst" : "Was du jetzt ergänzen oder korrigieren musst");
+            pdf.Heading(ReselectionText.TaskHeading(item));
             foreach (var note in item.Notes)
                 pdf.Paragraph("• " + PlainDocumentText.Sanitize(note, catalog));
         }
-        else if (!string.IsNullOrWhiteSpace(item.SummaryNote))
-        {
-            pdf.Heading("Hinweis zu deiner verbleibenden Wahl");
-            pdf.Paragraph(item.SummaryNote);
-        }
+        else if (ReselectionText.Note(item) is { } note) pdf.Paragraph(note);
 
-        pdf.Paragraph("Bitte trage deine Nachwahl (und ggf. weitere Umwahlen) unten ein und gib diesen Bogen unterschrieben bei der Oberstufenberatung ab. Die neue Wahl wird anschließend geprüft.");
-        pdf.Heading("Deine verbleibenden Kurse");
+        // The slip to be returned stays together on one page: entries, return date and signature.
+        pdf.Ensure(265);
+        pdf.Heading(ReselectionText.EntryHeading);
+        pdf.Paragraph(ReselectionText.EntryHelp, true);
+        pdf.EntryTable(ReselectionText.EntryColumns, [140, 52, 34, 34, 34, 34, 125], 3, 95);
+        pdf.Paragraph(ReselectionText.Return(item));
+        pdf.Signature();
+        pdf.Paragraph(ReselectionText.Afterwards, true);
+        pdf.Heading(ReselectionText.RemainingHeading);
         var rows = remaining.Selections
             .OrderBy(s => s.Type)
             .ThenBy(s => SubjectLabel(catalog, s.SubjectId), StringComparer.CurrentCulture)
@@ -182,12 +173,6 @@ public static class PlanningPrint
         pdf.Paragraph("Bisher geplante mündliche Prüfungsfächer (unverbindlich): " + (remaining.PlannedOralSubjects.IsEmpty
             ? "noch nicht geplant"
             : string.Join(", ", remaining.PlannedOralSubjects.Select(o => SubjectLabel(catalog, o)))), true);
-        pdf.Ensure(195);
-        pdf.Heading("Nachwahl und weitere Umwahlen");
-        pdf.Paragraph("Neu gewähltes Fach, Kursart (Leistungsfach/Basisfach/Wahlfach) und Halbjahre; bei einer Umwahl bitte auch das bisherige Fach angeben.", true);
-        pdf.BlankLines(3);
-        pdf.Paragraph("Die endgültige Belegbarkeit wird durch die Oberstufenberatung geprüft.", true);
-        pdf.Signature();
     }
 
 }

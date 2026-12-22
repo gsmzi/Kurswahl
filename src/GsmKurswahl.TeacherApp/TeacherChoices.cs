@@ -79,7 +79,7 @@ public sealed partial class TeacherWindow
             "Mit gewähltem Kurs: die Liste dieses Kurses (ggf. nur das gewählte Halbjahr). Ohne Kursfilter: alle Kurslisten der angezeigten Personen, je Kurs eine Seite.");
         AddAction("Nachwahlbögen (PDF) …", "PrintReselections", () => SavePdf(ReselectionsPdf(shown), "Nachwahlboegen"),
             "Ein Nachwahlbogen je angezeigter Person mit offener Nachwahl, alle in einer Datei.");
-        top.Children.Add(summary); top.Children.Add(filters); top.Children.Add(actions);
+        top.Children.Add(PageGuide(6)); top.Children.Add(summary); top.Children.Add(filters); top.Children.Add(actions);
         var header = new ContentControl(); top.Children.Add(header);
         DockPanel.SetDock(top, Dock.Top); listPanel.Children.Add(top);
         var rows = new StackPanel { Spacing = 1, Name = "ResultRows" };
@@ -125,7 +125,7 @@ public sealed partial class TeacherWindow
             summary.Text = $"{shown.Length} von {all.Length} Personen angezeigt · {withChoice.Length} Kurswahlen · {all.Length - withChoice.Length} ohne Wahl · "
                 + $"{withChoice.Count(s => s.Validation?.Status == ReviewStatus.Invalid)} mit Regelverletzung · {withChoice.Count(s => s.Validation?.Status == ReviewStatus.NeedsReview)} fachlich zu klären · "
                 + $"{all.Count(s => s.RequiresReselection)} Nachwahl offen. Name anklicken, um die Wahl zu bearbeiten.";
-            var columns = open ? "175,45,120,48,*,115" : "175,45,125,*,48,80,165,125";
+            var columns = open ? "175,45,120,48,*,150" : "175,45,125,*,48,80,165,150";
             header.Content = new Border { Background = SoftAccent, Child = CompactLine(columns, open
                 ? [Text("Schüler"), Text("Kl."), Text("Leistungsfächer"), Text("Kurse"), Text("Prüfstand"), Text("Abgänger")]
                 : [Text("Schüler"), Text("Kl."), Text("Leistungsfächer"), Text("Basis- und Wahlfächer"), Text("Kurse"), Text("Mündlich"), Text("Prüfstand"), Text("Abgänger")]) };
@@ -588,11 +588,23 @@ public sealed partial class TeacherWindow
             return new ReselectionPrintItem(s.Record, s.Active.Snapshot, removed)
             {
                 Steps = [.. guidance.Steps.Select(x => new ReselectionStep(x.Heading, x.Text, x.Options))],
-                SummaryNote = guidance.SummaryNote
+                SummaryNote = guidance.SummaryNote,
+                Deadline = s.ReselectionDeadline is { } due ? DateOnly.FromDateTime(due.LocalDateTime) : null
             };
         }).ToArray();
         if (items.Length == 0) throw new InvalidOperationException("Unter den angezeigten Personen ist keine Nachwahl offen.");
         return PlanningPrint.Reselections(items, catalog);
+    }
+
+    /// <summary>Same page for everyone, without personal data; the folder comes from the root chosen for the distribution.</summary>
+    internal byte[] PupilLeafletPdf()
+    {
+        Ready();
+        var root = (distributionRoot.Text ?? "").Trim();
+        // Explorer wording instead of a technical path: „M:\Allgemein“ becomes „M: → Allgemein“.
+        var folder = string.Join(" → ", root.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries));
+        return PupilLeaflet.Render(new(session!.Catalog.GraduationYear, folder, workspace?.Active?.SubmissionDeadline,
+            [.. PupilGuide.Glossary(session.Catalog).Select(g => (g.Term, g.Meaning))]));
     }
 
     private async Task SavePdf(byte[] pdf, string name)

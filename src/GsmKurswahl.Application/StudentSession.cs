@@ -31,7 +31,7 @@ public sealed class StudentSession
     public bool IsBusy { get; private set; }
     public bool LoadFailed { get; private set; }
     public bool HasSavedFile => contentToken is not null;
-    public string Message { get; private set; } = "Neuer vorläufiger Entwurf – noch nicht gespeichert.";
+    public string Message { get; private set; } = "Neue Wahl – vorläufig, noch nicht gespeichert.";
     public ValidationResult Validation => validator.Validate(Choice, Catalog, Profile);
     public ImmutableArray<SemesterSummary> Summary => ChoiceValidator.Summarize(Choice, Catalog);
     public event Action? Changed;
@@ -46,7 +46,7 @@ public sealed class StudentSession
     public ImmutableArray<ChoiceTask> Tasks => ChoiceWorkflow.Tasks(Choice, Catalog, Profile);
     /// <summary>„Das musst du noch tun“ of the overview, worded for pupils (<see cref="StudentReview"/>).</summary>
     public ImmutableArray<ReviewTodo> ReviewTodos => StudentReview.Todos(Choice, Catalog, Profile, Validation, Tasks);
-    public ImmutableArray<string> ReviewClarifications => StudentReview.Clarifications(Catalog, Validation);
+    public ImmutableArray<string> ReviewClarifications => StudentReview.Clarifications(Catalog, Validation, !ReviewTodos.IsEmpty);
     public int CountedCourses => ChoiceWorkflow.CountedCourses(Choice);
     public ImmutableArray<ExamOption> ExamOptions => AcademicRules.ExamOptions(Choice, Catalog, Profile);
     public string AutomaticMessage { get; private set; } = "";
@@ -97,6 +97,19 @@ public sealed class StudentSession
     {
         if (IsBusy || Step <= FirstStep) return;
         Step--; Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Where a loaded choice continues: the first step with something left to do, the overview for a finished choice.
+    /// Only reads. A step whose transition would still change the choice (required courses) is never skipped.
+    /// </summary>
+    private int ResumeStep()
+    {
+        if (AllowSelfServicePrerequisites || Choice.Selections.IsEmpty || ChoiceWorkflow.LfError(Choice, Catalog, Profile) is not null) return FirstStep;
+        if (ChoiceWorkflow.OralError(Choice, Catalog, Profile) is not null || ForcedOral.Any(s => !Choice.PlannedOralSubjects.Contains(s))
+            || ChoiceWorkflow.Required(Choice, Profile).Any(r => !Choice.Selections.Any(s => s.SubjectId == r.SubjectId && r.Semesters.All(s.Semesters.Contains)))) return 2;
+        if (Tasks.Any(t => !t.IsSatisfied)) return 3;
+        return ChoiceWorkflow.CoursesForMinimum(Choice, Profile) < ChoiceWorkflow.MinimumCourses ? 4 : LastStep;
     }
 
     // Only completed steps can be revisited directly; moving forward always runs NextStep's checks.
@@ -501,9 +514,9 @@ public sealed class StudentSession
                     // Keep the open draft. Without a token the next save may only create the file, never replace one.
                     contentToken = null;
                     IsDirty = true;
-                    Message = "Gespeicherte Datei nicht gefunden. Entwurf bleibt erhalten und wird beim nächsten Speichern neu angelegt.";
+                    Message = "Gespeicherte Datei nicht gefunden. Deine Wahl bleibt geöffnet und wird beim nächsten Speichern neu angelegt.";
                 }
-                else Message = "Keine gespeicherte Wahl vorhanden. Neuer vorläufiger Entwurf.";
+                else Message = "Du hast noch nichts gespeichert und beginnst neu.";
             }
             else
             {
@@ -516,7 +529,7 @@ public sealed class StudentSession
                 var versionUpdated = upgraded || candidate.OfferVersion != Catalog.Version || candidate.RuleVersion != ChoiceValidator.Version;
                 // Preserve even now-invalid selections; never silently discard unknown or restricted offers.
                 Choice = versionUpdated ? candidate with { OfferVersion = Catalog.Version, RuleVersion = ChoiceValidator.Version } : candidate;
-                Step = FirstStep;
+                Step = ResumeStep();
                 AutomaticMessage = "";
                 LfChangeMessage = "";
                 lfChangeSubject = null;
@@ -524,17 +537,17 @@ public sealed class StudentSession
                 contentToken = loaded.ContentToken;
                 IsDirty = versionUpdated;
                 Message = upgraded
-                    ? $"Entwurf aus älterem Dateiformat (Version {loaded.UpgradedFromSchema}) geladen (Revision {Choice.Revision}). Beim nächsten Speichern wird das aktuelle Format geschrieben; die bisherige Datei bleibt als Sicherung erhalten."
+                    ? $"Deine gespeicherte Wahl ist geladen (älteres Dateiformat, Version {loaded.UpgradedFromSchema}). Beim nächsten Speichern wird das aktuelle Format geschrieben; die bisherige Datei bleibt als Sicherung erhalten."
                     : versionUpdated
-                    ? $"Entwurf geladen (Revision {Choice.Revision}) und an aktuellen Angebots-/Regelstand angepasst. Bitte Wahl prüfen und speichern."
-                    : $"Entwurf geladen (Revision {Choice.Revision}).";
+                    ? "Deine gespeicherte Wahl ist geladen. Seitdem wurden das Fachangebot oder die Prüfregeln geändert: Bitte prüfe deine Wahl und speichere sie."
+                    : "Deine gespeicherte Wahl ist geladen. Du kannst dort weitermachen, wo du aufgehört hast.";
             }
             LoadFailed = false;
         }
         catch
         {
             LoadFailed = true;
-            Message = "Laden fehlgeschlagen. Entwurf erhalten; Speichern bis zum erfolgreichen Laden gesperrt.";
+            Message = "Laden fehlgeschlagen. Zum Schutz deiner Datei ist das Speichern gesperrt, bis das Laden klappt.";
             throw;
         }
         finally { IsBusy = false; Changed?.Invoke(); }
@@ -557,9 +570,9 @@ public sealed class StudentSession
             var candidate = Choice with { Revision = contentToken is null ? Choice.Revision : Choice.Revision + 1, UpdatedAt = NowUtc() };
             var saved = await store.SaveAsync(candidate, contentToken, cancellationToken);
             Choice = saved.Choice; contentToken = saved.ContentToken; IsDirty = false;
-            Message = $"Entwurf gespeichert (Revision {Choice.Revision}) – nicht eingereicht.";
+            Message = "Gespeichert – vorläufig, nicht eingereicht.";
         }
-        catch { Message = "Speichern fehlgeschlagen. Ungespeicherter Entwurf bleibt geöffnet."; throw; }
+        catch { Message = "Speichern fehlgeschlagen. Deine Änderungen bleiben geöffnet."; throw; }
         finally { IsBusy = false; Changed?.Invoke(); }
     }
 }

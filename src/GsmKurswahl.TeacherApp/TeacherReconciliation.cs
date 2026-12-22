@@ -55,6 +55,7 @@ public sealed partial class TeacherWindow
         Ready(); ClearError(); visiblePage = "asv";
         var panel = new StackPanel { Spacing = 12 };
         Intro(panel, "ASV-Abgleich", "Liest den ASV-BW-Export „zz Kursstufe Fächerwahl“ (.xlsx oder .csv) ein und prüft die Deckungsgleichheit mit dem Lehrerbestand (Kurse, Halbjahre und geplante mündliche Prüfungsfächer). Es werden keine Daten verändert.");
+        panel.Children.Add(PageGuide(8));
 
         var loadCard = new StackPanel { Spacing = 8 };
         loadCard.Children.Add(Heading("ASV-Export einlesen"));

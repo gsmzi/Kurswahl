@@ -19,17 +19,44 @@ public static class StudentReview
     {
         var progress = ChoiceWorkflow.CoursesForMinimum(choice, profile);
         var onlyCountMissing = progress < ChoiceWorkflow.MinimumCourses && choice.Selections.Count(x => x.Type == CourseType.Lf) == 3;
-        var raw = validation.Messages.Where(m => m.Rule.Severity == ReviewStatus.Invalid && !(onlyCountMissing && m.Rule.Id == "AGVO-COURSES"))
+        var open = tasks.Where(t => !t.IsSatisfied).Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+        var oralOpen = validation.Messages.Any(m => m.Rule.Id == "PLAN-ORAL" && m.Rule.Severity == ReviewStatus.Invalid);
+        // The same gap is reported by the rule check and by the open decision; pupils get one line for it. A finding for
+        // single semesters is more precise than the decision and therefore replaces it.
+        bool SameGap(RuleMessage m, string subject, string task) => m.Rule.Id == "AGVO-REQUIRED" && m.SubjectIds.Contains(subject) && open.Contains(task);
+        bool Repeated(RuleMessage m) => (SameGap(m, "BK", "PLAN-AREA-ART") || SameGap(m, "ETH", "PLAN-AREA-RELIGION")) && m.Semesters.Length == 4
+            || m.Rule.Id == "AGVO-LANGUAGE-SCIENCE" && (open.Contains("PLAN-AREA-LANGUAGE") || open.Contains("PLAN-AREA-SCIENCE") || open.Contains("PLAN-AREA-BREADTH"))
+            || m.Rule.Id == "AGVO-EXAM" && oralOpen;
+        var preciseReligion = validation.Messages.Any(m => SameGap(m, "ETH", "PLAN-AREA-RELIGION") && m.Semesters.Length < 4);
+        var raw = validation.Messages.Where(m => m.Rule.Severity == ReviewStatus.Invalid && !(onlyCountMissing && m.Rule.Id == "AGVO-COURSES") && !Repeated(m))
             .Select(m => new ReviewTodo(Wording(m, catalog), TargetStep(m.Rule.Id)))
-            .Concat(tasks.Where(t => !t.IsSatisfied).Select(t => new ReviewTodo($"Noch zu entscheiden: {t.Title}.", 3)))
+            .Concat(tasks.Where(t => !t.IsSatisfied && !(preciseReligion && t.Id == "PLAN-AREA-RELIGION")).Select(t => new ReviewTodo($"Noch zu entscheiden: {t.Title}.", 3)))
             .Concat(progress < ChoiceWorkflow.MinimumCourses ? [new ReviewTodo(MissingCourses(ChoiceWorkflow.MinimumCourses - progress), 4)] : Array.Empty<ReviewTodo>());
         var seen = new HashSet<string>(StringComparer.Ordinal);
         return [.. raw.Where(t => seen.Add(t.Text))];
     }
 
-    /// <summary>Points the advisers clarify (not wrong, not missing).</summary>
-    public static ImmutableArray<string> Clarifications(OfferCatalog catalog, ValidationResult validation) =>
-        [.. validation.Messages.Where(m => m.Rule.Severity != ReviewStatus.Invalid && !GeneralRuleIds.Contains(m.Rule.Id)).Select(m => PlainText(m.Explanation, catalog)).Distinct()];
+    /// <summary>Points the advisers clarify (not wrong, not missing). The hours hint only makes sense for a finished choice.</summary>
+    public static ImmutableArray<string> Clarifications(OfferCatalog catalog, ValidationResult validation, bool unfinished = false) =>
+        [.. validation.Messages.Where(m => m.Rule.Severity != ReviewStatus.Invalid && !GeneralRuleIds.Contains(m.Rule.Id) && !(unfinished && m.Rule.Id == "PLAN-HOURS"))
+            .Select(m => Clarification(m, catalog)).Distinct()];
+
+    private static string Clarification(RuleMessage message, OfferCatalog catalog)
+    {
+        switch (message.Rule.Id)
+        {
+            case "PLAN-HOURS" when message.Explanation.Split(' ') is ["Durchschnitt", var hours, ..]:
+                return $"Du hast im Durchschnitt {hours} Wochenstunden; üblich sind etwa 32. Das ist kein Fehler.";
+            case "AGVO-SPORT" when message.Explanation.StartsWith("Sportbefreiung und Ersatzbedarf", StringComparison.Ordinal):
+                return "In den Schuldaten steht noch nicht, ob du vom Sport befreit bist.";
+            case "AGVO-LANGUAGE-REVIEW" when !message.SubjectIds.IsEmpty:
+                return $"In den Schuldaten steht noch nicht, seit wann du {Names(message.SubjectIds, catalog)} lernst. Für die Kursstufe brauchst du Unterricht spätestens ab Klasse 8.";
+            case "AGVO-LANGUAGE-REVIEW":
+                return "Es ist noch nicht bestätigt, ob deine Fremdsprache oder Informatik für den Pflichtbereich zählt.";
+            default:
+                return PlainText(message.Explanation, catalog);
+        }
+    }
 
     public static string MissingCourses(int missing) => missing == 1
         ? $"Dir fehlt noch ein Halbjahreskurs bis zur Mindestzahl von {ChoiceWorkflow.MinimumCourses}."
@@ -43,6 +70,14 @@ public static class StudentReview
         {
             case "AGVO-REQUIRED" when !message.SubjectIds.IsEmpty:
                 return $"Dir fehlt noch {subjects} {Semesters(message.Semesters)}.";
+            case "AGVO-LANGUAGE-SCIENCE":
+                return "Du brauchst in allen vier Halbjahren eine Fremdsprache, eine Naturwissenschaft (Biologie, Chemie oder Physik) und dazu eine zweite Fremdsprache oder eine zweite Naturwissenschaft.";
+            case "PLAN-ORAL" when message.Explanation.Contains("Zwei verschiedene", StringComparison.Ordinal):
+                return "Plane zwei verschiedene mündliche Prüfungsfächer.";
+            case "PLAN-ORAL" when message.Explanation.Contains("passt nicht", StringComparison.Ordinal):
+                return "Deine mündlichen Prüfungsfächer passen nicht mehr zu deinen Leistungsfächern. Wähle sie bitte neu.";
+            case "PLAN-ORAL" when message.Explanation.Contains("müssen abgedeckt sein", StringComparison.Ordinal):
+                return "Deine mündlichen Prüfungsfächer passen noch nicht: Zusammen mit den Leistungsfächern müssen Deutsch, Mathematik und alle drei Aufgabenfelder abgedeckt sein.";
             case "AGVO-LF":
                 return "Wähle genau drei verschiedene Leistungsfächer. Mindestens zwei davon müssen Deutsch, Mathematik, eine geeignete fortgeführte Fremdsprache oder Biologie, Chemie bzw. Physik sein.";
             case "AGVO-COURSES":

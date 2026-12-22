@@ -8,14 +8,15 @@ public static class ControlSheet
     public static byte[] Render(CourseChoice choice, OfferCatalog catalog, ProfileContext profile,
         ValidationResult validation, IEnumerable<SemesterSummary> summaries, IEnumerable<ExamOption> exams)
     {
-        using var pdf = new SchoolPaper("Entwurf · " + choice.StudentId, choice.GraduationYear);
-        pdf.Title("Kontrollbogen zur Kurswahl");
-        pdf.Paragraph("Vorläufige Übersicht · gespeicherte Wahlen sammelt die Oberstufenberatung ein · keine verbindliche Freigabe");
+        using var pdf = new SchoolPaper("Kontrollbogen · " + (string.IsNullOrWhiteSpace(profile.DisplayName) ? choice.StudentId : profile.DisplayName + " · Klasse " + profile.ClassName), choice.GraduationYear);
+        pdf.Title("Kontrollbogen zu deiner Kurswahl");
         pdf.Paragraph(string.IsNullOrWhiteSpace(profile.DisplayName) ? "Schüler-ID: " + choice.StudentId
-            : profile.DisplayName + " · Klasse " + profile.ClassName + " · " + choice.StudentId);
-        pdf.Paragraph($"Wahlstand: {choice.UpdatedAt:dd.MM.yyyy HH:mm zzz} · Revision {choice.Revision}", true);
+            : profile.DisplayName + " · Klasse " + profile.ClassName);
+        // The stored time is UTC; pupils read the clock on the wall.
+        pdf.Paragraph($"Stand deiner Wahl: {choice.UpdatedAt.ToLocalTime():dd.MM.yyyy, HH:mm} Uhr");
+        pdf.Paragraph("Dieser Ausdruck ist für deine Unterlagen; du musst ihn nicht abgeben. Es zählt die Wahl, die du im Programm gespeichert hast. Sie ist vorläufig, bis die Oberstufenberatung sie geprüft hat.");
         pdf.Heading("Deine Belegung nach Halbjahren");
-        pdf.Paragraph("In den Halbjahresspalten stehen die Wochenstunden; ein Strich bedeutet keine Belegung.", true);
+        pdf.Paragraph("HJ = Halbjahr. Die Zahl ist die Stundenzahl pro Woche; ein Strich heißt: in diesem Halbjahr nicht gewählt.", true);
         var rows = choice.Selections.OrderBy(s => s.Type).ThenBy(s => Name(s.SubjectId), StringComparer.CurrentCulture).Select(s =>
         {
             var offer = catalog.Offers.FirstOrDefault(o => o.Id == s.OfferId);
@@ -29,20 +30,14 @@ public static class ControlSheet
         pdf.Table(new[] { "Übersicht" }.Concat(totals.Select(s => "HJ " + s.Semester)).ToArray(),
             [new[] { "Kurse" }.Concat(totals.Select(s => s.CourseCount.ToString())).ToArray(), new[] { "Wochenstunden" }.Concat(totals.Select(s => s.WeeklyHours.ToString())).ToArray()],
             new[] { 235f }.Concat(totals.Select(_ => 60f)).ToArray());
-        pdf.Paragraph("Belegung und spätere Anrechnung sind getrennt: mindestens 42 belegte Kurse; höchstens 40 Pflichtanrechnungskurse.", true);
-        pdf.Heading("Deine mündliche Prüfungsplanung");
-        pdf.Paragraph(choice.PlannedOralSubjects.IsEmpty ? "Noch keine mündlichen Prüfungsfächer geplant."
-            : "Unverbindlich geplant: " + string.Join(", ", choice.PlannedOralSubjects.Select(Name)));
+        var total = choice.Selections.Sum(s => s.Semesters.Length);
+        pdf.Paragraph($"Insgesamt {total} Kurse; du brauchst mindestens 42. Ein Kurs ist ein Fach in einem Halbjahr.", true);
+        pdf.Heading("Deine geplanten mündlichen Prüfungsfächer");
+        pdf.Paragraph(choice.PlannedOralSubjects.IsEmpty ? "Noch keine geplant."
+            : string.Join(" und ", choice.PlannedOralSubjects.Select(Name)) + ". Das ist nur eine Planung; verbindlich legst du sie erst in der Kursstufe fest.");
         var options = exams.ToArray();
-        if (options.Length == 0) pdf.Paragraph("Keine passende Kombination aus der aktuellen Belegung ermittelt. Offene Punkte prüfen.");
-        else
-        {
-            pdf.Ensure(100);
-            pdf.Paragraph("Mögliche Kombinationen aus deiner Belegung (vorläufig):");
-            pdf.Table(["Erstes Fach", "Zweites Fach", "Mindestanrechnung"], options.Select(o => new[] { Name(o.First), Name(o.Second), o.MinimumCredits + " Kurse" }).ToArray(), [170, 170, 140]);
-            pdf.Paragraph("Alle Kombinationen sind vorläufig. Voraussetzungen, Rechtsstand und Anrechnung bestätigt die Oberstufenberatung. Eine besondere Lernleistung (BLL) oder der Seminarkurs (SIA) ersetzt kein Prüfungsfach automatisch.", true);
-        }
-        pdf.Heading("Was noch zu tun ist");
+        if (options.Length > 0)
+            pdf.Paragraph("Mit deinen Kursen möglich (vorläufig): " + string.Join("; ", options.Select(o => Name(o.First) + " und " + Name(o.Second))) + ".", true);
         var hasPlanOralInvalid = validation.Messages.Any(m => m.Rule.Id == "PLAN-ORAL" && m.Rule.Severity == ReviewStatus.Invalid);
         var filtered = validation.Messages
             .Where(m => !PlainDocumentText.ShouldSuppressInDocument(m, choice) && !(m.Rule.Id == "AGVO-EXAM" && hasPlanOralInvalid))
@@ -55,29 +50,26 @@ public static class ControlSheet
             .Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.Ordinal).ToArray();
         if (toCorrect.Length == 0 && toClarify.Length == 0)
         {
-            pdf.Paragraph("Deine Wahl ist aus Sicht der automatischen Prüfung vollständig. Die endgültige Prüfung erfolgt durch die Oberstufenberatung.");
+            pdf.Heading("Nichts mehr zu tun");
+            pdf.Paragraph("Die automatische Prüfung hat nichts gefunden, was fehlt. Die Oberstufenberatung prüft deine Wahl noch abschließend.");
         }
         else
         {
             if (toCorrect.Length > 0)
             {
-                pdf.Heading("Noch zu korrigieren");
+                pdf.Heading("Das musst du noch tun");
                 foreach (var item in toCorrect)
                     pdf.Paragraph("• " + item);
             }
             if (toClarify.Length > 0)
             {
-                pdf.Heading("Mit der Oberstufenberatung klären");
+                pdf.Heading("Das klärt die Oberstufenberatung mit dir");
                 foreach (var item in toClarify)
                     pdf.Paragraph("• " + item);
             }
         }
-        pdf.Heading("Hinweise zu dieser Übersicht");
-        pdf.Paragraph($"Fachangebot {choice.OfferVersion}", true);
-        var status = profile.Status switch { ProfileStatus.Verified => "geladen, verbindliche Lehrerprüfung steht aus", ProfileStatus.ProfileInvalid => "ungültig", ProfileStatus.Missing => "fehlt", _ => "ungeprüft" };
-        var revisionText = profile.Revision is { } rev ? $" · Revision {rev}" : "";
-        pdf.Paragraph($"Persönliches Profil: {status}{revisionText}", true);
-        pdf.Paragraph("Die Oberstufenberatung prüft gegen die Schuldaten, das aktuelle Fachangebot und die geltende Abiturverordnung.", true);
+        var status = profile.Status switch { ProfileStatus.Verified => "geladen", ProfileStatus.ProfileInvalid => "ungültig", ProfileStatus.Missing => "fehlt", _ => "ungeprüft" };
+        pdf.Paragraph($"Für Rückfragen: Schüler-ID {choice.StudentId} · Speicherstand {choice.Revision} · Fachangebot {choice.OfferVersion} · persönliches Profil {status}{(profile.Revision is { } rev ? " (" + rev + ")" : "")}", true);
         return pdf.Finish();
         string Name(string id) => catalog.Subjects.FirstOrDefault(s => s.Id == id)?.Name ?? id;
     }

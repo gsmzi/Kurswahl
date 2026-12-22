@@ -151,8 +151,22 @@ public sealed partial class TeacherWindow
     }
     private void BuildSimpleDistribution()
     {
-        Intro(profilePanel, "3 · Schülerdateien verteilen (im pädagogischen Netz)", "Falls Sie noch im Verwaltungsnetz sind, erstellen Sie zuerst das Paket inkl. Programm (.zip). Im pädagogischen Netz prüfen Sie das vorgegebene Grundverzeichnis der Klassenordner oder wählen ein anderes.");
-        profilePanel.Children.Add(NetworkTransferHint(false));
+        Intro(profilePanel, "3 · Schülerdateien verteilen (im pädagogischen Netz)", "Die Schülerordner sind nur im pädagogischen Netz erreichbar. Wählen Sie, wo Sie gerade arbeiten; dann sehen Sie genau die nötigen Schritte.");
+        profilePanel.Children.Add(PageGuide(3));
+        var pupilPart = new StackPanel { Name = "DistributionPupilNetwork", Spacing = 8 };
+        var adminPart = new StackPanel { Name = "DistributionAdminNetwork", Spacing = 8 };
+        var inAdmin = new RadioButton { Name = "NetworkAdmin", GroupName = "Network", Content = "Ich bin im Verwaltungsnetz: Paket mitnehmen", Margin = new Thickness(0, 0, 24, 0) };
+        var inPupil = new RadioButton { Name = "NetworkPupil", GroupName = "Network", Content = "Ich bin im pädagogischen Netz: jetzt verteilen" };
+        void ShowNetwork() { pupilPart.IsVisible = inPupil.IsChecked == true; adminPart.IsVisible = inPupil.IsChecked != true; }
+        inAdmin.IsCheckedChanged += (_, _) => ShowNetwork(); inPupil.IsCheckedChanged += (_, _) => ShowNetwork();
+        // The unpacked package and the prepared test stages can reach the pupils' folders; elsewhere the package comes first.
+        var reachable = InPedagogicalPackage || explicitWorkspaceRoot is not null && File.Exists(Path.Combine(explicitWorkspaceRoot, SchoolDefaults.FileName));
+        inPupil.IsChecked = reachable; inAdmin.IsChecked = !reachable; ShowNetwork();
+        var networkRow = new WrapPanel { Orientation = Orientation.Horizontal };
+        networkRow.Children.Add(inAdmin); networkRow.Children.Add(inPupil);
+        profilePanel.Children.Add(Surface(networkRow, 12));
+        adminPart.Children.Add(NetworkTransferHint(false));
+        profilePanel.Children.Add(adminPart); profilePanel.Children.Add(pupilPart);
         var box = new StackPanel { Spacing = 10 };
         var rootRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         distributionRoot.Margin = new Thickness(0, 0, 8, 0);
@@ -173,17 +187,35 @@ public sealed partial class TeacherWindow
         var defer = Button("Später verteilen · Übersicht öffnen", () => SetStep(YearSetupStep.Complete)); defer.Margin = new Thickness(0, 0, 0, 6);
         actions.Children.Add(check); actions.Children.Add(defer);
         box.Children.Add(actions);
-        profilePanel.Children.Add(Surface(box, 14));
-        profilePanel.Children.Add(deliveryPreview);
+        pupilPart.Children.Add(Surface(box, 14));
+        pupilPart.Children.Add(deliveryPreview);
+        var leaflet = new StackPanel { Spacing = 8 };
+        leaflet.Children.Add(Heading("Merkblatt für die Schüler"));
+        leaflet.Children.Add(Text("Eine Seite zum Austeilen oder Aushängen: wo der Ordner liegt, welche Datei gestartet wird, bis wann gewählt wird und was die Abkürzungen bedeuten."));
+        var printLeaflet = Button("Merkblatt für Schüler als PDF speichern …", () => SavePdf(PupilLeafletPdf(), "Merkblatt-Kurswahl")); printLeaflet.Name = "PrintLeaflet";
+        leaflet.Children.Add(printLeaflet);
+        profilePanel.Children.Add(SubtleCard(leaflet, 14));
     }
-    private StudentRecord[] DistributableStudents() => [.. CurrentStudents().Where(r => !AbroadStudents.IsAbroad(r))];
+    /// <summary>
+    /// Without pupils abroad and without finally collected pupils: a second delivery would recreate their cleared folder
+    /// without their choice. Single deliveries stay possible under „Einzelfälle“.
+    /// </summary>
+    private StudentRecord[] DistributableStudents()
+    {
+        var cleared = ClearedStudentIds();
+        return [.. CurrentStudents().Where(r => !AbroadStudents.IsAbroad(r) && !cleared.Contains(r.Student.ExternalStudentId))];
+    }
+    private IReadOnlySet<string> ClearedStudentIds() => (store as SqliteAdministrationStore)?.CollectedStudentIds() ?? new HashSet<string>();
     private void PrepareDelivery()
     {
         Ready(); deliveryPreview.Children.Clear();
         var root = distributionRoot.Text?.Trim() ?? "";
         // Auslandsschüler haben keinen Wahlordner im Schulnetz und werden per Mail befragt (Nutzerentscheidung 14.12.2026).
         var records = DistributableStudents();
-        var abroadSkipped = CurrentStudents().Length - records.Length;
+        var abroadSkipped = CurrentStudents().Count(AbroadStudents.IsAbroad);
+        var clearedSkipped = CurrentStudents().Length - records.Length - abroadSkipped;
+        if (records.Length == 0 && clearedSkipped > 0)
+            throw new InvalidOperationException("Alle Schülerordner sind bereits abschließend eingesammelt und geräumt. Änderungen nimmt jetzt die Oberstufenberatung unter „Kurswahlen bearbeiten“ vor.");
         var prepared = new List<(StudentRecord Record, CheckBox? Review)>();
         var manual = new List<(StudentRecord Record, ComboBox Picker, FolderOption[] Options, TextBlock State)>();
         var noFolder = new FolderOption(Path: null);
@@ -232,6 +264,12 @@ public sealed partial class TeacherWindow
             var abroadNote = Text($"{abroadSkipped} Auslandsschüler (Klasse enthält „{AbroadStudents.ClassMarker}“) werden nicht verteilt; ihre Kurswahl erfassen Sie im Kurswahlraster. Einzeln zustellen lässt sie sich bei Bedarf unter „Einzelfälle“.");
             abroadNote.Name = "DeliveryAbroadSkipped"; abroadNote.Foreground = Muted;
             headerCard.Children.Add(abroadNote);
+        }
+        if (clearedSkipped > 0)
+        {
+            var clearedNote = Text($"{clearedSkipped} {(clearedSkipped == 1 ? "Person wird" : "Personen werden")} übersprungen: Ihre Ordner sind bereits abschließend eingesammelt und geräumt. Einzeln zustellen lässt sich bei Bedarf unter „Einzelfälle“.");
+            clearedNote.Name = "DeliveryClearedSkipped"; clearedNote.Foreground = Muted;
+            headerCard.Children.Add(clearedNote);
         }
         var distribute = Primary(Button("", async () =>
         {
@@ -290,6 +328,11 @@ public sealed partial class TeacherWindow
             }
             if (count == records.Length && workspace!.Active!.Step != YearSetupStep.Complete) SetStep(YearSetupStep.Complete);
             Refresh();
+            if (count > 0)
+            {
+                resultCard.Children.Add(Text("Als Nächstes: Merkblatt austeilen. Danach wählen die Schüler; ihre Wahlen werden hier automatisch eingelesen."));
+                var go = Button("Weiter: Wahlen einsammeln →", () => ShowPage("collection")); go.Name = "DeliveryGoToCollection"; resultCard.Children.Add(go);
+            }
             SetStatus($"{count} von {records.Length} Schülerdateien verteilt." + (issueReports.Count > 0 ? " " + string.Join(" · ", issueReports) : ""),
                 issueReports.Count > 0 || count < records.Length ? FeedbackKind.Warning : FeedbackKind.Success);
             await CollectAutomatically();

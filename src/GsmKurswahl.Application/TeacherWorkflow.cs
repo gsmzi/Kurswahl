@@ -1,0 +1,76 @@
+namespace GsmKurswahl.Application;
+
+/// <summary>Where a suggested step of the teacher program leads to. The window maps each value to a page and filter.</summary>
+public enum TeacherTarget
+{
+    Conflicts, Import, Distribution, Collection, FinalCollection, BringBack, OpenTransfer,
+    MissingChoices, Violations, Results, Reselections, Planning, Asv
+}
+
+/// <summary>
+/// The single suggested next step. <paramref name="Step"/> is the number in the eight-step workflow the teacher program
+/// shows everywhere; the second action is offered when the program cannot know which of two situations applies.
+/// </summary>
+public sealed record TeacherNextStep(int Step, string Text, string Action, TeacherTarget Target,
+    string? SecondAction = null, TeacherTarget? SecondTarget = null);
+
+/// <summary>
+/// Decides „Als Nächstes“ from the figures of the year only. Organisational guidance, no academic rule: it never says
+/// that a choice is approved. The package copy in the pedagogical network and the copy in the administration network
+/// get different suggestions, because folders are only reachable in the former.
+/// </summary>
+public static class TeacherWorkflow
+{
+    public const int Steps = 8;
+
+    public static TeacherNextStep Next(TeacherDashboard s, int conflicts, bool inPedagogicalNetwork, DateOnly? deadline, DateOnly today)
+    {
+        if (conflicts > 0)
+            return new(4, conflicts == 1 ? "Bei einer Person widersprechen sich Schülerwahl und Lehrerbestand. Entscheiden Sie, welche Wahl gilt."
+                : $"Bei {conflicts} Personen widersprechen sich Schülerwahl und Lehrerbestand. Entscheiden Sie, welche Wahl gilt.", "Konflikte prüfen", TeacherTarget.Conflicts);
+        if (s.Students == 0)
+            return new(2, "Für diesen Jahrgang fehlen noch die Schüler.", "Schülerliste importieren", TeacherTarget.Import);
+        if (s.DeliveryPending > 0)
+        {
+            var who = s.DeliveredOnce == 0 ? $"Die Schülerdateien sind noch nicht verteilt ({s.DeliveryPending} Personen)."
+                : (s.DeliveryPending == 1 ? "Eine Person braucht" : $"{s.DeliveryPending} Personen brauchen") + " neue Schülerdateien, weil etwas neu ist oder geändert wurde (Person, Fachangebot, Abgabetermin, Vorbildung oder Ordner).";
+            return inPedagogicalNetwork
+                ? new(3, who + " Vorhandene Kurswahlen bleiben beim Verteilen erhalten.", "Schülerdateien verteilen", TeacherTarget.Distribution)
+                : new(3, who + " Das geht nur im pädagogischen Netz: Nehmen Sie dafür das Paket mit. Ist das Paket dort schon in Arbeit, ändern Sie hier nichts, bis der Stand zurück ist.",
+                    "Schülerdateien verteilen", TeacherTarget.Distribution, "Stand ist zurück: Transportdatei öffnen", TeacherTarget.OpenTransfer);
+        }
+        if (s.StillChoosing > 0)
+        {
+            var progress = $"{s.Choices} von {s.Students} Kurswahlen sind eingelesen, {s.StillChoosing} {(s.StillChoosing == 1 ? "Person hat" : "Personen haben")} noch nicht gewählt.";
+            if (s.Collected > 0)
+                return new(4, progress + " Diese Ordner wurden nicht geräumt; neue Wahlen werden weiter eingelesen.", "Fehlende Wahlen ansehen", TeacherTarget.Collection,
+                    inPedagogicalNetwork ? "Trotzdem zurück ins Verwaltungsnetz" : "Wahlen selbst eintragen", inPedagogicalNetwork ? TeacherTarget.BringBack : TeacherTarget.MissingChoices);
+            return deadline is { } end && end < today
+                ? new(4, progress + $" Der Abgabetermin war am {end:dd.MM.yyyy}: Frist verlängern oder abschließend einsammeln.", "Kurswahlen einsammeln", TeacherTarget.Collection)
+                : new(4, progress + (deadline is { } until ? $" Der Abgabetermin ist am {until:dd.MM.yyyy}." : " Es ist kein Abgabetermin eingetragen."), "Kurswahlen einsammeln", TeacherTarget.Collection);
+        }
+        var foldersOpen = s.Collected == 0 && s.DeliveredOnce > 0;
+        // Until the deadline pupils may still change a stored choice, so clearing the folders must not be suggested yet.
+        if (inPedagogicalNetwork && foldersOpen && deadline is { } last && last >= today)
+            return new(4, $"Von allen Personen liegt eine Kurswahl vor. Bis zum Abgabetermin am {last:dd.MM.yyyy} können die Schüler sie noch ändern; sammeln Sie erst danach abschließend ein.",
+                "Stand der Wahlen ansehen", TeacherTarget.Collection, "Schon jetzt abschließend einsammeln", TeacherTarget.FinalCollection);
+        if (inPedagogicalNetwork)
+            return foldersOpen
+                ? new(4, "Alle Kurswahlen sind da. Sammeln Sie jetzt abschließend ein; dabei werden die Schülerordner geräumt.", "Abschließend einsammeln", TeacherTarget.FinalCollection)
+                : new(5, "Das Einsammeln ist abgeschlossen. Bringen Sie den Stand jetzt zurück ins Verwaltungsnetz.", "Stand zurückbringen", TeacherTarget.BringBack);
+        if (s.MissingChoices > 0)
+            return new(6, $"Für {(s.MissingChoices == 1 ? "eine Person" : $"{s.MissingChoices} Personen")} fehlt noch eine Kurswahl" + (s.Abroad > 0 ? " (z. B. Auslandsschüler)" : "")
+                + ". Die Ordner sind geräumt oder nicht vorhanden; tragen Sie die Wahl selbst ein.", "Fehlende Wahlen eintragen", TeacherTarget.MissingChoices);
+        // Only the advisers know whether somebody already cleared the folders another way, so it stays an offer here.
+        var (second, target) = foldersOpen && s.Reselections == 0
+            ? ("Schülerordner noch räumen", TeacherTarget.FinalCollection) : ("Weiter zur Kursplanung", TeacherTarget.Planning);
+        if (s.Reselections > 0)
+            return new(7, (s.Reselections == 1 ? "Eine Person muss" : $"{s.Reselections} Personen müssen") + " nachwählen. Bögen drucken, austeilen und die Rückgaben eintragen.", "Nachwahlen bearbeiten", TeacherTarget.Reselections,
+                "Weiter zur Kursplanung", TeacherTarget.Planning);
+        if (s.Violations > 0)
+            return new(6, $"Alle Kurswahlen liegen vor. {(s.Violations == 1 ? "Eine Wahl verletzt" : $"{s.Violations} Wahlen verletzen")} noch eine Regel.", "Regelverletzungen klären", TeacherTarget.Violations, second, target);
+        if (s.Reviews > 0)
+            return new(6, $"Alle Kurswahlen liegen vor. Bei {(s.Reviews == 1 ? "einer Person" : $"{s.Reviews} Personen")} ist noch etwas fachlich zu klären.", "Kurswahlen prüfen", TeacherTarget.Results, second, target);
+        return new(7, "Alle Kurswahlen liegen vor und haben keine offenen Punkte. Planen Sie jetzt die Kurse; danach folgt ASV.", "Weiter zur Kursplanung", TeacherTarget.Planning, "Weiter zum ASV-Abgleich", TeacherTarget.Asv);
+    }
+}

@@ -178,7 +178,7 @@ public sealed partial class TeacherWindow
         else
             navigation.Children.Add(Button("Zur Einrichtung", () => { ClearError(); if (store is null) LoadWorkspace(); else ShowCurrentStep(); }, "Zurück zum geführten Einrichtungsassistenten."));
         navigation.Children.Add(Button("Einstellungen", Leaving(ShowSettings), "Speicherort, Jahrgang wechseln oder neu anlegen, Bearbeiterkennung, Transportdatei öffnen."));
-        navigation.Children.Add(Button("Hilfe", Leaving(() => { ClearError(); visiblePage = "help"; pageHost.Content = Scroll(BuildOrientation()); UpdateVisualNavigation(); }), "Jahresablauf, Fachbegriffe und Dateitypen erklärt."));
+        navigation.Children.Add(Button("Hilfe", Leaving(() => { ClearError(); visiblePage = "help"; pageHost.Content = Scroll(BuildOrientation()); UpdateVisualNavigation(); }), "Alle acht Schritte und die Fachbegriffe erklärt."));
         UpdateVisualNavigation();
     }
     /// <summary>Navigation away from the current page; asks first when the choice editor holds unsaved input.</summary>
@@ -244,7 +244,10 @@ public sealed partial class TeacherWindow
             if (index == 0)
             {
                 if (session.Overview().Any(s => s.Record.Student.GraduationYear == session.Catalog.GraduationYear && s.Active is not null))
-                { BuildCatalog(); visiblePage = "catalog"; pageHost.Content = catalogView; }
+                {
+                    BuildCatalog(); visiblePage = "catalog"; pageHost.Content = catalogView;
+                    SetStatus("Es liegen schon Kurswahlen vor. Kurse ändern Sie deshalb unter Kursplanung → Angebot ändern; der Abgabetermin bleibt hier änderbar.", FeedbackKind.Info);
+                }
                 else if (active.Step == YearSetupStep.Complete)
                     ShowOfferSetup();
                 else
@@ -269,6 +272,7 @@ public sealed partial class TeacherWindow
                     SetStep(YearSetupStep.Mapping);
             }
             else if (index == 3) ShowPage("collection");
+            else if (index == 4) { ShowPage("collection"); Reveal(transferBackExpander); }
             UpdateDashboard(); UpdateVisualNavigation(); UpdateWorkflowProgress();
         }
         catch (Exception ex) { SetError(ex.Message); }
@@ -286,6 +290,8 @@ public sealed partial class TeacherWindow
         visiblePage = "offer";
         var panel = new StackPanel { Spacing = 12 };
         Intro(panel, "1 · Fächer auswählen", "Wählen Sie die Leistungsfächer für diesen Abiturjahrgang. Ihre Auswahl wird sofort gespeichert. Basis- und Wahlfächer stammen aus dem vorbereiteten GSM-Angebot.");
+        panel.Children.Add(PageGuide(1));
+        panel.Children.Add(DeadlineEditor("SetupDeadline"));
         var active = workspace!.Active!;
         var lfCounter = new TextBlock { Name = "OfferLfCounter", FontSize = 14, FontWeight = FontWeight.SemiBold };
         var offerErrorBox = InlineErrorBox("OfferSetupError", out var offerErrorText);
@@ -363,24 +369,6 @@ public sealed partial class TeacherWindow
         }
         panel.Children.Add(new Expander { Header = "Optionale Basis-, Wahl- und Seminarkurse anpassen (z. B. Italienisch, Psychologie, SIA)", Content = optional });
         panel.Children.Add(CourseAnnotationEditor());
-        var deadline = new CalendarDatePicker { Name = "SetupDeadline", Width = 220, SelectedDate = active.SubmissionDeadline?.ToDateTime(TimeOnly.MinValue) };
-        deadline.SelectedDateChanged += (_, _) =>
-        {
-            try
-            {
-                var value = deadline.SelectedDate is { } date ? DateOnly.FromDateTime(date) : (DateOnly?)null;
-                if (value == workspace.Active!.SubmissionDeadline) return;
-                var current = workspace.Active!;
-                var next = current.Catalog with { SubmissionDeadline = value };
-                if (store is SqliteAdministrationStore sql) sql.SaveCatalogChange(current.Catalog, next, Actor, "Abgabetermin geändert");
-                workspace.Update(current with { SubmissionDeadline = value, Catalog = next });
-                session = new TeacherSession(store!, next, Actor);
-                UpdateWorkflowProgress();
-                SetStatus(value is null ? "Abgabetermin entfernt." : $"Abgabetermin {value:dd.MM.yyyy} gespeichert; er erscheint nach der nächsten Verteilung im Schülerprogramm.", FeedbackKind.Success);
-            }
-            catch (Exception ex) { SetStatus("Abgabetermin nicht gespeichert: " + ex.Message, FeedbackKind.Error); }
-        };
-        panel.Children.Add(SubtleCard(Labeled("Abgabetermin (nur Hinweis)", deadline, "Wird den Schülern im Programm angezeigt. Das Programm sperrt danach nichts; Sie sammeln nach dem Termin unter „Kurswahlen einsammeln“ abschließend ein.")));
         var program = new TextBox { Name = "SetupStudentProgram", Text = active.StudentProgramDirectory.Length > 0 ? active.StudentProgramDirectory : SchoolPresets().StudentProgramDirectory, Watermark = "Ordner mit dem veröffentlichten Schülerprogramm (optional)", Width = 520 };
         static string ProgramHeader(string path) => string.IsNullOrWhiteSpace(path)
             ? "Erweitert: Schülerprogramm automatisch mitverteilen (nicht konfiguriert)"
@@ -421,40 +409,47 @@ public sealed partial class TeacherWindow
         ClearError();
         visiblePage = page;
         if (page == "start") UpdateDashboard();
-        if (page is "people" or "profiles" or "import") Refresh();
+        if (page is "people" or "profiles" or "import" or "collection") Refresh();
+        if (page == "collection" && workspace?.Active is not null) collectionDeadline.Content = DeadlineEditor("CollectionDeadline");
         UpdateVisualNavigation();
         pageHost.Content = page switch { "people" => peopleView, "import" => importView, "profiles" => profileView, "collection" => collectionView, _ => dashboardView };
     }
     private void UpdateDashboard()
     {
         if (session is null || store is null || workspace?.Active?.Step != YearSetupStep.Complete) return;
-        var summary = TeacherDashboardBuilder.Build(store, session);
+        var summary = BuildDashboard(); var step = NextStep(summary);
         dashboardPanel.Children.Clear(); UpdateWorkflowProgress();
         dashboardPanel.Children.Add(new TextBlock { Text = "Ihr aktueller Jahrgang", FontSize = 23, FontWeight = FontWeight.SemiBold, Foreground = Ink });
-        string next; string action; string target;
-        if (collections.Length > 0) { next = $"Offene Wahlkonflikte: {collections.Length}."; action = "Konflikte prüfen"; target = "collection"; }
-        else if (summary.Students > 0 && summary.Choices == summary.Students)
-        {
-            next = summary.Reselections > 0 || summary.Reviews > 0
-                ? $"Alle Kurswahlen ({summary.Choices}) liegen vor (offene Nachwahlen: {summary.Reselections}, {summary.Reviews} zu klären). Prüfen Sie die Ergebnisse und planen Sie das Angebot."
-                : $"Alle Kurswahlen ({summary.Choices}) liegen vollständig vor. Prüfen Sie die Ergebnisse und planen Sie das verbleibende Angebot.";
-            action = "Kurswahlen prüfen und ändern"; target = "results";
-        }
-        else if (summary.Students == 0) { next = "Für diesen Jahrgang fehlen noch Schüler."; action = "Schülerliste importieren"; target = "import"; }
-        else if (summary.UnconfirmedMappings > 0) { next = $"Im pädagogischen Netz zu prüfende Ordnerzuordnungen: {summary.UnconfirmedMappings}."; action = "Schülerdateien verteilen"; target = "profiles"; }
-        else if (summary.ProfilesToIssue > 0) { next = $"Noch auszustellende Profile: {summary.ProfilesToIssue} (Verteilung erfolgt im pädagogischen Netz)."; action = "Schülerprofile bereitstellen"; target = "profiles"; }
-        else if (summary.ProfilesToDeliver > 0) { next = $"Noch im pädagogischen Netz zu verteilende Profile: {summary.ProfilesToDeliver}."; action = "Zustellung bearbeiten"; target = "profiles"; }
-        else if (summary.Choices < summary.Students) { next = $"Für {summary.Students - summary.Choices} Personen wurde noch keine Kurswahl im pädagogischen Netz eingelesen."; action = "Kurswahlen einsammeln"; target = "collection"; }
-        else { next = "Die Kurswahlen liegen vor. Prüfen Sie die Ergebnisse und planen Sie das verbleibende Angebot."; action = "Kurswahlen prüfen und ändern"; target = "results"; }
         var primary = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         var guidance = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 20, 0), VerticalAlignment = VerticalAlignment.Center };
-        guidance.Children.Add(new TextBlock { Text = "Als Nächstes", FontSize = 17, FontWeight = FontWeight.SemiBold, Foreground = Accent });
-        guidance.Children.Add(Text(next)); primary.Children.Add(guidance);
-        var nextButton = Primary(Button(action, () => ShowPage(target))); nextButton.Name = "NextTask"; nextButton.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(nextButton, 1); primary.Children.Add(nextButton);
+        guidance.Children.Add(new TextBlock { Text = $"Als Nächstes · Schritt {step.Step} von {TeacherWorkflow.Steps}: {GuideSteps[step.Step - 1].Title}", FontSize = 17, FontWeight = FontWeight.SemiBold, Foreground = Accent, TextWrapping = TextWrapping.Wrap });
+        var nextText = Text(step.Text); nextText.Name = "NextTaskText"; guidance.Children.Add(nextText);
+        if (summary.StillChoosing > 0 || workspace.Active.SubmissionDeadline is not null && summary.Collected == 0)
+        {
+            var deadlineRow = new WrapPanel { Orientation = Orientation.Horizontal };
+            deadlineRow.Children.Add(new TextBlock { Name = "DashboardDeadline", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
+                Text = workspace.Active.SubmissionDeadline is { } end ? $"Abgabetermin: {end:dd.MM.yyyy}" : "Abgabetermin: noch nicht eingetragen" });
+            var change = Compact(Button("Abgabetermin ändern …", () => { ShowPage("collection"); Reveal(collectionDeadline); })); change.Name = "DashboardChangeDeadline";
+            deadlineRow.Children.Add(change); guidance.Children.Add(deadlineRow);
+        }
+        primary.Children.Add(guidance);
+        var buttons = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        var nextButton = Primary(Button(step.Action, () => OpenTarget(step.Target))); nextButton.Name = "NextTask"; nextButton.HorizontalAlignment = HorizontalAlignment.Stretch; buttons.Children.Add(nextButton);
+        if (step.SecondTarget is { } secondTarget)
+        {
+            var second = Button(step.SecondAction!, () => OpenTarget(secondTarget)); second.Name = "NextTaskSecond"; second.HorizontalAlignment = HorizontalAlignment.Stretch; buttons.Children.Add(second);
+        }
+        Grid.SetColumn(buttons, 1); primary.Children.Add(buttons);
         var nextCard = Surface(primary, 18); nextCard.Background = HighlightAccent; nextCard.BorderBrush = Accent; dashboardPanel.Children.Add(nextCard);
-        dashboardPanel.Children.Add(WorkList(summary));
         dashboardPanel.Children.Add(SummaryCards(summary));
+        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,16,1.15*") };
+        columns.Children.Add(WorkList(summary));
+        var workflow = new StackPanel { Spacing = 8 };
+        workflow.Children.Add(new TextBlock { Text = "Der ganze Ablauf", FontSize = 17, FontWeight = FontWeight.SemiBold, Foreground = Accent });
+        workflow.Children.Add(new TextBlock { Text = "Einen Schritt anklicken: Dann sehen Sie, was dort zu tun ist und in welchem Netz.", Foreground = Muted, FontSize = 13, TextWrapping = TextWrapping.Wrap });
+        workflow.Children.Add(WorkflowGuide("OverviewGuide", summary));
+        var workflowCard = Surface(workflow, 16); Grid.SetColumn(workflowCard, 2); columns.Children.Add(workflowCard);
+        dashboardPanel.Children.Add(columns);
         dashboardPanel.Children.Add(new TextBlock { Text = "Neue Kurswahlen werden bei geöffneter App alle 60 Sekunden eingelesen. Kacheln und Einträge anklicken zum Öffnen.", Foreground = Muted, TextWrapping = TextWrapping.Wrap });
         dashboardPanel.Children.Add(new TextBlock { Text = "Weitere Aufgaben", FontWeight = FontWeight.SemiBold });
         var tasks = new WrapPanel { Orientation = Orientation.Horizontal };

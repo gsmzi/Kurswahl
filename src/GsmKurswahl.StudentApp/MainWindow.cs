@@ -45,12 +45,12 @@ public sealed class MainWindow : Window
     private readonly Border hoursWarning = Notice("", WarnSoft, Warn);
     private readonly Button previous = new() { Content = "_Zurück", Name = "PreviousStep" };
     private readonly Button next = new() { Content = "_Weiter", Name = "NextStep" };
-    private readonly Button save = new() { Content = "Entwurf _speichern", Name = "SaveButton" };
-    private readonly Button load = new() { Content = "Entwurf _laden", Name = "LoadButton" };
+    private readonly Button save = new() { Content = "_Speichern", Name = "SaveButton" };
+    private readonly Button load = new() { Content = "Gespeicherten Stand _laden", Name = "LoadButton" };
     private readonly CheckBox autosave = new() { Content = "Automatisch zwischenspeichern", IsChecked = true };
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1.5) };
     private readonly StackPanel prerequisiteList = new() { Spacing = 3 };
-    private readonly Expander prerequisiteExpander;
+    private readonly Expander prerequisiteExpander, glossaryExpander;
     private readonly string technicalDetails;
     private string? expandedTask;
     private int lastRenderedStep = -1;
@@ -72,6 +72,14 @@ public sealed class MainWindow : Window
             Content = new ScrollViewer { Content = prerequisiteList, MaxHeight = 140 },
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(0), MinHeight = 0, IsExpanded = false
+        };
+        var glossary = new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 12, 0) };
+        foreach (var entry in PupilGuide.Glossary(session.Catalog)) glossary.Children.Add(Text($"{entry.Term}: {entry.Meaning}", 13));
+        glossaryExpander = new Expander
+        {
+            Name = "Glossary", Header = Text("Was bedeuten LF, BF, HJ und Aufgabenfelder?", 13, FontWeight.SemiBold, Accent),
+            Content = new ScrollViewer { Content = glossary, MaxHeight = 200 },
+            HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top, Padding = new Thickness(0), MinHeight = 0, IsExpanded = false
         };
         Title = session.AllowSelfServicePrerequisites
             ? $"GSM-Kurswahl {ProgramVersion.Short} | Testversion (Selbstauskunft)"
@@ -204,7 +212,11 @@ public sealed class MainWindow : Window
         footer.Children.Add(hoursWarning);
         fileStatus.Name = "FileStatus";
         footer.Children.Add(fileStatus);
-        footer.Children.Add(prerequisiteExpander);
+        prerequisiteExpander.VerticalAlignment = VerticalAlignment.Top;
+        var explanations = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,16,2*") };
+        explanations.Children.Add(glossaryExpander);
+        Grid.SetColumn(prerequisiteExpander, 2); explanations.Children.Add(prerequisiteExpander);
+        footer.Children.Add(explanations);
         Grid.SetRow(footer, 2); root.Children.Add(footer);
         outer.Children.Add(root);
         Content = outer;
@@ -216,7 +228,7 @@ public sealed class MainWindow : Window
             var wasDirty = session.IsDirty || !session.HasSavedFile;
             await RunFileAction(() => session.SaveAsync());
             if (wasDirty && !session.IsDirty && !session.LoadFailed && string.IsNullOrEmpty(error.Text))
-                ShowSuccess($"✓ Entwurf gespeichert (Revision {session.Choice.Revision}).");
+                ShowSuccess("✓ Gespeichert.");
         };
         load.Click += async (_, _) =>
         {
@@ -312,7 +324,7 @@ public sealed class MainWindow : Window
         fileStatus.Text = session.IsBusy ? "Dateivorgang läuft …" : session.Message;
         // The badge next to the title already shows saved/unsaved; the line stays for everything else (loading, errors).
         fileStatus.IsVisible = session.IsBusy || !(session.Message.StartsWith("Ungespeicherte Änderungen", StringComparison.Ordinal)
-            || session.Message.StartsWith("Entwurf gespeichert", StringComparison.Ordinal));
+            || session.Message.StartsWith("Gespeichert", StringComparison.Ordinal));
         errorNotice.IsVisible = !string.IsNullOrEmpty(error.Text);
         var saved = !session.IsDirty && !session.LoadFailed && session.HasSavedFile;
         ((TextBlock)stateBadge.Child!).Text = session.LoadFailed ? "Datei nicht lesbar · bitte melden"
@@ -403,7 +415,7 @@ public sealed class MainWindow : Window
         AddRadio(langGroup, "Prereq_Lang_L", "Prereq_Lang", "Englisch + Latein", hasL && !hasF,
             () => UpdatePrior(x => x with { ContinuedLanguages = BuildLanguages(false, true, x.ItalianProfile == Knowledge.Yes) }));
         if (hasF && hasL)
-            langGroup.Children.Add(Text("In deinem Entwurf stehen Französisch und Latein. Bitte wähle deine zweite Fremdsprache aus.", 12));
+            langGroup.Children.Add(Text("In deiner Wahl stehen Französisch und Latein. Bitte wähle deine zweite Fremdsprache aus.", 12));
         panel.Children.Add(GroupCard(langGroup));
 
         var profileGroup = new StackPanel { Spacing = 6 };
@@ -660,6 +672,13 @@ public sealed class MainWindow : Window
 
     private string PlainText(string text) => StudentReview.PlainText(text, session.Catalog);
 
+    private string ControlSheetFileName()
+    {
+        var name = string.Concat((session.Profile.DisplayName ?? "").Select(c => char.IsLetterOrDigit(c) ? c : '-')).Trim('-');
+        while (name.Contains("--", StringComparison.Ordinal)) name = name.Replace("--", "-", StringComparison.Ordinal);
+        return $"Kurswahl-Kontrollbogen{(name.Length > 0 ? "_" + name : "")}_{DateTime.Today:yyyy-MM-dd}.pdf";
+    }
+
     private Control ReviewStep()
     {
         var panel = Step("Überblick", "Hier siehst du, was noch fehlt und was die Oberstufenberatung mit dir klärt. Gespeicherte Wahlen sammelt die Oberstufenberatung ein; eine eigene Abgabe ist nicht nötig.");
@@ -701,7 +720,7 @@ public sealed class MainWindow : Window
             var closing = new TextBlock { Name = "ClosingMessage", TextWrapping = TextWrapping.Wrap, FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = saved ? Done : Warn,
                 Text = session.LoadFailed ? "Deine gespeicherte Datei ließ sich nicht lesen. Wende dich bitte an die Oberstufenberatung."
                     : saved ? "✓ Deine Wahl ist gespeichert. Die Oberstufenberatung sammelt sie ein; eine eigene Abgabe ist nicht nötig. Du kannst das Programm jetzt schließen."
-                    : "Speichere deine Wahl jetzt mit „Entwurf speichern“. Erst die gespeicherte Wahl kann die Oberstufenberatung einsammeln." };
+                    : "Speichere deine Wahl jetzt mit „Speichern“ oben rechts. Erst die gespeicherte Wahl kann die Oberstufenberatung einsammeln." };
             todoPanel.Children.Add(closing);
             todoPanel.Children.Add(Text("Deine Wahl ist aus Sicht der automatischen Prüfung vollständig. Wenn du möchtest, kannst du zusätzlich den Kontrollbogen als PDF exportieren.", 13, color: Muted));
         }
@@ -720,12 +739,12 @@ public sealed class MainWindow : Window
         var export = new Button { Content = "Kontrollbogen als _PDF exportieren", Name = "ControlSheetButton" };
         export.Click += async (_, _) =>
         {
-            var exported = false;
+            Avalonia.Platform.Storage.IStorageFile? exported = null;
             await RunFileAction(async () =>
             {
                 var file = await StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
                 {
-                    Title = "Kontrollbogen speichern", SuggestedFileName = "kurswahl-kontrollbogen.pdf", DefaultExtension = "pdf",
+                    Title = "Kontrollbogen speichern", SuggestedFileName = ControlSheetFileName(), DefaultExtension = "pdf",
                     FileTypeChoices = [new("PDF-Kontrollbogen") { Patterns = ["*.pdf"] }], ShowOverwritePrompt = true
                 });
                 if (file is null) return;
@@ -736,9 +755,13 @@ public sealed class MainWindow : Window
                 await using var stream = await file.OpenWriteAsync();
                 stream.SetLength(0);
                 await stream.WriteAsync(pdf);
-                exported = true;
+                exported = file;
             });
-            if (exported && string.IsNullOrEmpty(error.Text)) ShowSuccess("✓ Kontrollbogen als PDF gespeichert.");
+            if (exported is null || !string.IsNullOrEmpty(error.Text)) return;
+            ShowSuccess($"✓ Kontrollbogen gespeichert: {exported.Name}");
+            // Show it at once; without a PDF viewer on the station the saved file is all that matters.
+            try { await Launcher.LaunchFileAsync(exported); }
+            catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or IOException or System.ComponentModel.Win32Exception) { }
         };
         panel.Children.Add(export);
 
@@ -754,7 +777,7 @@ public sealed class MainWindow : Window
 
         var exams = new StackPanel { Spacing = 4 };
         foreach (var exam in session.OrderedExamOptions)
-            exams.Children.Add(Text($"{session.SubjectName(exam.First)} + {session.SubjectName(exam.Second)} · vorläufige Mindestanrechnung {exam.MinimumCredits}", 13));
+            exams.Children.Add(Text($"{session.SubjectName(exam.First)} + {session.SubjectName(exam.Second)}", 13));
         if (session.ExamOptions.IsEmpty) exams.Children.Add(Text("Noch keine passende Kombination aus den belegten Kursen. Pflichtbelegung und offene Punkte prüfen.", 13));
         exams.Children.Add(Text("Die mündlichen Prüfungsfächer legst du erst in der Kursstufe verbindlich fest. Die Oberstufenberatung bestätigt die persönlichen Prüfungsvoraussetzungen und die endgültige Anrechnung.", 12, color: Muted));
         panel.Children.Add(new Expander { Name = "ExamOptions", Header = Text($"Mögliche mündliche Kombinationen aus deiner Belegung ({session.ExamOptions.Length})", 14), Content = exams, HorizontalAlignment = HorizontalAlignment.Stretch });
@@ -948,7 +971,7 @@ public sealed class MainWindow : Window
 
     private async Task<bool> Confirm(string message)
     {
-        var dialog = new Window { Title = "Entwurf schützen", Width = 480, Height = 220, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, RequestedThemeVariant = ThemeVariant.Light, Background = Brushes.White, Foreground = Ink };
+        var dialog = new Window { Title = "Ungespeicherte Änderungen", Width = 480, Height = 220, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, RequestedThemeVariant = ThemeVariant.Light, Background = Brushes.White, Foreground = Ink };
         dialog.Styles.Add(new StyleInclude(new Uri("avares://GsmKurswahl.StudentApp/")) { Source = new Uri("avares://GsmKurswahl.StudentApp/StudentStyles.axaml") });
         var panel = new StackPanel { Margin = new Thickness(22), Spacing = 18 };
         panel.Children.Add(Text(message, 16));
@@ -984,7 +1007,7 @@ public sealed class MainWindow : Window
     private async Task<bool> ConfirmClose()
     {
         if (session.LoadFailed) return await Confirm("Ungespeicherte Änderungen verwerfen und schließen?");
-        var dialog = new Window { Title = "Entwurf schützen", Width = 540, Height = 220, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, RequestedThemeVariant = ThemeVariant.Light, Background = Brushes.White, Foreground = Ink };
+        var dialog = new Window { Title = "Ungespeicherte Änderungen", Width = 540, Height = 220, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, RequestedThemeVariant = ThemeVariant.Light, Background = Brushes.White, Foreground = Ink };
         dialog.Styles.Add(new StyleInclude(new Uri("avares://GsmKurswahl.StudentApp/")) { Source = new Uri("avares://GsmKurswahl.StudentApp/StudentStyles.axaml") });
         var panel = new StackPanel { Margin = new Thickness(22), Spacing = 18 };
         panel.Children.Add(Text("Du hast ungespeicherte Änderungen. Möchtest du vor dem Schließen speichern?", 16));

@@ -22,8 +22,8 @@
           <input id="AutosaveCheckbox" type="checkbox" checked />
           <span>Automatisch zwischenspeichern</span>
         </label>
-        <button id="LoadButton" type="button" class="btn">Entwurf laden</button>
-        <button id="SaveButton" type="button" class="btn">Entwurf speichern</button>
+        <button id="LoadButton" type="button" class="btn">Gespeicherten Stand laden</button>
+        <button id="SaveButton" type="button" class="btn">Speichern</button>
         <button id="ResetButton" type="button" class="btn">Neu beginnen</button>
       </div>
       <div class="brand-logo-wrap">
@@ -66,6 +66,10 @@
     <footer class="app-footer">
       <div id="HoursWarning" class="notice notice-warn hidden"></div>
       <div id="FileStatus" class="muted-text hidden"></div>
+      <details id="Glossary" class="expander">
+        <summary>Was bedeuten LF, BF, HJ und Aufgabenfelder?</summary>
+        <div id="GlossaryList" class="expander-body"></div>
+      </details>
       <details id="Prerequisites" class="expander">
         <summary id="PrerequisitesSummary">Deine Voraussetzungen und technische Details</summary>
         <div id="PrerequisitesList" class="expander-body"></div>
@@ -75,7 +79,7 @@
 
   <div id="ConfirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ConfirmTitle">
     <div class="modal-dialog">
-      <h2 id="ConfirmTitle">Entwurf schützen</h2>
+      <h2 id="ConfirmTitle">Ungespeicherte Änderungen</h2>
       <p id="ConfirmMessage" style="margin: 0; white-space: pre-line;"></p>
       <div class="modal-actions">
         <button id="ConfirmCancel" type="button" class="btn">Abbrechen</button>

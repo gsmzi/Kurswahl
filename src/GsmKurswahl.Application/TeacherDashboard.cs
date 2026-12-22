@@ -4,15 +4,33 @@ using GsmKurswahl.Domain;
 namespace GsmKurswahl.Application;
 
 public sealed record TeacherDashboard(int Students, int UnconfirmedMappings, int ProfilesToIssue,
-    int ProfilesToDeliver, int Delivered, int Choices, int Reselections, int Reviews, int Violations = 0);
+    int ProfilesToDeliver, int Delivered, int Choices, int Reselections, int Reviews, int Violations = 0)
+{
+    /// <summary>Auslandsschüler: ohne Wahlordner, ihre Wahl trägt die Beratung ein.</summary>
+    public int Abroad { get; init; }
+    /// <summary>Pupils whose files were delivered at least once, whatever changed in the offer afterwards.</summary>
+    public int DeliveredOnce { get; init; }
+    /// <summary>Pupils who still need (new) files so that they can choose. 0 as soon as nobody is choosing any more.</summary>
+    public int DeliveryPending { get; init; }
+    /// <summary>Pupils who can still choose themselves: no choice yet, folder not cleared, not abroad.</summary>
+    public int StillChoosing { get; init; }
+    /// <summary>Pupils whose folder was finally collected and cleared.</summary>
+    public int Collected { get; init; }
+    public int MissingChoices => Students - Choices;
+}
 public static class TeacherDashboardBuilder
 {
-    public static TeacherDashboard Build(IAdministrationStore store, TeacherSession session)
+    /// <param name="collectedStudents">IDs of finally collected pupils; Application does not know the archive itself.</param>
+    public static TeacherDashboard Build(IAdministrationStore store, TeacherSession session, IReadOnlySet<string>? collectedStudents = null)
     {
         var states = session.Overview().Where(s => s.Record.Student.GraduationYear == session.Catalog.GraduationYear).ToArray();
         var logs = store.DistributionLog();
         var catalogChangedAt = (store as IPlanningStore)?.PlanningCatalogChangedAt();
         var issue = 0; var deliver = 0; var delivered = 0;
+        var once = logs.Where(l => l.Status == "verteilt").Select(l => l.StudentId).ToHashSet(StringComparer.Ordinal);
+        bool Cleared(TeacherState s) => collectedStudents?.Contains(s.Record.Student.ExternalStudentId) == true;
+        var choosing = states.Count(s => s.Active is null && !AbroadStudents.IsAbroad(s.Record) && !Cleared(s));
+        var current = new HashSet<string>(StringComparer.Ordinal);
         foreach (var state in states.Where(s => s.Record.MappingConfirmed))
         {
             var r = state.Record; var profile = store.LatestProfile(r.Student.ExternalStudentId)?.Profile;
@@ -25,11 +43,22 @@ public static class TeacherDashboardBuilder
             if (last is not null && last.Status == "verteilt" && last.At >= profile.IssuedAt
                 && (catalogChangedAt is null || last.At >= catalogChangedAt)
                 && deliveredRecord is { MappingConfirmed: true }
-                && string.Equals(deliveredRecord.HomeDirectory, r.HomeDirectory, StringComparison.OrdinalIgnoreCase)) delivered++;
+                && string.Equals(deliveredRecord.HomeDirectory, r.HomeDirectory, StringComparison.OrdinalIgnoreCase)) { delivered++; current.Add(r.Student.ExternalStudentId); }
             else deliver++;
         }
         return new(states.Length, states.Count(s => !s.Record.MappingConfirmed), issue, deliver, delivered,
             states.Count(s => s.Active is not null), states.Count(s => s.RequiresReselection), states.Count(s => s.Validation?.Status == ReviewStatus.NeedsReview),
-            states.Count(s => s.Active is not null && s.Validation?.Status == ReviewStatus.Invalid));
+            states.Count(s => s.Active is not null && s.Validation?.Status == ReviewStatus.Invalid))
+        {
+            Abroad = states.Count(s => AbroadStudents.IsAbroad(s.Record)),
+            DeliveredOnce = states.Count(s => once.Contains(s.Record.Student.ExternalStudentId)),
+            StillChoosing = choosing,
+            Collected = states.Count(Cleared),
+            // Once nobody can choose any more, a later change of the offer needs no new pupil files: follow-up choices
+            // are entered by the advisers. A choice recorded by the advisers without any delivery needs no files either.
+            DeliveryPending = choosing == 0 ? 0 : states.Count(s => !AbroadStudents.IsAbroad(s.Record) && !Cleared(s)
+                && !current.Contains(s.Record.Student.ExternalStudentId)
+                && (s.Active is null || once.Contains(s.Record.Student.ExternalStudentId)))
+        };
     }
 }

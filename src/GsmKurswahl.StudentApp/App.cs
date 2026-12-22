@@ -56,17 +56,27 @@ public sealed class App : Avalonia.Application
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
             {
-                desktop.MainWindow = new Window
-                {
-                    Title = "GSM-Kurswahl – Konfiguration prüfen", Width = 700, Height = 300,
-                    RequestedThemeVariant = ThemeVariant.Light,
-                    Background = Brushes.White,
-                    Foreground = new SolidColorBrush(Color.Parse("#1B2038")),
-                    Content = new TextBlock { Margin = new Thickness(24), TextWrapping = TextWrapping.Wrap,
-                        Text = "Der persönliche Wahlordner konnte nicht geladen werden. Bitte starte das Programm über die Startdatei in deinem Kurswahl-Ordner. Klappt das nicht, wende dich an die Oberstufenberatung. Es wurden keine Wahldateien verändert.\n\nTechnischer Hinweis: Start mit --wahlordner und dem zugeordneten Ordner oder GSM_KURSWAHL_HOME; dort müssen profil.json und fachangebot.json liegen.\n\n" + ex.Message }
-                };
+                desktop.MainWindow = StartProblemWindow(ex.Message);
             }
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>Shown when the personal folder cannot be read: what to do first, technical details only on request.</summary>
+    public static Window StartProblemWindow(string technicalMessage)
+    {
+        TextBlock Line(string text, double size = 15, FontWeight weight = FontWeight.Normal) => new() { Text = text, FontSize = size, FontWeight = weight, TextWrapping = TextWrapping.Wrap };
+        var panel = new StackPanel { Margin = new Thickness(24), Spacing = 12 };
+        panel.Children.Add(Line("Deine Kurswahl konnte nicht geöffnet werden", 20, FontWeight.SemiBold));
+        panel.Children.Add(Line("An deiner gespeicherten Wahl wurde nichts verändert."));
+        panel.Children.Add(Line($"1. Schließe dieses Fenster.\n2. Öffne in deinem Klassenverzeichnis deinen eigenen Ordner und darin „{GsmKurswahl.Domain.StudentFolderLayout.RootFolder}“.\n3. Starte dort „{Path.GetFileNameWithoutExtension(GsmKurswahl.Domain.StudentFolderLayout.LauncherFile)}“."));
+        panel.Children.Add(Line("Klappt es dann immer noch nicht, wende dich an die Oberstufenberatung. Zeige dort am besten die technischen Angaben unten."));
+        panel.Children.Add(new Expander { Name = "StartProblemDetails", Header = "Technische Angaben für die Oberstufenberatung", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+            Content = new SelectableTextBlock { Text = technicalMessage + "\n\nStart mit --wahlordner <Ordner>, GSM_KURSWAHL_HOME oder appsettings.json; Testversion mit --testversion.", TextWrapping = TextWrapping.Wrap, FontSize = 12 } });
+        return new Window
+        {
+            Title = "GSM-Kurswahl", Width = 720, Height = 460, RequestedThemeVariant = ThemeVariant.Light, Background = Brushes.White,
+            Foreground = new SolidColorBrush(Color.Parse("#1B2038")), Content = new ScrollViewer { Content = panel }
+        };
     }
 }

@@ -94,7 +94,7 @@ public class WorkflowTests
         var loaded = new StudentSession(TestData.WorkflowCatalog, "demo-001", store);
         await loaded.LoadAsync();
         Assert.Equal(new[] { "D", "M" }, loaded.Choice.PlannedOralSubjects);
-        Assert.Equal(1, loaded.Step);
+        Assert.Equal(3, loaded.Step); // continues at the open decisions, not at the beginning
         Assert.Equal(ReviewStatus.Invalid, loaded.Validation.Status);
     }
 

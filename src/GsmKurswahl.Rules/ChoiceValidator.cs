@@ -47,18 +47,28 @@ public sealed class ChoiceValidator
         if (offer.Requirements.IsEmpty) return new(true, ReviewStatus.NeedsReview, "Vorläufig wählbar; fachliche Freigabe für den Jahrgang steht aus.");
         if (profile.Status != ProfileStatus.Verified)
             return new(false, ReviewStatus.NeedsReview, "Persönliche Voraussetzung ungeprüft. Bitte an die Oberstufenberatung wenden.");
-        var states = offer.Requirements.Select(r => r switch
+        var states = offer.Requirements.Select(r => (Requirement: r, State: r switch
         {
             Requirement.ItalianProfile => profile.Prerequisites.ItalianProfile,
             Requirement.ContinuousBilingual => profile.Prerequisites.ContinuousBilingual,
             Requirement.Informatics => Either(profile.Prerequisites.InformaticsBridge, profile.Prerequisites.InformaticsImp),
             _ => Knowledge.Unknown
-        }).ToArray();
-        if (states.Contains(Knowledge.No)) return new(false, ReviewStatus.Invalid, "Persönliche Voraussetzung nicht erfüllt.");
-        if (states.Contains(Knowledge.Unknown)) return new(false, ReviewStatus.NeedsReview, "Voraussetzung fachlich zu klären; Oberstufenberatung kontaktieren.");
+        })).ToArray();
+        // Name the missing prerequisite: „nicht erfüllt“ alone gives nobody a hint what to check.
+        if (states.FirstOrDefault(s => s.State == Knowledge.No) is { State: Knowledge.No } missing)
+            return new(false, ReviewStatus.Invalid, $"Nur wählbar mit {RequirementName(missing.Requirement)}; laut Schuldaten nicht erfüllt. Stimmt die Angabe nicht, bitte an die Oberstufenberatung wenden.");
+        if (states.Where(s => s.State == Knowledge.Unknown).Select(s => (Requirement?)s.Requirement).FirstOrDefault() is { } open)
+            return new(false, ReviewStatus.NeedsReview, $"Nur wählbar mit {RequirementName(open)}; diese Angabe fehlt noch in den Schuldaten. Bitte mit der Oberstufenberatung klären.");
         return new(true, ReviewStatus.NeedsReview, "Vorbildung erfüllt; vollständige Rechtsprüfung steht aus.");
     }
 
+    private static string RequirementName(Requirement requirement) => requirement switch
+    {
+        Requirement.ItalianProfile => "Italienisch als dritter Fremdsprache (Profilfach)",
+        Requirement.ContinuousBilingual => "durchgehend besuchtem bilingualem Zug",
+        Requirement.Informatics => "IMP oder dem Brückenkurs Informatik",
+        _ => "einer besonderen Vorbildung"
+    };
     private static bool ReligionSubjectUnknown(ProfileContext profile) => profile.Status != ProfileStatus.Verified
         || profile.Prerequisites.ReligionEthicsGrade10 is not ("ER" or "KR" or "ETH");
 

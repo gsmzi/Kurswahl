@@ -63,7 +63,7 @@ public sealed class PlanningWindowTests
                 var document = System.Xml.Linq.XDocument.Load(xml);
                 System.Xml.Linq.XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
                 Assert.Equal(2, document.Descendants(w + "sectPr").Count());
-                Assert.Equal(2, document.Descendants(w + "tbl").Count());
+                Assert.Equal(4, document.Descendants(w + "tbl").Count()); // per person: table to fill in and remaining courses
                 Assert.Contains("Demo Eins", document.ToString()); Assert.Contains("Demo Zwei", document.ToString());
             }
             Assert.Equal(2, store.History("demo-002").Length);

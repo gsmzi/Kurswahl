@@ -267,7 +267,8 @@ public static class PedagogicalTransferPackage
         sb.AppendLine("   Zielordner prüfen, abweichende Namensvorschläge einzeln bestätigen und Schülerdateien verteilen.");
         sb.AppendLine("   Bei offenen Zuordnungen lässt sich ein freier Ordner derselben Klasse auswählen.");
         sb.AppendLine("   Später Kurswahlen einsammeln (nach Abgabetermin auch abschließend einsammeln und Wahlordner räumen).");
-        sb.AppendLine("5. Nach dem Einsammeln unter \"Wahl -> Kurswahlen einsammeln -> Rückwechsel ins Verwaltungsnetz\"");
+        sb.AppendLine("   Unter \"Wahl organisieren -> Kurswahlen einsammeln\" zeigt \"Stand der Wahlen\" jederzeit, wer schon gewählt hat.");
+        sb.AppendLine("5. Nach dem Einsammeln unter \"Wahl organisieren -> Kurswahlen einsammeln -> 5 · Stand zurück ins Verwaltungsnetz bringen\"");
         sb.AppendLine("   über \"Stand für Verwaltungsnetz speichern ...\" eine .gsm-transfer-Datei erzeugen und im Verwaltungsnetz öffnen.");
         sb.AppendLine("6. WICHTIG - AUFRÄUMEN IM PÄDAGOGISCHEN NETZ:");
         sb.AppendLine("   Sobald die Rück-Transportdatei sicher im Verwaltungsnetz angekommen und dort erfolgreich geöffnet ist:");

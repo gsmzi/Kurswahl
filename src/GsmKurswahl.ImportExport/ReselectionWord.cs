@@ -11,6 +11,8 @@ public sealed record ReselectionPrintItem(StudentRecord Student, CourseChoice Re
     public string[] Notes { get; init; } = [];
     public ReselectionStep[] Steps { get; init; } = [];
     public string? SummaryNote { get; init; }
+    /// <summary>Return date if one was recorded; otherwise the sheet leaves a line to fill in.</summary>
+    public DateOnly? Deadline { get; init; }
 }
 
 /// <summary>Editable offline OOXML: clones the retained GSM stationery and replaces only its content slots.</summary>
@@ -50,6 +52,17 @@ public static class ReselectionWord
         }
         return table;
     }
+    private static XElement EntryTable()
+    {
+        int[] widths = [2750, 1050, 680, 680, 680, 680, 2550];
+        XElement Row(string[] values, bool header) => E("tr", E("trPr", E("cantSplit"), E("trHeight", A("val", header ? "340" : "520"), A("hRule", "atLeast"))),
+            values.Select((value, i) => E("tc", E("tcPr", E("tcW", A("w", widths[i]), A("type", "dxa")), header ? new object[] { E("shd", A("fill", "F0F0F0")) } : Array.Empty<object>()),
+                E("p", E("pPr", E("keepNext"), E("spacing", A("after", "0"))), E("r", header ? E("rPr", E("b")) : E("rPr"), E("t", S(value)))))).ToArray());
+        return E("tbl", E("tblPr", E("tblW", A("w", "9070"), A("type", "dxa")), E("tblLayout", A("type", "fixed")),
+                E("tblBorders", new[] { "top", "left", "bottom", "right", "insideH", "insideV" }.Select(n => E(n, A("val", "single"), A("sz", "4"), A("color", "777777"))).ToArray())),
+            E("tblGrid", widths.Select(v => E("gridCol", A("w", v))).ToArray()),
+            Row(ReselectionText.EntryColumns, true), Row([.. ReselectionText.EntryColumns.Select(_ => "")], false), Row([.. ReselectionText.EntryColumns.Select(_ => "")], false), Row([.. ReselectionText.EntryColumns.Select(_ => "")], false));
+    }
     public static byte[] Render(IEnumerable<ReselectionPrintItem> items, OfferCatalog catalog)
     {
         var ordered = items.OrderBy(x => x.Student.Student.ClassName, StringComparer.CurrentCulture)
@@ -84,7 +97,7 @@ public static class ReselectionWord
             var headerId = "gsmHeader" + index;
             var header = E("hdr", new XAttribute(XNamespace.Xmlns + "r", R), heading,
                 E("p", E("pPr", E("spacing", A("after", "0"), A("line", "520"), A("lineRule", "exact")))), box,
-                P($"Abitur {catalog.GraduationYear} · {item.Remaining.StudentId}", keep: true));
+                P($"Abitur {catalog.GraduationYear} · {item.Student.Student.DisplayName} · Klasse {item.Student.Student.ClassName}", keep: true));
             Put("word/" + headerName, new XDocument(header));
             // The source drawing keeps its exact original relationship ID and image dimensions.
             Put("word/_rels/" + headerName + ".rels", new XDocument(new XElement(Rel + "Relationships",
@@ -92,26 +105,13 @@ public static class ReselectionWord
             relationships.Root!.Add(new XElement(Rel + "Relationship", new XAttribute("Id", headerId), new XAttribute("Type", R.NamespaceName + "/header"), new XAttribute("Target", headerName)));
             ContentType(headerName, "header");
             body.Add(P(item.Student.Student.DisplayName + " · Klasse " + item.Student.Student.ClassName));
-            if (item.Removed.Length > 0)
-            {
-                body.Add(P("Warum eine Nachwahl nötig ist", "GsmHeading", keep: true));
-                body.Add(P(item.Removed.Length == 1
-                    ? "Folgender gewählter Kurs kann leider nicht angeboten werden:"
-                    : "Folgende gewählte Kurse können leider nicht angeboten werden:", keep: true));
-                foreach (var id in item.Removed)
-                {
-                    var offer = catalog.Offers.Single(o => o.Id == id);
-                    body.Add(P("• " + PlainDocumentText.FormatOfferFull(offer, catalog), keep: true));
-                }
-            }
-            else
-            {
-                body.Add(P("Warum eine Nachwahl oder Korrektur nötig ist", "GsmHeading", keep: true));
-                body.Add(P("Deine bisherige Kurswahl ist noch nicht vollständig oder enthält noch offene Punkte, die angepasst werden müssen.", keep: true));
-            }
+            body.Add(P(ReselectionText.ReasonHeading(item), "GsmHeading", keep: true));
+            body.Add(P(ReselectionText.Reason(item), keep: true));
+            foreach (var id in item.Removed)
+                body.Add(P("• " + PlainDocumentText.FormatOfferFull(catalog.Offers.Single(o => o.Id == id), catalog), keep: true));
             if (item.Steps.Length > 0)
             {
-                body.Add(P(item.Removed.Length > 0 ? "Was du jetzt neu wählen musst" : "Was du jetzt ergänzen oder korrigieren musst", "GsmHeading", keep: true));
+                body.Add(P(ReselectionText.TaskHeading(item), "GsmHeading", keep: true));
                 foreach (var step in item.Steps)
                 {
                     body.Add(BulletStep(step));
@@ -121,17 +121,21 @@ public static class ReselectionWord
             }
             else if (item.Notes.Length > 0)
             {
-                body.Add(P(item.Removed.Length > 0 ? "Was du jetzt neu wählen musst" : "Was du jetzt ergänzen oder korrigieren musst", "GsmHeading", keep: true));
+                body.Add(P(ReselectionText.TaskHeading(item), "GsmHeading", keep: true));
                 foreach (var note in item.Notes)
                     body.Add(P("• " + PlainDocumentText.Sanitize(note, catalog)));
             }
-            else if (!string.IsNullOrWhiteSpace(item.SummaryNote))
-            {
-                body.Add(P("Hinweis zu deiner verbleibenden Wahl", "GsmHeading", keep: true));
-                body.Add(P(item.SummaryNote));
-            }
-            body.Add(P("Bitte trage deine Nachwahl (und ggf. weitere Umwahlen) unten ein und gib diesen Bogen unterschrieben bei der Oberstufenberatung ab. Die neue Wahl wird anschließend geprüft."));
-            body.Add(P("Deine verbleibenden Kurse", "GsmHeading"));
+            else if (ReselectionText.Note(item) is { } note) body.Add(P(note));
+            // keepNext ties the slip together: entries, return date and signature end up on one page.
+            body.Add(P(ReselectionText.EntryHeading, "GsmHeading", keep: true));
+            body.Add(P(ReselectionText.EntryHelp, keep: true));
+            body.Add(EntryTable());
+            body.Add(P(ReselectionText.Return(item), keep: true));
+            body.Add(P(" ", keep: true));
+            body.Add(P("________________________        ____________________________________", keep: true));
+            body.Add(P("Ort, Datum                                      Unterschrift Schülerin / Schüler"));
+            body.Add(P(ReselectionText.Afterwards));
+            body.Add(P(ReselectionText.RemainingHeading, "GsmHeading", keep: true));
             var rows = new List<string[]> { new[] { "Fach und Hinweise", "Kursart", "Belegung" } };
             rows.AddRange(item.Remaining.Selections
                 .OrderBy(s => s.Type)
@@ -146,14 +150,6 @@ public static class ReselectionWord
             body.Add(P("Bisher geplante mündliche Prüfungsfächer (unverbindlich): " + (item.Remaining.PlannedOralSubjects.IsEmpty
                 ? "noch nicht geplant"
                 : string.Join(", ", item.Remaining.PlannedOralSubjects.Select(o => PlainDocumentText.SubjectName(catalog, o))))));
-            body.Add(P("Nachwahl und weitere Umwahlen", "GsmHeading"));
-            body.Add(P("Neu gewähltes Fach, Kursart (Leistungsfach/Basisfach/Wahlfach) und Halbjahre; bei einer Umwahl bitte auch das bisherige Fach angeben.", keep: true));
-            for (var i = 0; i < 3; i++) body.Add(E("p", E("pPr", E("keepNext"), E("spacing", A("before", "160"), A("after", "100")),
-                E("pBdr", new[] { "bottom", "between" }.Select(n => E(n, A("val", "single"), A("sz", "4"), A("color", "AAAAAA"))).ToArray())), E("r", E("t", " "))));
-            body.Add(P("Die endgültige Belegbarkeit wird durch die Oberstufenberatung geprüft.", keep: true));
-            body.Add(P(" ", keep: true));
-            body.Add(P("________________________        ____________________________________", keep: true));
-            body.Add(P("Ort, Datum                                      Unterschrift Schülerin / Schüler"));
             var section = new XElement(geometry);
             section.Elements(W + "headerReference").Remove(); section.Elements(W + "footerReference").Remove();
             section.AddFirst(E("headerReference", A("type", "default"), new XAttribute(R + "id", headerId)),

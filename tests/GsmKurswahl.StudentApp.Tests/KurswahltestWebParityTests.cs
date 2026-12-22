@@ -81,8 +81,8 @@ public class KurswahltestWebParityTests
         Assert.Contains("Wenn du möchtest, kannst du sie als unverbindlichen Kontrollbogen drucken oder als PDF speichern.", appJs);
         Assert.DoesNotContain("todo.length === 0 ? \"btn btn-primary\" : \"btn\"", appJs);
         Assert.DoesNotContain("displayText(`${m.rule.id}: ${m.explanation}`)", appJs);
-        Assert.Contains("Noch zu korrigieren", appJs);
-        Assert.Contains("Mit der Oberstufenberatung klären", appJs);
+        Assert.Contains("Das musst du noch tun", appJs);
+        Assert.Contains("Das klärt die Oberstufenberatung mit dir", appJs);
     }
 
     [Fact]
@@ -161,6 +161,21 @@ public class KurswahltestWebParityTests
             s.setTestPrerequisites({ ...k.createDefaultTestPrerequisites(),
               continuousBilingual: {{(bilingual ? "\"yes\"" : "\"no\"")}}, religionEthicsPermission: "yes" });
             process.stdout.write(JSON.stringify(s.lfOfferGroups().map((g) => g.heading + ": " + g.offers.map((o) => o.id).join(" "))));
+            """);
+        Assert.Equal(cs, JsonSerializer.Deserialize<string[]>(js));
+    }
+
+    [Fact]
+    public void GlossaryIsIdenticalInBothEngines()
+    {
+        var repo = FindRepoRoot();
+        var catalog = JsonDocuments.ReadCatalog(File.ReadAllBytes(Path.Combine(repo, "samples", "fachangebot-demo.json")));
+        var cs = PupilGuide.Glossary(catalog).Select(g => g.Term + ": " + g.Meaning).ToArray();
+        Assert.Contains(cs, g => g.Contains("Gesellschaft (") && g.Contains("Geschichte") && !g.Contains("Sport,"));
+        var js = RunNodeInline($$"""
+            const k = require({{JsonSerializer.Serialize(Path.Combine(repo, "web", "Kurswahltest", "kurswahltest.js").Replace("\\", "/"))}});
+            const catalog = k.normalizeCatalog(JSON.parse(require("fs").readFileSync({{JsonSerializer.Serialize(Path.Combine(repo, "samples", "fachangebot-demo.json").Replace("\\", "/"))}}, "utf8")));
+            process.stdout.write(JSON.stringify(k.PupilGuide.glossary(catalog).map((g) => g.term + ": " + g.meaning)));
             """);
         Assert.Equal(cs, JsonSerializer.Deserialize<string[]>(js));
     }

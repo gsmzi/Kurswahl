@@ -107,7 +107,7 @@ public sealed class DemoWorkspaceTests
                     using var frame = window.CaptureRenderedFrame(); Assert.NotNull(frame); frame.Save(Path.Combine(impactScreenshots, "streichung-vorschau.png"));
                 }
                 Click("Wahl organisieren"); Click("Schülerdateien verteilen");
-                Assert.Contains(window.GetLogicalDescendants().OfType<Button>(), b => b.Content?.ToString() == "Stand für pädagogisches Netz speichern …");
+                Assert.Contains(window.GetLogicalDescendants().OfType<Button>(), b => b.Content?.ToString() == "Nur Transportdatei speichern …");
                 Click("Wahl organisieren"); Click("Kurswahlen einsammeln");
                 Assert.Contains(window.GetLogicalDescendants().OfType<Button>(), b => b.Content?.ToString() == "Stand für Verwaltungsnetz speichern …");
             }

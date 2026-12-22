@@ -707,14 +707,16 @@
       }
       const states = offer.requirements.map((r) => {
         switch (r) {
-          case "italian_profile": return profile.prerequisites.italianProfile;
-          case "continuous_bilingual": return profile.prerequisites.continuousBilingual;
-          case "informatics": return eitherKnowledge(profile.prerequisites.informaticsBridge, profile.prerequisites.informaticsImp);
-          default: return "unknown";
+          case "italian_profile": return { name: "Italienisch als dritter Fremdsprache (Profilfach)", state: profile.prerequisites.italianProfile };
+          case "continuous_bilingual": return { name: "durchgehend besuchtem bilingualem Zug", state: profile.prerequisites.continuousBilingual };
+          case "informatics": return { name: "IMP oder dem Brückenkurs Informatik", state: eitherKnowledge(profile.prerequisites.informaticsBridge, profile.prerequisites.informaticsImp) };
+          default: return { name: "einer besonderen Vorbildung", state: "unknown" };
         }
       });
-      if (states.includes("no")) return { canSelect: false, status: "invalid", explanation: "Persönliche Voraussetzung nicht erfüllt." };
-      if (states.includes("unknown")) return { canSelect: false, status: "needs_review", explanation: "Voraussetzung fachlich zu klären; Oberstufenberatung kontaktieren." };
+      const missing = states.find((s) => s.state === "no");
+      if (missing) return { canSelect: false, status: "invalid", explanation: `Nur wählbar mit ${missing.name}; laut Schuldaten nicht erfüllt. Stimmt die Angabe nicht, bitte an die Oberstufenberatung wenden.` };
+      const open = states.find((s) => s.state === "unknown");
+      if (open) return { canSelect: false, status: "needs_review", explanation: `Nur wählbar mit ${open.name}; diese Angabe fehlt noch in den Schuldaten. Bitte mit der Oberstufenberatung klären.` };
       return { canSelect: true, status: "needs_review", explanation: "Vorbildung erfüllt; vollständige Rechtsprüfung steht aus." };
     },
     validate(choice, catalog, profile) {
@@ -1126,7 +1128,7 @@
     let step = firstStep;
     let isDirty = false;
     let hasSavedFile = false;
-    let message = "Neuer vorläufiger Entwurf – noch nicht gespeichert.";
+    let message = "Neue Wahl – vorläufig, noch nicht gespeichert.";
     let automaticMessage = "";
     let lfChangeMessage = "";
     let previewing = false;
@@ -1183,6 +1185,16 @@
       automaticMessage = notes.join("\n");
     }
 
+    // Where a loaded choice continues (mirror of StudentSession.ResumeStep); the test version starts with the prior info.
+    function resumeStep() {
+      if (allowSelfServicePrerequisites || choice.selections.length === 0 || ChoiceWorkflow.lfError(choice, catalog, profile) !== null) return firstStep;
+      if (ChoiceWorkflow.oralError(choice, catalog, profile) !== null
+        || ChoiceWorkflow.forcedOral(choice).some((s) => !choice.plannedOralSubjects.includes(s))
+        || ChoiceWorkflow.required(choice, profile).some((r) => !choice.selections.some((s) => s.subjectId === r.subjectId && r.semesters.every((h) => s.semesters.includes(h))))) return 2;
+      if (ChoiceWorkflow.tasks(choice, catalog, profile).some((t) => !t.isSatisfied)) return 3;
+      return ChoiceWorkflow.coursesForMinimum(choice, profile) < MINIMUM_COURSES ? 4 : 5;
+    }
+
     const session = {
       get catalog() { return catalog; },
       get profile() { return profile; },
@@ -1208,7 +1220,7 @@
       get planningNotes() { return ChoiceWorkflow.remaining(choice, catalog, profile); },
       get tasks() { return ChoiceWorkflow.tasks(choice, catalog, profile); },
       get reviewTodos() { return StudentReview.todos(choice, catalog, profile, ChoiceValidator.validate(choice, catalog, profile), ChoiceWorkflow.tasks(choice, catalog, profile)); },
-      get reviewClarifications() { return StudentReview.clarifications(catalog, ChoiceValidator.validate(choice, catalog, profile)); },
+      get reviewClarifications() { return StudentReview.clarifications(catalog, ChoiceValidator.validate(choice, catalog, profile), session.reviewTodos.length > 0); },
       get countedCourses() { return ChoiceWorkflow.countedCourses(choice); },
       get examOptions() { return AcademicRules.examOptions(choice, catalog, profile); },
       get lfOffers() { return catalog.offers.filter((o) => o.type === "lf" && availability(o).canSelect); },
@@ -1711,21 +1723,21 @@
         storage.setItem(STORAGE_KEY, JSON.stringify(session.exportState()));
         hasSavedFile = true;
         isDirty = false;
-        message = `Entwurf im Browser gespeichert (Revision ${choice.revision}) – unverbindlicher Probelauf.`;
+        message = "Im Browser gespeichert – unverbindlicher Probelauf.";
         emit();
       },
       loadFromBrowser(storage) {
         if (!storage) return false;
         const raw = storage.getItem(STORAGE_KEY);
         if (!raw) {
-          message = "Kein gespeicherter Entwurf im Browser vorhanden.";
+          message = "Im Browser ist noch keine Wahl gespeichert.";
           emit();
           return false;
         }
         const parsed = JSON.parse(raw);
         if (!parsed || !parsed.choice || parsed.choice.graduationYear !== catalog.graduationYear
           || !Array.isArray(parsed.choice.selections) || !Array.isArray(parsed.choice.plannedOralSubjects)) {
-          throw new Error("Gespeicherter Entwurf passt nicht zu diesem Fachangebot.");
+          throw new Error("Die gespeicherte Wahl passt nicht zu diesem Fachangebot.");
         }
         if (allowSelfServicePrerequisites && parsed.prerequisites) {
           profile = {
@@ -1740,7 +1752,7 @@
           offerVersion: catalog.version,
           ruleVersion: RULE_VERSION
         };
-        step = firstStep;
+        step = resumeStep();
         automaticMessage = "";
         lfChangeMessage = "";
         lfChangeSubject = null;
@@ -1748,8 +1760,8 @@
         hasSavedFile = true;
         isDirty = versionUpdated;
         message = versionUpdated
-          ? `Entwurf geladen (Revision ${choice.revision}) und an aktuellen Angebots-/Regelstand angepasst. Bitte Wahl prüfen und speichern.`
-          : `Entwurf aus dem Browser geladen (Revision ${choice.revision}).`;
+          ? "Deine gespeicherte Wahl ist geladen. Seitdem wurden das Fachangebot oder die Prüfregeln geändert: Bitte prüfe deine Wahl und speichere sie."
+          : "Deine im Browser gespeicherte Wahl ist geladen.";
         emit();
         return true;
       },
@@ -1779,7 +1791,7 @@
         step = firstStep;
         isDirty = false;
         hasSavedFile = false;
-        message = "Neuer vorläufiger Entwurf – noch nicht gespeichert.";
+        message = "Neue Wahl – vorläufig, noch nicht gespeichert.";
         emit();
       }
     };
@@ -1809,23 +1821,73 @@
     return out;
   }
 
+  // Explanations for pupils (mirror of GsmKurswahl.Application.PupilGuide, checked by the parity test).
+  const PupilGuide = {
+    glossary(catalog) {
+      const fields = [[1, "Sprachen und Kunst"], [2, "Gesellschaft"], [3, "Mathematik und Naturwissenschaften"]];
+      const languages = ["E", "F", "L", "I", "GR", "SPA"];
+      const offered = new Set(catalog.offers.filter((o) => o.status === "offered" || o.status === "established").map((o) => o.subjectId));
+      const missing = createMissingProfile();
+      const fieldSubjects = (field) => {
+        const names = catalog.subjects.filter((s) => offered.has(s.id) && !languages.includes(s.id) && AcademicRules.field(s.id, missing, catalog) === field).map((s) => s.name);
+        if (field === 1) names.splice(Math.min(1, names.length), 0, "Fremdsprachen");
+        return names.join(", ");
+      };
+      return [
+        { term: "LF – Leistungsfach", meaning: "Fünf Stunden pro Woche in allen vier Halbjahren. Du wählst drei; darin schreibst du später das schriftliche Abitur." },
+        { term: "BF – Basisfach", meaning: "Alle übrigen Fächer, meist zwei oder drei Stunden pro Woche." },
+        { term: "HJ – Halbjahr", meaning: "Die Kursstufe hat vier Halbjahre: HJ 1 und 2 in Klasse 11, HJ 3 und 4 in Klasse 12." },
+        { term: "Kurs", meaning: "Ein Fach in einem Halbjahr. Ein Fach in allen vier Halbjahren zählt also als vier Kurse. Du brauchst mindestens 42." },
+        { term: "Mündliche Prüfungsfächer", meaning: "Im Abitur kommen zwei mündliche Prüfungen dazu. Hier planst du sie nur; verbindlich legst du sie erst in der Kursstufe fest." },
+        { term: "Aufgabenfelder", meaning: "Deine fünf Prüfungsfächer müssen Deutsch, Mathematik und alle drei Gruppen abdecken: " + fields.map(([id, name]) => `${name} (${fieldSubjects(id)})`).join("; ") + ". Fächer außerhalb der Gruppen, z. B. Sport, decken kein Aufgabenfeld ab." }
+      ];
+    }
+  };
+
   // Pupil-facing wording of the overview (mirror of GsmKurswahl.Application.StudentReview, checked by the parity test).
   const StudentReview = {
     todos(choice, catalog, profile, validation, tasks) {
       const progress = ChoiceWorkflow.coursesForMinimum(choice, profile);
       const onlyCountMissing = progress < MINIMUM_COURSES && choice.selections.filter((x) => x.type === "lf").length === 3;
+      const open = new Set(tasks.filter((t) => !t.isSatisfied).map((t) => t.id));
+      const oralOpen = validation.messages.some((m) => m.rule.id === "PLAN-ORAL" && m.rule.severity === "invalid");
+      // The same gap is reported by the rule check and by the open decision; pupils get one line for it.
+      const sameGap = (m, subject, task) => m.rule.id === "AGVO-REQUIRED" && (m.subjectIds || []).includes(subject) && open.has(task);
+      const repeated = (m) => ((sameGap(m, "BK", "PLAN-AREA-ART") || sameGap(m, "ETH", "PLAN-AREA-RELIGION")) && (m.semesters || []).length === 4)
+        || (m.rule.id === "AGVO-LANGUAGE-SCIENCE" && (open.has("PLAN-AREA-LANGUAGE") || open.has("PLAN-AREA-SCIENCE") || open.has("PLAN-AREA-BREADTH")))
+        || (m.rule.id === "AGVO-EXAM" && oralOpen);
+      const preciseReligion = validation.messages.some((m) => sameGap(m, "ETH", "PLAN-AREA-RELIGION") && (m.semesters || []).length < 4);
       const raw = [
-        ...validation.messages.filter((m) => m.rule.severity === "invalid" && !(onlyCountMissing && m.rule.id === "AGVO-COURSES"))
+        ...validation.messages.filter((m) => m.rule.severity === "invalid" && !(onlyCountMissing && m.rule.id === "AGVO-COURSES") && !repeated(m))
           .map((m) => ({ text: StudentReview.wording(m, catalog), targetStep: StudentReview.targetStep(m.rule.id) })),
-        ...tasks.filter((t) => !t.isSatisfied).map((t) => ({ text: `Noch zu entscheiden: ${t.title}.`, targetStep: 3 })),
+        ...tasks.filter((t) => !t.isSatisfied && !(preciseReligion && t.id === "PLAN-AREA-RELIGION")).map((t) => ({ text: `Noch zu entscheiden: ${t.title}.`, targetStep: 3 })),
         ...(progress < MINIMUM_COURSES ? [{ text: StudentReview.missingCourses(MINIMUM_COURSES - progress), targetStep: 4 }] : [])
       ];
       const seen = new Set();
       return raw.filter((t) => { if (seen.has(t.text)) return false; seen.add(t.text); return true; });
     },
-    clarifications(catalog, validation) {
-      return [...new Set(validation.messages.filter((m) => m.rule.severity !== "invalid" && !GENERAL_RULE_IDS.includes(m.rule.id))
-        .map((m) => plainText(m.explanation, catalog)))];
+    clarifications(catalog, validation, unfinished = false) {
+      return [...new Set(validation.messages.filter((m) => m.rule.severity !== "invalid" && !GENERAL_RULE_IDS.includes(m.rule.id) && !(unfinished && m.rule.id === "PLAN-HOURS"))
+        .map((m) => StudentReview.clarification(m, catalog)))];
+    },
+    names(ids, catalog) {
+      const names = ids.map((id) => (catalog.subjects.find((x) => x.id === id) || {}).name || id);
+      return names.length === 0 ? "" : names.length === 1 ? names[0] : names.slice(0, -1).join(", ") + " oder " + names[names.length - 1];
+    },
+    clarification(message, catalog) {
+      const ids = message.subjectIds || [];
+      if (message.rule.id === "PLAN-HOURS" && message.explanation.startsWith("Durchschnitt ")) {
+        return `Du hast im Durchschnitt ${message.explanation.split(" ")[1].replace(".", ",")} Wochenstunden; üblich sind etwa 32. Das ist kein Fehler.`;
+      }
+      if (message.rule.id === "AGVO-SPORT" && message.explanation.startsWith("Sportbefreiung und Ersatzbedarf")) {
+        return "In den Schuldaten steht noch nicht, ob du vom Sport befreit bist.";
+      }
+      if (message.rule.id === "AGVO-LANGUAGE-REVIEW") {
+        return ids.length > 0
+          ? `In den Schuldaten steht noch nicht, seit wann du ${StudentReview.names(ids, catalog)} lernst. Für die Kursstufe brauchst du Unterricht spätestens ab Klasse 8.`
+          : "Es ist noch nicht bestätigt, ob deine Fremdsprache oder Informatik für den Pflichtbereich zählt.";
+      }
+      return plainText(message.explanation, catalog);
     },
     missingCourses(missing) {
       return missing === 1
@@ -1834,11 +1896,17 @@
     },
     wording(message, catalog) {
       const ids = message.subjectIds || [];
-      const names = ids.map((id) => (catalog.subjects.find((x) => x.id === id) || {}).name || id);
-      const subjects = names.length === 0 ? "" : names.length === 1 ? names[0] : names.slice(0, -1).join(", ") + " oder " + names[names.length - 1];
+      const subjects = StudentReview.names(ids, catalog);
       switch (message.rule.id) {
         case "AGVO-REQUIRED":
           if (ids.length > 0) return `Dir fehlt noch ${subjects} ${StudentReview.semesters(message.semesters || [])}.`;
+          break;
+        case "AGVO-LANGUAGE-SCIENCE":
+          return "Du brauchst in allen vier Halbjahren eine Fremdsprache, eine Naturwissenschaft (Biologie, Chemie oder Physik) und dazu eine zweite Fremdsprache oder eine zweite Naturwissenschaft.";
+        case "PLAN-ORAL":
+          if (message.explanation.includes("Zwei verschiedene")) return "Plane zwei verschiedene mündliche Prüfungsfächer.";
+          if (message.explanation.includes("passt nicht")) return "Deine mündlichen Prüfungsfächer passen nicht mehr zu deinen Leistungsfächern. Wähle sie bitte neu.";
+          if (message.explanation.includes("müssen abgedeckt sein")) return "Deine mündlichen Prüfungsfächer passen noch nicht: Zusammen mit den Leistungsfächern müssen Deutsch, Mathematik und alle drei Aufgabenfelder abgedeckt sein.";
           break;
         case "AGVO-LF":
           return "Wähle genau drei verschiedene Leistungsfächer. Mindestens zwei davon müssen Deutsch, Mathematik, eine geeignete fortgeführte Fremdsprache oder Biologie, Chemie bzw. Physik sein.";
@@ -2315,7 +2383,7 @@
       addRadio(langGroup, "Prereq_Lang_L", "Prereq_Lang", "Englisch + Latein", hasL && !hasF,
         () => updatePrior((x) => ({ ...x, continuedLanguages: buildLanguages(false, true, x.italianProfile === "yes") })));
       if (hasF && hasL) {
-        langGroup.appendChild(el("p", { role: "alert", textContent: "In deinem Entwurf stehen Französisch und Latein. Bitte wähle deine zweite Fremdsprache aus." }));
+        langGroup.appendChild(el("p", { role: "alert", textContent: "In deiner Wahl stehen Französisch und Latein. Bitte wähle deine zweite Fremdsprache aus." }));
       }
       container.appendChild(langGroup);
 
@@ -2702,15 +2770,9 @@
           : "Unverbindlich geplant: " + session.choice.plannedOralSubjects.map(session.subjectName).join(", ")
       }));
       if (session.examOptions.length > 0) {
-        const examTable = el("table", { className: "print-table" }, [
-          el("tr", {}, [el("th", { textContent: "Erstes Fach" }), el("th", { textContent: "Zweites Fach" }), el("th", { textContent: "Mindestanrechnung" })]),
-          ...session.examOptions.map((o) => el("tr", {}, [
-            el("td", { textContent: session.subjectName(o.first) }),
-            el("td", { textContent: session.subjectName(o.second) }),
-            el("td", { textContent: o.minimumCredits + " Kurse" })
-          ]))
-        ]);
-        printSheetEl.appendChild(examTable);
+        printSheetEl.appendChild(el("p", {
+          textContent: "Mit deinen Kursen möglich (vorläufig): " + session.examOptions.map((o) => `${session.subjectName(o.first)} und ${session.subjectName(o.second)}`).join("; ") + "."
+        }));
       }
 
       const hasPlanOralInvalid = session.validation.messages.some((m) => m.rule.id === "PLAN-ORAL" && m.rule.severity === "invalid");
@@ -2724,13 +2786,13 @@
         printSheetEl.appendChild(el("p", { textContent: "Deine Wahl ist aus Sicht der automatischen Prüfung vollständig." }));
       } else {
         if (toCorrect.length > 0) {
-          printSheetEl.appendChild(el("h2", { textContent: "Noch zu korrigieren" }));
+          printSheetEl.appendChild(el("h2", { textContent: "Das musst du noch tun" }));
           const ul = el("ul", {});
           for (const item of toCorrect) ul.appendChild(el("li", { textContent: item }));
           printSheetEl.appendChild(ul);
         }
         if (toClarify.length > 0) {
-          printSheetEl.appendChild(el("h2", { textContent: "Mit der Oberstufenberatung klären" }));
+          printSheetEl.appendChild(el("h2", { textContent: "Das klärt die Oberstufenberatung mit dir" }));
           const ul = el("ul", {});
           for (const item of toClarify) ul.appendChild(el("li", { textContent: item }));
           printSheetEl.appendChild(ul);
@@ -2811,7 +2873,7 @@
 
       const examsBody = el("div", { className: "expander-body" });
       for (const exam of session.orderedExamOptions) {
-        examsBody.appendChild(el("p", { style: "margin:0; font-size:13px;", textContent: `${session.subjectName(exam.first)} + ${session.subjectName(exam.second)} · vorläufige Mindestanrechnung ${exam.minimumCredits}` }));
+        examsBody.appendChild(el("p", { style: "margin:0; font-size:13px;", textContent: `${session.subjectName(exam.first)} + ${session.subjectName(exam.second)}` }));
       }
       if (session.examOptions.length === 0) {
         examsBody.appendChild(el("p", { style: "margin:0; font-size:13px;", textContent: "Noch keine passende Kombination aus den belegten Kursen. Pflichtbelegung und offene Punkte prüfen." }));
@@ -3008,7 +3070,7 @@
         : saved ? "Im Browser gespeichert · unverbindlicher Probelauf" : "Vorläufig · Testversion für zu Hause";
       stateBadgeEl.className = `pill ${saved ? "pill-done" : "pill-warn"}`;
 
-      const hideStatus = session.message.startsWith("Ungespeicherte Änderungen") || session.message.startsWith("Entwurf im Browser gespeichert") || session.message.startsWith("Neuer vorläufiger");
+      const hideStatus = session.message.startsWith("Ungespeicherte Änderungen") || session.message.startsWith("Im Browser gespeichert") || session.message.startsWith("Neue Wahl");
       fileStatusEl.textContent = session.message;
       fileStatusEl.classList.toggle("hidden", hideStatus);
 
@@ -3033,13 +3095,13 @@
     saveBtn.addEventListener("click", () => {
       edit(() => session.saveToBrowser(root.localStorage));
       if (!errorText && session.hasSavedFile) {
-        successText = `✓ Entwurf im Browser gespeichert (Revision ${session.choice.revision}).`;
+        successText = "✓ Im Browser gespeichert.";
         render();
       }
     });
     loadBtn.addEventListener("click", async () => {
       if (autosaveTimer) clearTimeout(autosaveTimer);
-      if (!session.isDirty || await confirmDialog("Ungespeicherte Änderungen verwerfen und den im Browser gespeicherten Entwurf laden?", "Änderungen verwerfen")) {
+      if (!session.isDirty || await confirmDialog("Ungespeicherte Änderungen verwerfen und die im Browser gespeicherte Wahl laden?", "Änderungen verwerfen")) {
         edit(() => session.loadFromBrowser(root.localStorage));
       } else {
         scheduleAutosave(); // cancelled: pending changes must still be saved automatically
@@ -3054,6 +3116,13 @@
         scheduleAutosave();
       }
     });
+
+    const glossaryListEl = doc.getElementById("GlossaryList");
+    if (glossaryListEl) {
+      for (const entry of PupilGuide.glossary(session.catalog)) {
+        glossaryListEl.appendChild(el("p", { style: "margin:0; font-size:13px;", textContent: `${entry.term}: ${entry.meaning}` }));
+      }
+    }
 
     session.onChanged(render);
     try {
@@ -3082,6 +3151,7 @@
     normalizePriorEducation,
     displayText,
     plainText,
+    PupilGuide,
     StudentReview,
     ChoiceChanges,
     ChoicePreview,

@@ -24,6 +24,15 @@ public sealed partial class SqliteAdministrationStore
         if (rows.Any(r => r.SchemaVersion != 1)) throw new InvalidDataException("Unbekannte Archivversion.");
         return rows;
     }
+    /// <summary>IDs of all pupils whose folder was finally collected, without reading the archived files.</summary>
+    public IReadOnlySet<string> CollectedStudentIds()
+    {
+        using var command = Command("SELECT DISTINCT student FROM collected_files");
+        using var reader = command.ExecuteReader();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        while (reader.Read()) ids.Add(reader.GetString(0));
+        return ids;
+    }
     public void RecordProgramDelivery(ProgramDelivery delivery)
     {
         if (delivery.SchemaVersion != 1 || delivery.Id == Guid.Empty || string.IsNullOrWhiteSpace(delivery.StudentId) || delivery.Files.IsDefault)

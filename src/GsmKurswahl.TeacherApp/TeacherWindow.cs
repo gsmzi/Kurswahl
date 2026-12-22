@@ -90,24 +90,11 @@ public sealed partial class TeacherWindow : Window
     }
     private static string Semesters(IEnumerable<int> semesters) => semesters.Any() ? "HJ " + string.Join(",", semesters.Order()) : "nicht belegt";
 
-    private static StackPanel BuildOrientation()
+    private StackPanel BuildOrientation()
     {
         var panel = new StackPanel { Spacing = 14, MaxWidth = 950, HorizontalAlignment = HorizontalAlignment.Left };
-        Intro(panel, "Der Jahresablauf auf einen Blick", "Die Kurswahl findet einmal im Jahr statt. Diese Seite fasst zusammen, was wann zu tun ist. Auf der Übersicht zeigt das Programm außerdem jederzeit den nächsten sinnvollen Schritt an.");
-        var stepsCard = new StackPanel { Spacing = 8 };
-        foreach (var step in new[] {
-            "1 · Neuen Abiturjahrgang anlegen – oben neben dem Jahrgang auf „Jahrgang wechseln / neu …“ klicken.",
-            "2 · Leistungsfächer auswählen, die in diesem Jahrgang angeboten werden.",
-            "3 · Schülerliste (Excel/CSV aus Klasse 10) im Verwaltungsnetz einlesen: Namen, Klassen und Vorbildung.",
-            "4 · Wechsel ins pädagogische Netz & Schülerdateien verteilen: Im Verwaltungsnetz ein Paket inkl. Programm (.zip) speichern, im pädagogischen Netz vollständig im persönlichen Laufwerk (U:) entpacken, über „Lehrerprogramm starten.cmd“ öffnen und Profile + Fachangebot auf das Schülerlaufwerk verteilen.",
-            "5 · Schüler wählen im pädagogischen Netz im Schülerprogramm. Das dortige Lehrerprogramm sammelt die Wahlen automatisch ein.",
-            "6 · Im pädagogischen Netz abschließend einsammeln, Rück-Transportdatei (.gsm-transfer) für das Verwaltungsnetz sichern und dort öffnen. Sobald die Datei sicher im Verwaltungsnetz angekommen und geöffnet ist, Programm und Arbeitsstand im pädagogischen Netz vollständig löschen. Ab dann läuft alles wieder im Verwaltungsnetz (unter „Kurswahlen bearbeiten“ prüfen, filtern, ändern, Abgänger markieren und drucken).",
-            "7 · Kursplanung: Wahlzahlen ansehen; kommt ein Kurs nicht zustande, über das ✕ neben der Wahlzahl streichen. Nachwahl unter „Kurswahlen bearbeiten“ direkt eintragen oder Nachwahlbögen drucken.",
-            "8 · ASV-Abgleich: Den ASV-BW-Export „zz Kursstufe Fächerwahl“ einlesen und auf Deckungsgleichheit mit dem Lehrerbestand prüfen." })
-        {
-            stepsCard.Children.Add(Text(step));
-        }
-        panel.Children.Add(Surface(stepsCard, 14));
+        Intro(panel, "Der Ablauf in acht Schritten", "Die Kurswahl findet einmal im Jahr statt. Einen Schritt anklicken, um zu sehen, was zu tun ist. Dieselben Hinweise stehen oben auf den jeweiligen Seiten unter „So geht’s“.");
+        panel.Children.Add(Surface(WorkflowGuide("HelpGuide", store is null || session is null ? null : BuildDashboard()), 14));
         panel.Children.Add(Help("Was bedeuten die Fachbegriffe?",
             "LF – Leistungsfach (5-stündig, alle vier Halbjahre).\nBF – Basisfach (meist 2- oder 3-stündig).\nHJ 1–4 – die vier Halbjahre der Kursstufe; KS1 = HJ 1+2, KS2 = HJ 3+4.\n\n" +
             "Prüfstand einer Wahl:\n• Formal gültig – keine offenen Punkte.\n• Fachlich zu klären – z. B. Vorbildung unbekannt, Sportersatz, Religion/Ethik-Wechsel. Kein Fehler, aber eine Entscheidung der Oberstufenberatung ist nötig.\n• Regelverletzung – die Belegung widerspricht einer Regel (z. B. fehlendes Pflichtfach).\n\n" +
@@ -116,11 +103,10 @@ public sealed partial class TeacherWindow : Window
             "Abgänger – Voraussichtliche Abgänger können in der Kursplanung ausgeblendet werden; bestätigte Abgänger zählen nie zur Planung. Ihre Wahl bleibt gespeichert.\n" +
             "Profil – kleine Datei mit den bestätigten Voraussetzungen einer Person (z. B. IMP, bilingual). Das Schülerprogramm zeigt damit die passenden Fächer an.\n" +
             "Revision – jeder gespeicherte Stand einer Wahl. Nichts wird überschrieben; Wiederherstellen legt einen neuen Stand an."));
-        panel.Children.Add(Help("Verwaltungsnetz und pädagogisches Netz (Paket inkl. Programm & Transportdatei)",
-            "Schülerordner sind meist nur im pädagogischen Netz erreichbar, dort ist das Lehrerprogramm im Allgemeinen nicht mehr vorhanden. Vor dem Wechsel ins pädagogische Netz im Verwaltungsnetz unter „Schülerdateien verteilen“ ein Paket inkl. Programm (.zip) erstellen (oder falls das Programm dort schon liegt, nur eine Transportdatei). Im pädagogischen Netz das ZIP im persönlichen Laufwerk (U:) entpacken, „Lehrerprogramm starten.cmd“ öffnen, den Transportstand übernehmen, verteilen und einsammeln.\n\nNach dem abschließenden Einsammeln unter „Kurswahlen einsammeln“ den „Stand für Verwaltungsnetz speichern …“ (.gsm-transfer) und im Verwaltungsnetz öffnen. Sobald die Transportdatei dort sicher angekommen und geöffnet ist, das Lehrerprogramm im pädagogischen Netz schließen und den gesamten entpackten Paketordner samt Arbeitsstand und ZIP-Datei im pädagogischen Netz vollständig löschen. Es gibt keine automatische Zusammenführung zweier Stände."));
-        panel.Children.Add(Help("Dateiübersicht: Inhalt, Herkunft und Verwendung", "Schülerliste (.xlsx / .csv)\nEine Tabelle aus Ihrer vorbereiteten Klassen-10-Liste bzw. aus ASV-BW über das schuleigene Exportformat „GSM Export für Kurswahl“ (ASV-ID, Familienname, Rufname, Klasse, Klassengruppe, Profil, Unterrichtsfächer; wird automatisch erkannt und umgerechnet). Unter Wahl → Schülerliste importieren.\n\nFachangebot (.json), z. B. fachangebot-demo.json\nBeschreibt Fächer, Kursarten und Halbjahre eines Jahrgangs. Wird beim Anlegen eines Jahrgangs automatisch geladen und beim Verteilen in jeden Schülerordner kopiert.\n\nVerwaltungsdatei (.db), z. B. verwaltung.db\nSpeichert den Lehrerbestand mit Änderungen und Historie lokal. Wird automatisch angelegt und geöffnet.\n\nPersönliches Profil (profil.json)\nDas Lehrerprogramm erzeugt diese Datei aus den geprüften Voraussetzungen und legt sie beim Verteilen in den Wahlordner. Keine Schülerliste und keine Kurswahl.\n\nKurswahl (aktuell.json)\nWird vom Schülerprogramm gespeichert. Das Lehrerprogramm liest sie automatisch aus dem bestätigten Wahlordner.\n\nKontrollbogen (.pdf)\nLesbare Übersicht zur Kurswahl. Zum Ansehen und Prüfen (ohne Unterschriftenzeile); kein Importformat.\n\nTransportdatei (.gsm-transfer)\nKompletter Jahrgang für den Wechsel zwischen Verwaltungs- und pädagogischem Netz bzw. als Sicherung.\n\nASV-Kurswahl-Export („zz Kursstufe Fächerwahl“)\nUnter ASV-Abgleich als .xlsx oder .csv direkt einlesbar, um Deckungsgleichheit von Kursen, Halbjahren und geplanten mündlichen Prüfungsfächern zu prüfen."));
-        panel.Children.Add(Help("Mit welchen Testdateien kann ich beginnen?", "Im Projektordner samples liegen:\n• fachangebot-demo.json: wird beim Anlegen eines Jahrgangs automatisch als Vorlage geladen.\n• klasse10-demo.csv: unter Schülerliste importieren laden; enthält zwei erfundene Personen.\n• schueler-demo.json: Beispiel für eine Kurswahl. Beim Einsammeln erwartet das Programm den Namen aktuell.json im bestätigten Wahlordner.\n• profil-demo-unsigned.json: Beispiel für ein persönliches Schülerprofil."));
-        panel.Children.Add(Help("Nur für die Einrichtung: Programmeinstellungen", "appsettings.json im Schülerprogramm enthält die Programmeinstellungen (Speicherort, Katalogpfad). Diese Datei wird nicht als Schülerliste importiert."));
+        panel.Children.Add(Help("Warum zwei Netze?",
+            "Die Schülerliste und ASV liegen im Verwaltungsnetz, die Schülerordner im pädagogischen Netz. Keines der beiden Programme erreicht beides. Deshalb wandert der ganze Jahrgang einmal als Paket hinüber und nach dem Einsammeln als Transportdatei zurück.\n\nEs darf immer nur eine Seite die aktuelle sein: Solange das Paket im pädagogischen Netz in Arbeit ist, im Verwaltungsnetz nichts ändern. Beim Öffnen einer Transportdatei ersetzt der mitgebrachte Stand den vorhandenen Stand dieses Jahrgangs; der alte wird vorher im Unterordner „Sicherungen“ abgelegt.\n\nDie Wahlen sind in beiden Netzen vollständig zu sehen. Zum Nachschauen genügt „Stand der Wahlen“ auf der Einsammelseite."));
+        panel.Children.Add(Help("Welche Dateien gibt es?",
+            "Schülerliste (.xlsx oder .csv) – Export aus ASV-BW, wird in Schritt 2 eingelesen.\n\nPaket (.zip) – Lehrerprogramm, Schülerprogramm und Jahrgang für den Wechsel ins pädagogische Netz.\n\nTransportdatei (.gsm-transfer) – nur der Jahrgang mit allen Wahlen, für den Weg zurück oder als Sicherung.\n\nOrdner „" + StudentFolderLayout.RootFolder + "“ bei jeder Person – Startdatei, Schülerprogramm und die Wahl. Diese Dateien legt das Programm selbst an und räumt sie wieder weg; Sie müssen keine davon öffnen.\n\nASV-Export „zz Kursstufe Fächerwahl“ (.xlsx oder .csv) – wird in Schritt 8 zum Vergleich eingelesen."));
         return panel;
     }
     private static string Describe(StudentRecord r)
@@ -165,6 +151,7 @@ public sealed partial class TeacherWindow : Window
         rosterCount.Text = $"{shownCount} von {states.Length} Personen";
         rosterResetFilter.IsEnabled = !string.IsNullOrWhiteSpace(filter.Text) || followupFilter.IsChecked == true || statusFilter.SelectedIndex > 0;
         RenderImportReview();
+        RenderCollectionProgress(states);
         if (!preserveEditor)
         {
             profileTargets.ItemsSource = store.Students().Where(s => s.Student.GraduationYear == session.Catalog.GraduationYear)
@@ -722,119 +709,6 @@ public sealed partial class TeacherWindow : Window
         "Programm_abweichend" => "vorhandene Programmdateien weichen ab (nicht überschrieben)",
         _ => status
     };
-    private void BuildCollection()
-    {
-        Intro(collectionPanel, "Ausgefüllte Kurswahlen in den Lehrerbestand übernehmen", "Das Schülerprogramm speichert die Wahl als aktuell.json im persönlichen Wahlordner. Bei geöffnetem Lehrerprogramm werden neue Wahlen alle 60 Sekunden automatisch eingelesen und gegen die aktuellen Stammdaten geprüft. Sie müssen hier nur eingreifen, wenn ein Konflikt angezeigt wird.");
-
-        var liveStack = new StackPanel { Spacing = 8 };
-        liveStack.Children.Add(Heading("Laufender Wahleingang"));
-        liveStack.Children.Add(Primary(Button("Jetzt auf neue Kurswahlen prüfen", CollectAutomatically, "Sofort einlesen, ohne auf die automatische Prüfung zu warten.")));
-        liveStack.Children.Add(collectionResults);
-        liveStack.Children.Add(Help("Was ist ein Konflikt?", "Ein Konflikt entsteht, wenn die Beratung die Wahl einer Person bereits geändert hat und danach eine andere Schülerdatei im Wahlordner auftaucht. Das Programm übernimmt die Schülerdatei dann nicht automatisch.\n\n• „Übernehmen“: Die Schülerwahl wird neuer aktueller Stand (Begründung nötig, Häkchen oben setzen).\n• „Verwerfen“: Der Stand der Beratung bleibt; dieselbe Schülerdatei wird nicht erneut gemeldet.\n\nIn beiden Fällen bleibt die Historie vollständig erhalten."));
-        liveStack.Children.Add(Help("Welche Datei muss ich auswählen?", "Keine. Für jede Person muss lediglich der persönliche Wahlordner hinterlegt und bestätigt sein – das geschieht bei der gemeinsamen Verteilung automatisch. Gesucht wird darin " + StudentFolderLayout.RootFolder + "\\" + StudentFolderLayout.DataFolder + "\\aktuell.json.\n\nprofil.json enthält Voraussetzungen, keine gewählten Kurse. Excel-/CSV-Schülerlisten gehören in den Schülerlisten-Import. Ein PDF-Kontrollbogen lässt sich nicht als Kurswahl einlesen."));
-        collectionPanel.Children.Add(Surface(liveStack, 14));
-
-        var conflictStack = new StackPanel { Spacing = 8 };
-        conflictStack.Children.Add(Heading("Offene Wahlkonflikte entscheiden"));
-        var conflictErrorBox = InlineErrorBox("CollectionConflictError", out var conflictErrorText);
-        conflict.IsCheckedChanged += (_, _) => SetInlineError(conflictErrorBox, conflictErrorText, null);
-        reason.TextChanged += (_, _) => SetInlineError(conflictErrorBox, conflictErrorText, null);
-        conflictStack.Children.Add(conflict); conflictStack.Children.Add(reason); conflictStack.Children.Add(conflictErrorBox);
-        var conflictActions = new WrapPanel { Orientation = Orientation.Horizontal };
-        var acceptConflicts = Button("Ausgewählte Konflikte übernehmen (Schülerwahl gilt)", () =>
-        {
-            Ready(); var results = new List<string>(); var errors = new List<string>(); var remaining = ImmutableArray.CreateBuilder<CollectionPreview>();
-            var chosen = conflictSelection.Count > 0 ? conflictSelection.Select(c => (c.Box.IsChecked == true, c.Preview)).ToArray() : collections.Select(p => (true, p)).ToArray();
-            foreach (var (selected, preview) in chosen)
-            {
-                if (!selected) { remaining.Add(preview); continue; }
-                try { session!.Confirm(preview, true, conflict.IsChecked == true, reason.Text ?? ""); results.Add(preview.Student.Student.DisplayName + ": übernommen"); }
-                catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { remaining.Add(preview); results.Add(preview.Student.Student.DisplayName + ": " + ex.Message); errors.Add(ex.Message); }
-            }
-            collections = remaining.ToImmutable(); conflict.IsChecked = false;
-            SetInlineError(conflictErrorBox, conflictErrorText, errors.FirstOrDefault());
-            RenderCollectionStatus(0, results); Refresh();
-            SetStatus(string.Join(" · ", results), errors.Count == 0 ? FeedbackKind.Success : errors.Count == chosen.Count(c => c.Item1) ? FeedbackKind.Error : FeedbackKind.Warning);
-        }, "Übernimmt die ausgewählten Schülerwahlen als neuen aktuellen Stand. Häkchen oben und Begründung sind erforderlich.");
-        acceptConflicts.Margin = new Thickness(0, 0, 10, 6);
-        var dismissButton = Button("Ausgewählte Konflikte verwerfen (Stand der Beratung bleibt)", () =>
-        {
-            Ready(); var remaining = ImmutableArray.CreateBuilder<CollectionPreview>(); var dismissed = 0;
-            var chosen = conflictSelection.Count > 0 ? conflictSelection.Select(c => (c.Box.IsChecked == true, c.Preview)).ToArray() : collections.Select(p => (true, p)).ToArray();
-            foreach (var (selected, preview) in chosen)
-            {
-                if (selected) { dismissedConflicts.Add(preview.Choice.StudentId + ":" + preview.Origin.ContentHash); dismissed++; }
-                else remaining.Add(preview);
-            }
-            collections = remaining.ToImmutable(); conflict.IsChecked = false;
-            SetInlineError(conflictErrorBox, conflictErrorText, null);
-            RenderCollectionStatus(0, []); Refresh(); SetStatus($"{dismissed} Konflikte verworfen; der Stand der Beratung bleibt gültig.", FeedbackKind.Success);
-        }, "Behält den aktuellen Lehrerbestand bei und meldet dieselbe Schülerdatei nicht erneut.");
-        conflictActions.Children.Add(acceptConflicts); conflictActions.Children.Add(dismissButton);
-        conflictStack.Children.Add(conflictActions);
-        conflictSection = new Border
-        {
-            Name = "CollectionConflictSection",
-            Background = Brush.Parse("#FFF6E5"), BorderBrush = Brush.Parse("#C48723"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(14),
-            IsVisible = false, Child = conflictStack
-        };
-        collectionPanel.Children.Add(conflictSection);
-
-        var finalStack = new StackPanel { Spacing = 8 };
-        var finalConfirm = new CheckBox { Name = "FinalCollectionConfirm", Content = "Abgabetermin ist vorbei: Wahlordner jetzt räumen" };
-        var finalErrorBox = InlineErrorBox("FinalCollectionError", out var finalErrorText);
-        finalConfirm.IsCheckedChanged += (_, _) => SetInlineError(finalErrorBox, finalErrorText, null);
-        var finalCollection = Button("Abschließend einsammeln und Schülerordner räumen", async () =>
-        {
-            try
-            {
-                if (finalConfirm.IsChecked != true) throw new InvalidOperationException("Bitte das abschließende Einsammeln ausdrücklich bestätigen.");
-                if (store is not SqliteAdministrationStore sql) throw new InvalidOperationException("Nur im lokalen Lehrerbestand möglich.");
-                await CollectAutomatically();
-                var results = new List<CleanupResult>();
-                var records = CurrentStudents().Where(r => r.MappingConfirmed).ToArray();
-                var actorName = Actor;
-                await RunWithProgress(records.Length, async report =>
-                {
-                    for (var i = 0; i < records.Length; i++)
-                    {
-                        var record = records[i];
-                        report(i, $"Räumen {i + 1} von {records.Length}: {record.Student.DisplayName}");
-                        var accepted = dismissedConflicts.Where(k => k.StartsWith(record.Student.ExternalStudentId + ":", StringComparison.Ordinal))
-                            .Select(k => k[(record.Student.ExternalStudentId.Length + 1)..]).ToHashSet();
-                        results.Add(await Task.Run(() => StudentFolderCleanup.Clean(sql, record, actorName, accepted)));
-                    }
-                });
-                finalConfirm.IsChecked = false;
-                var names = CurrentStudents().ToDictionary(s => s.Student.ExternalStudentId, s => s.Student.DisplayName);
-                collectionResults.Children.Clear();
-                foreach (var r in results.OrderBy(r => r.Status == "geräumt"))
-                    collectionResults.Children.Add(TableLine(names.GetValueOrDefault(r.StudentId, r.StudentId), r.StudentId, r.Status, r.Detail));
-                if (transferBackExpander is not null) transferBackExpander.IsExpanded = true;
-                SetStatus($"Abschließendes Einsammeln: {results.Count(r => r.Status == "geräumt")} von {results.Count} Wahlordnern geräumt; übrige siehe Liste. Bitte unten die Rück-Transportdatei für das Verwaltungsnetz sichern und nach sicherer Ankunft das Programm im pädagogischen Netz löschen.", FeedbackKind.Success);
-            }
-            catch (Exception ex) { SetInlineError(finalErrorBox, finalErrorText, ex.Message); throw; }
-        }, "Liest zuerst alle neuen Wahlen ein; vorher können Sie jederzeit den Zwischenstand unter „Kurswahlen bearbeiten“ ansehen. Nach dem abschließenden Einsammeln liest das Programm die Ordner dieser Personen nicht mehr ein – Änderungen erfolgen dann nur noch im Lehrerprogramm. Danach werden je Person aktuell.json, Sicherung, Profil, Fachangebot und das verteilte Schülerprogramm entfernt – erst nachdem alle Dateien byte-genau im Lehrerbestand archiviert sind. Ordner mit offenem Konflikt oder nicht eingesammelter Wahl bleiben unverändert.");
-        finalCollection.Name = "FinalCollection";
-        var cleanupHint = new Border
-        {
-            Name = "PostCollectionCleanupHint",
-            Background = SoftAccent, BorderBrush = Accent, BorderThickness = new Thickness(4, 1, 1, 1),
-            CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8),
-            Child = Text("Nach Beendigung des Einsammelns im pädagogischen Netz:\n1. Unten über „Stand für Verwaltungsnetz speichern …“ eine .gsm-transfer-Datei erzeugen und ins Verwaltungsnetz übertragen.\n2. Transportdatei im Verwaltungsnetz öffnen und prüfen.\n3. Sobald die Transportdatei sicher im Verwaltungsnetz angekommen und geöffnet ist, dieses Lehrerprogramm im pädagogischen Netz schließen und den gesamten entpackten Paketordner (samt Programm und lokalem Arbeitsstand) sowie die ZIP-Datei vollständig löschen.")
-        };
-        finalStack.Children.Add(Help("Was passiert beim abschließenden Einsammeln?", "Nach dem Abgabetermin räumt das Programm die Wahlordner: Jede Datei wird vorher vollständig mit Prüfsumme im Lehrerbestand archiviert, erst dann gelöscht. Entfernt wird nur, was nachweislich eingesammelt ist; bei offenem Konflikt zuerst übernehmen oder verwerfen. Programmdateien werden nur gelöscht, wenn sie unverändert aus der eigenen Verteilung stammen. Sobald die Dateien archiviert und geräumt sind, werden sie nicht erneut automatisch eingelesen; spätere Änderungen nimmt nur noch die Oberstufenberatung im Lehrerprogramm vor."));
-        finalStack.Children.Add(finalConfirm); finalStack.Children.Add(finalErrorBox); finalStack.Children.Add(finalCollection); finalStack.Children.Add(cleanupHint);
-        collectionPanel.Children.Add(new Expander
-        {
-            Name = "FinalCollectionExpander",
-            Header = "Nach dem Abgabetermin: abschließend einsammeln und Wahlordner räumen",
-            IsExpanded = false,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Content = SubtleCard(finalStack, 14)
-        });
-        collectionPanel.Children.Add(NetworkTransferHint(true));
-    }
     private void BuildCatalog()
     {
         ClearError();

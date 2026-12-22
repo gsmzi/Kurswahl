@@ -131,8 +131,8 @@ public class TeacherWindowTests
             AssertLogoFits();
             var strip = window.GetLogicalDescendants().OfType<StackPanel>().Single(p => p.Name == "WorkflowProgress");
             var steps = strip.GetLogicalDescendants().OfType<Border>().Where(b => b.Name?.StartsWith("WorkflowStep") == true).ToArray();
-            Assert.Equal(4, steps.Length);
-            Assert.All(steps, step => Assert.InRange(step.Bounds.Width, 100, strip.Bounds.Width / 3));
+            Assert.Equal(5, steps.Length);
+            Assert.All(steps, step => Assert.InRange(step.Bounds.Width, 100, strip.Bounds.Width / 4));
             Click("Einstellungen"); Click("Hilfe"); Click("Übersicht");
             Assert.Equal("Zustellungen offen", State(2));
         }
@@ -1232,7 +1232,7 @@ public class TeacherWindowTests
             Assert.Contains(AllIn<TextBlock>(sourceWindow), t => t.Text?.Contains("im pädagogischen Netz") == true);
             Assert.True(NamedIn<Expander>(sourceWindow, "TransferOutExpander").IsExpanded);
             Assert.Contains(AllIn<Button>(sourceWindow), b => b.Name == "ExportTransferBundle");
-            Assert.Contains(AllIn<Button>(sourceWindow), b => b.Content?.ToString() == "Stand für pädagogisches Netz speichern …");
+            Assert.Contains(AllIn<Button>(sourceWindow), b => b.Content?.ToString() == "Nur Transportdatei speichern …");
 
             ClickIn(sourceWindow, "Wahl organisieren");
             ClickIn(sourceWindow, "Kurswahlen einsammeln");

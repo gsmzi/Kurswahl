@@ -53,7 +53,7 @@ public sealed partial class TeacherWindow
         var xlsxBtn = Compact(Button("Angezeigte Wahlzahlen als XLSX …", () => ExportTableFile(DemandExport(), true, "Wahlzahlen")));
         xlsxBtn.Margin = new Thickness(0, 0, 0, 4); exportRow.Children.Add(xlsxBtn);
         analysisPanel.Children.Add(exportRow);
-        panel.Children.Add(toolbar); panel.Children.Add(tabs);
+        panel.Children.Add(PageGuide(7)); panel.Children.Add(toolbar); panel.Children.Add(tabs);
         include.SelectionChanged += (_, _) => {
             planningIncludeExpected = include.SelectedIndex == 0;
             var document = (displayed ?? Current()) with { IncludeExpectedDepartures = planningIncludeExpected };

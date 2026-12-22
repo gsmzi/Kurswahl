@@ -330,18 +330,17 @@ public sealed partial class TeacherWindow
         workflowProgress.Children.Clear();
         var active = workspace?.Active;
         if (active is null && visiblePage != "new") return;
-        var summary = active is not null && store is not null && session is not null ? TeacherDashboardBuilder.Build(store, session) : null;
+        var summary = active is not null && store is not null && session is not null ? BuildDashboard() : null;
         var setup = active?.Step;
         var stage = setup switch { YearSetupStep.Offer => 0, YearSetupStep.Import => 1, YearSetupStep.Mapping or YearSetupStep.Review => 2, _ => -1 };
-        var distributed = summary is { Students: > 0 } && summary.Delivered == summary.Students;
-        string[] titles = ["Fächer auswählen", "Schülerliste importieren", "Dateien verteilen (päd. Netz)", "Wahlen einsammeln (päd. Netz)"];
-        string[] descriptions = ["Leistungsfachangebot festlegen (Verwaltungsnetz)", "Liste gemeinsam übernehmen (Verwaltungsnetz)", "Ins pädagogische Netz wechseln, Laufwerk wählen und zustellen", "Im pädagogischen Netz einsammeln und danach Rück-Transportdatei sichern"];
-        var strip = new Grid { ColumnDefinitions = new ColumnDefinitions("*,16,*,16,*,16,*") };
-        for (var i = 0; i < 4; i++)
+        var distributed = summary is { Students: > 0, DeliveryPending: 0 };
+        var strip = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*,12,*,12,*,12,*") };
+        for (var i = 0; i < 5; i++)
         {
-            var stepIndex = i;
-            var complete = active is not null && (i == 0 ? setup != YearSetupStep.Offer : i == 1 ? stage > 1 || setup == YearSetupStep.Complete && summary?.Students > 0 : i == 2 ? distributed : summary is { Students: > 0 } && summary.Choices == summary.Students && collections.IsEmpty);
-            var current = stage == i || setup == YearSetupStep.Complete && (i == 2 && !distributed || i == 3 && distributed && !complete);
+            var stepIndex = i; var guide = GuideSteps[i];
+            var complete = active is not null && (i == 0 ? setup != YearSetupStep.Offer : i == 1 ? stage > 1 || setup == YearSetupStep.Complete && summary?.Students > 0 : i == 2 ? distributed
+                : i == 3 ? summary is { Students: > 0, StillChoosing: 0 } && distributed && collections.IsEmpty : !InPedagogicalPackage && summary is { Collected: > 0 });
+            var current = stage == i || setup == YearSetupStep.Complete && (i == 2 && !distributed || i == 3 && distributed && !complete || i == 4 && InPedagogicalPackage && distributed && collections.IsEmpty && summary is { StillChoosing: 0 });
             var viewing = i switch
             {
                 0 => visiblePage is "offer" or "catalog",
@@ -353,8 +352,9 @@ public sealed partial class TeacherWindow
             var state = current ? "Aktueller Schritt" : complete ? "Erledigt" : "Noch offen";
             if (setup == YearSetupStep.Complete && i == 2 && !distributed) state = "Zustellungen offen";
             var caption = new StackPanel { Spacing = 3 };
-            caption.Children.Add(new TextBlock { Text = titles[i], FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = viewing || current ? Accent : Ink });
+            caption.Children.Add(new TextBlock { Text = guide.Title, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = viewing || current ? Accent : Ink });
             caption.Children.Add(new TextBlock { Name = "WorkflowState" + i, Text = state, FontSize = 12, Foreground = viewing || current || complete ? Accent : Muted });
+            caption.Children.Add(new TextBlock { Text = guide.Network, FontSize = 11, Foreground = guide.Network == AdminNetwork ? Muted : Brush.Parse("#785311"), TextWrapping = TextWrapping.Wrap });
             var number = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Background = current || viewing ? Accent : complete ? SoftAccent : Brush.Parse("#ECEEF4"), VerticalAlignment = VerticalAlignment.Top,
                 Child = new TextBlock { Text = complete && !current ? "✓" : (i + 1).ToString(), Foreground = current || viewing ? Brushes.White : complete ? Accent : Muted, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("42,*") }; row.Children.Add(number); Grid.SetColumn(caption, 1); row.Children.Add(caption);
@@ -364,10 +364,10 @@ public sealed partial class TeacherWindow
             tile.BorderBrush = viewing || current ? Accent : Line;
             tile.BorderThickness = new Thickness(viewing ? 2 : 1);
             tile.PointerPressed += (_, _) => JumpToWorkflowStep(stepIndex);
-            AutomationProperties.SetName(tile, $"Schritt {i + 1}: {titles[i]}. {state}.");
-            ToolTip.SetTip(tile, descriptions[i] + ". Anklicken, um direkt zu diesem Schritt zu wechseln. Die Anzeige beschreibt den Arbeitsablauf, keine fachliche Freigabe.");
+            AutomationProperties.SetName(tile, $"Schritt {i + 1}: {guide.Title}. {state}.");
+            ToolTip.SetTip(tile, guide.Gist + "\n\nAnklicken, um zu diesem Schritt zu wechseln. Die Anzeige beschreibt den Arbeitsablauf, keine fachliche Freigabe.");
             Grid.SetColumn(tile, i * 2); strip.Children.Add(tile);
-            if (i < 3)
+            if (i < 4)
             {
                 var connector = new Border { Height = 2, Background = complete ? Accent : Line, VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(connector, i * 2 + 1); strip.Children.Add(connector);
@@ -381,7 +381,9 @@ public sealed partial class TeacherWindow
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*") };
         (string Value, string Label, string Tip, Action Open)[] values = [
             (summary.Students.ToString(), "Schüler im Jahrgang", "Gesamtzahl der für diesen Abiturjahrgang im Lehrerbestand gespeicherten Personen.", () => ShowPage("people")),
-            ($"{summary.Delivered} / {summary.Students}", "Profile zugestellt", "Anzahl der Personen, deren aktuelles persönliches Profil (profil.json) und Fachangebot erfolgreich im Wahlordner abgelegt wurden.", () => ShowPage("profiles")),
+            ($"{(summary.StillChoosing > 0 ? summary.Delivered : summary.DeliveredOnce)} / {summary.Students - summary.Abroad}", "Schülerdateien verteilt",
+                summary.StillChoosing > 0 ? "So viele Personen haben Programm, Profil und Fachangebot auf dem aktuellen Stand in ihrem Ordner. Auslandsschüler zählen nicht mit."
+                    : "So viele Personen haben Schülerdateien erhalten. Da niemand mehr selbst wählt, müssen spätere Änderungen am Angebot nicht mehr verteilt werden.", () => ShowPage("profiles")),
             ($"{summary.Choices} / {summary.Students}", "Wahlen eingelesen", "Anzahl der Personen, für die bereits eine Kurswahl im Lehrerbestand vorliegt.", () => { choiceFilter = new(); ShowResults(); })];
         for (var i = 0; i < values.Length; i++)
         {

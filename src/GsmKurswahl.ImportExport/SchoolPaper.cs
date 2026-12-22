@@ -15,7 +15,7 @@ internal sealed class SchoolPaper : IDisposable
     private string context;
     private string reportTitle = "";
     private float y;
-    private int page;
+    private int page, sheetPage;
     private bool finished;
     private const float Left = 70.9f, Width = 453.5f, Bottom = 799;
     public SchoolPaper(string context, int year)
@@ -38,7 +38,7 @@ internal sealed class SchoolPaper : IDisposable
     private void NewPage()
     {
         if (page > 0) document.EndPage();
-        canvas = document.BeginPage(595.28f, 841.89f); page++; canvas.Clear(SKColors.White);
+        canvas = document.BeginPage(595.28f, 841.89f); page++; sheetPage++; canvas.Clear(SKColors.White);
         using var theme = new SKPaint { Typeface = narrowFace, TextSize = 22, Color = SKColors.Black, IsAntialias = true };
         canvas.DrawText("Kurswahl", Left, 77, theme);
         theme.TextSize = 10;
@@ -50,11 +50,12 @@ internal sealed class SchoolPaper : IDisposable
         var footer = $"Abitur {year} · {context}";
         var footerRows = Wrap(footer, muted, Width - 65).Take(2).ToArray();
         for (var i = 0; i < footerRows.Length; i++) canvas.DrawText(footerRows[i], Left, 817 + i * 10, muted);
-        canvas.DrawText("Seite " + page, Left + Width - 42, 817, muted);
+        canvas.DrawText("Seite " + sheetPage, Left + Width - 42, 817, muted);
         y = 134;
         if (reportTitle.Length > 0) Title(reportTitle);
     }
-    public void StartStudent(string label) { context = label; reportTitle = ""; NewPage(); }
+    /// <summary>Starts a new page for the next person or list; the page number starts again, so sheets can be handed out singly.</summary>
+    public void StartStudent(string label) { context = label; reportTitle = ""; sheetPage = 0; NewPage(); }
     public void Ensure(float height) { if (y + height > Bottom) NewPage(); }
     public void Title(string value)
     {
@@ -104,10 +105,33 @@ internal sealed class SchoolPaper : IDisposable
         }
         y += 5;
     }
-    public void BlankLines(int count)
+    public void Numbered(int number, string heading, string body)
     {
-        Ensure(count * 25);
-        for (var i = 0; i < count; i++) { y += 25; canvas.DrawLine(Left, y - 8, Left + Width, y - 8, line); }
+        Ensure(44);
+        canvas.DrawText(number + ".", Left, y, bold);
+        foreach (var row in Wrap(heading, bold, Width - 22)) { Ensure(bold.TextSize + 4); canvas.DrawText(row, Left + 22, y, bold); y += bold.TextSize + 4; }
+        foreach (var row in Wrap(body, text, Width - 22)) { Ensure(text.TextSize + 4); canvas.DrawText(row, Left + 22, y, text); y += text.TextSize + 4; }
+        y += 7;
+    }
+    /// <summary>Empty table to fill in by hand; always kept on one page together with <paramref name="keepBelow"/>.</summary>
+    public void EntryTable(string[] headers, float[] proportions, int rows, float keepBelow)
+    {
+        const float headerHeight = 20, rowHeight = 27;
+        Ensure(headerHeight + rows * rowHeight + 12 + keepBelow);
+        var widths = proportions.Select(w => w * Width / proportions.Sum()).ToArray();
+        var top = y - 9; var bottom = top + headerHeight + rows * rowHeight;
+        using var frame = new SKPaint { Color = new SKColor(120, 120, 120), StrokeWidth = .6f, Style = SKPaintStyle.Stroke };
+        canvas.DrawRect(Left, top, Width, headerHeight, fill);
+        canvas.DrawRect(Left, top, Width, bottom - top, frame);
+        var x = Left;
+        for (var c = 0; c < headers.Length; c++)
+        {
+            canvas.DrawText(headers[c], x + 4, top + 13.5f, text);
+            if (c > 0) canvas.DrawLine(x, top, x, bottom, frame);
+            x += widths[c];
+        }
+        for (var r = 0; r < rows; r++) canvas.DrawLine(Left, top + headerHeight + r * rowHeight, Left + Width, top + headerHeight + r * rowHeight, frame);
+        y = bottom + 16;
     }
     public void Signature()
     {

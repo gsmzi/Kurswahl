@@ -12,15 +12,15 @@ public sealed partial class TeacherWindow
     private void ShowElection()
     {
         Ready(); ClearError(); visiblePage = "wahl";
-        var summary = TeacherDashboardBuilder.Build(store!, session!);
+        var summary = BuildDashboard();
         var panel = new StackPanel { Spacing = 14 };
-        Intro(panel, "Wahl vorbereiten und einsammeln", "Der Ablauf oben führt von der Fachauswahl (Verwaltungsnetz) über das Verteilen und Einsammeln im pädagogischen Netz bis zur Auswertung zurück im Verwaltungsnetz.");
+        Intro(panel, "Wahl vorbereiten und einsammeln", "Die fünf Schritte oben führen von der Fachauswahl über das Verteilen und Einsammeln zurück ins Verwaltungsnetz. Einen Schritt anklicken, um ihn zu öffnen.");
 
         var workflowCard = new StackPanel { Spacing = 10 };
         workflowCard.Children.Add(Heading("Ablaufschritte"));
         workflowCard.Children.Add(new TextBlock
         {
-            Text = $"{summary.Students} Personen im Jahrgang · {summary.Delivered} von {summary.Students} Profilen zugestellt · {summary.Choices} von {summary.Students} Wahlen eingelesen",
+            Text = $"{summary.Students} Personen im Jahrgang · {summary.DeliveredOnce} von {summary.Students - summary.Abroad} Schülerordnern beliefert · {summary.Choices} von {summary.Students} Wahlen eingelesen",
             Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 13
         });
         var actions = new WrapPanel { Orientation = Orientation.Horizontal };
