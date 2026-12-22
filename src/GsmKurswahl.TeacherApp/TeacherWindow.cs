@@ -550,6 +550,7 @@ public sealed partial class TeacherWindow : Window
     private void BuildImport()
     {
         Intro(importPanel, "Schüler und Vorbildung aus ASV-BW übernehmen", $"Laden Sie den ASV-BW-Export „{AsvStudentImport.FormatName}“ der Klassen 10. Das Programm erkennt dieses Format automatisch und rechnet Profil, Religion/Ethik, Fremdsprachen, Brückenkurs und bilingualen Zug um. Prüfen Sie die Vorschau: Fehlerfreie Zeilen sind vorausgewählt und werden mit einem Klick übernommen. Ein erneuter Import überschreibt keine Korrekturen und keine Wahlen.");
+        importPanel.Children.Add(PageGuide(2));
         importPanel.Children.Add(Help($"So erstellen Sie die Schülerliste in ASV-BW („{AsvStudentImport.FormatName}“)",
             $"1. In ASV-BW das schuleigene Exportformat „{AsvStudentImport.FormatName}“ verwenden (unter „Exportformate verwalten“, Format „Excel“, 1. Zeile enthält Feldnamen).\n" +
             "2. Die Schülerinnen und Schüler der Klassen 10 auswählen und exportieren.\n" +
@@ -715,6 +716,7 @@ public sealed partial class TeacherWindow : Window
         catalogPanel.Children.Clear(); if (session is null) return;
         Intro(catalogPanel, "Fachangebot Ihres Jahrgangs", "Diese Fächer, Kursarten und Halbjahre sieht das Schülerprogramm. Das Fachangebot wird beim Verteilen der Schülerdateien automatisch in jeden Wahlordner kopiert. Änderungen nach Eingang der ersten Wahlen nur über Kursplanung → Angebot ändern.");
         catalogPanel.Children.Add(Text($"Abitur {session.Catalog.GraduationYear} · Angebotsstand {session.Catalog.Version}"));
+        if (workspace?.Active is not null) catalogPanel.Children.Add(DeadlineEditor("CatalogDeadline"));
         catalogPanel.Children.Add(CourseAnnotationEditor());
         const string columns = "220,110,90,160,*";
         catalogPanel.Children.Add(new Border { Background = SoftAccent, Child = CompactLine(columns, [Text("Fach"), Text("Kursart"), Text("Variante"), Text("Status"), Text("Halbjahre · Wochenstunden")]) });

@@ -181,6 +181,8 @@ public sealed partial class TeacherWindow
             if (folders.FirstOrDefault()?.TryGetLocalPath() is { } path) distributionRoot.Text = path;
         });
         Grid.SetColumn(browse, 1); rootRow.Children.Add(browse);
+        box.Children.Add(Heading("Ordner, in dem die Klassenordner liegen"));
+        box.Children.Add(Text("Darin sucht das Programm für jede Person den eigenen Ordner. Ein Pfad ist schon eingetragen? Dann nur prüfen und weiter. Es wird erst geschrieben, wenn Sie die Vorschau bestätigen."));
         box.Children.Add(rootRow);
         var actions = new WrapPanel { Orientation = Orientation.Horizontal };
         var check = Primary(Button("Ziele prüfen und gemeinsame Verteilung vorbereiten", PrepareDelivery)); check.Margin = new Thickness(0, 0, 10, 6);

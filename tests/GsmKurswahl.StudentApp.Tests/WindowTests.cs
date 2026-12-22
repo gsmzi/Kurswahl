@@ -533,7 +533,7 @@ public class WindowTests
             window.Show();
             // Restricted offers are not shown as options, but their reason stays reachable in a collapsed list.
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<CheckBox>(), b => b.Name == "Offer_D_LF");
-            var restricted = window.GetVisualDescendants().OfType<Expander>().Single(e => e.Name != "Prerequisites");
+            var restricted = window.GetVisualDescendants().OfType<Expander>().Single(e => e.Name is not ("Prerequisites" or "Glossary"));
             Assert.Contains(restricted.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text?.Contains("Persönliche Voraussetzung ungeprüft") == true);
             // Compact footer information stays available, read-only and initially collapsed.
             var prerequisites = window.GetVisualDescendants().OfType<Expander>().Single(e => e.Name == "Prerequisites");

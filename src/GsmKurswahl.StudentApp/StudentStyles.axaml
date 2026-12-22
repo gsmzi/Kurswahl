@@ -41,6 +41,16 @@
     <Setter Property="BorderBrush" Value="#A9CC88" />
     <Setter Property="Foreground" Value="#2D6A2E" />
   </Style>
+  <Style Selector="Button.step-open">
+    <Setter Property="Background" Value="#FAEEDA" />
+    <Setter Property="BorderBrush" Value="#E3BE82" />
+    <Setter Property="Foreground" Value="#854F0B" />
+  </Style>
+  <Style Selector="Button.step-open:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#F3DFBE" />
+    <Setter Property="BorderBrush" Value="#D3A55C" />
+    <Setter Property="Foreground" Value="#854F0B" />
+  </Style>
   <Style Selector="Button.plan-jump">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />

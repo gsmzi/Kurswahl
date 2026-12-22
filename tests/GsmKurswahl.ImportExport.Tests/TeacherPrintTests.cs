@@ -70,4 +70,26 @@ public class TeacherPrintTests
         var word = ReselectionWord.Render([item], TestData.Catalog);
         Assert.True(word.Length > 1000);
     }
+
+    [Fact] public void PupilLeafletWorksWithoutFolderAndDeadline()
+    {
+        AssertPdf(PupilLeaflet.Render(new(2029, "", null, [])));
+        AssertPdf(PupilLeaflet.Render(new(2029, "M: → Allgemein", new DateOnly(2027, 3, 19), [("HJ – Halbjahr", "Die Kursstufe hat vier Halbjahre.")])));
+    }
+
+    [Fact] public void ReselectionSheetNamesReturnDateAndDoesNotContradictItself()
+    {
+        string Xml(ReselectionPrintItem item)
+        {
+            using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(ReselectionWord.Render([item], TestData.Catalog)));
+            using var reader = new StreamReader(zip.GetEntry("word/document.xml")!.Open()); return reader.ReadToEnd();
+        }
+        var fine = new ReselectionPrintItem(Record(1), Choice(1), []) { SummaryNote = "Aktuell liegen keine Regelverletzungen vor.", Deadline = new DateOnly(2027, 4, 2) };
+        var xml = Xml(fine);
+        Assert.Contains("bis zum 02.04.2027 unterschrieben", xml); Assert.Contains("ersetzt bisheriges Fach", xml);
+        Assert.Contains("erfüllt nach der automatischen Prüfung", xml); Assert.DoesNotContain("noch nicht vollständig", xml);
+        Assert.Contains("spätestens am: ____", Xml(fine with { Deadline = null }));
+        Assert.Contains("noch nicht vollständig", Xml(fine with { Notes = ["Geschichte: Pflichtbelegung fehlt."] }));
+        Assert.Equal(1, Pages(PlanningPrint.Reselections([fine], TestData.Catalog)));
+    }
 }

@@ -183,6 +183,11 @@ html, body {
   font-family: inherit;
 }
 
+.step-btn.open {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
 .step-btn:hover {
   filter: brightness(0.96);
 }

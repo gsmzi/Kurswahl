@@ -193,6 +193,11 @@ public sealed partial class TeacherWindow
         };
         collectionPanel.Children.Add(finalCollectionExpander);
         collectionPanel.Children.Add(NetworkTransferHint(true));
+        collectionPanel.Children.Add(new Border
+        {
+            Name = "PostCollectionCleanupHint", Background = SoftAccent, BorderBrush = Accent, BorderThickness = new Thickness(4, 1, 1, 1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8),
+            Child = Text("Ganz zum Schluss: Paketordner und ZIP-Datei im pädagogischen Netz löschen, sie enthalten Schülerdaten. Aber erst, wenn der Stand im Verwaltungsnetz geöffnet und die Zahl der Wahlen verglichen ist.")
+        });
     }
 
     private void RenderFinalResults(IReadOnlyList<CleanupResult> results)

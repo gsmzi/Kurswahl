@@ -131,7 +131,7 @@ public sealed class CompatibilityTests : IDisposable
         var session = new StudentSession(Catalog with { Version = "demo-2029-compat" }, "demo-001", new JsonChoiceStore(path));
         await session.LoadAsync();
         Assert.True(session.IsDirty);
-        Assert.Contains("älterem Dateiformat (Version 1)", session.Message);
+        Assert.Contains("älteres Dateiformat, Version 1", session.Message);
         Assert.Equal(Legacy("choice-v1.json"), await File.ReadAllBytesAsync(path));
         await session.SaveAsync();
         Assert.Equal(SchemaVersions.Choice, JsonDocuments.SchemaVersionOf(await File.ReadAllBytesAsync(path)));

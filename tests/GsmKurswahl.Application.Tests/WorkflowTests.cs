@@ -1,4 +1,5 @@
 using GsmKurswahl.Domain;
+using GsmKurswahl.Rules;
 using GsmKurswahl.Tests;
 
 namespace GsmKurswahl.Application.Tests;
@@ -296,6 +297,39 @@ public class WorkflowTests
         Assert.DoesNotContain("BIO", session.Choice.PlannedOralSubjects);
         Assert.False(session.Plan.Single(r => r.OfferId == "BIO-LF").IsOral);
         Assert.DoesNotContain(session.Choice.Selections, s => s.OfferId == "BIO-BF");
+    }
+
+    [Fact]
+    public async Task ReopenedChoiceContinuesWhereSomethingIsMissing()
+    {
+        // Nutzerauftrag 22.12.2026: a finished choice opens in the overview; reading never changes the stored choice.
+        var store = new MemoryStore();
+        var session = new StudentSession(TestData.WorkflowCatalog, "demo-001", store);
+        async Task<int> Reopened()
+        {
+            await session.SaveAsync();
+            var again = new StudentSession(TestData.WorkflowCatalog, "demo-001", store); await again.LoadAsync();
+            Assert.False(again.IsDirty); Assert.Equal(session.Choice.Selections, again.Choice.Selections);
+            return again.Step;
+        }
+        session.SetSelection("D-LF", [1, 2, 3, 4]); Assert.Equal(1, await Reopened());
+        foreach (var subject in new[] { "M", "W" }) session.SetSelection(subject + "-LF", [1, 2, 3, 4]);
+        Assert.Equal(2, await Reopened());
+        session.NextStep(); session.SetOral("E", true); session.SetOral("BIO", true);
+        Assert.Equal(2, await Reopened()); // required courses are only added by the transition to step 3
+        session.NextStep(); Assert.Equal(3, await Reopened());
+        session.ChooseTaskOption("PLAN-AREA-ART", "BK-BF", true);
+        session.ChooseTaskOption("PLAN-AREA-RELIGION", "ETH-BF", true);
+        session.ChooseTaskOption("PLAN-AREA-BREADTH", "CH-BF", true);
+        session.NextStep();
+        if (ChoiceWorkflow.CoursesForMinimum(session.Choice, session.Profile) < ChoiceWorkflow.MinimumCourses) Assert.Equal(4, await Reopened());
+        foreach (var offer in session.ExtraOffers.ToArray())
+        {
+            if (ChoiceWorkflow.CoursesForMinimum(session.Choice, session.Profile) >= ChoiceWorkflow.MinimumCourses) break;
+            try { session.SetSelection(offer.Id, offer.Schedule.Select(h => h.Semester)); } catch (InvalidOperationException) { }
+        }
+        Assert.True(ChoiceWorkflow.CoursesForMinimum(session.Choice, session.Profile) >= ChoiceWorkflow.MinimumCourses);
+        Assert.Equal(StudentSession.LastStep, await Reopened());
     }
 
     [Fact]

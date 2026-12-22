@@ -203,8 +203,8 @@ public class StudentRevisionRegressionTests
             // Unknown offers stay in the draft and are reported, but never answer a task.
             Assert.False(session.Tasks.Single(t => t.Id == "PLAN-AREA-LANGUAGE").IsSatisfied);
             Assert.Contains(session.Validation.Messages, m => m.Rule.Id == "OFFER-SELECTION");
-            // Step 3 renders the task cards for this draft without an exception.
-            session.NextStep(); session.SetOral("E", true); session.SetOral("G", true); session.NextStep();
+            // The draft continues at the missing oral subjects; step 3 renders its task cards without an exception.
+            Assert.Equal(2, session.Step); session.SetOral("E", true); session.SetOral("G", true); session.NextStep();
             Assert.Equal(3, session.Step);
             window.UpdateLayout();
             Assert.Contains("(E)", session.AutomaticMessage);

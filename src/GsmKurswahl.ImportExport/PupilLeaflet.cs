@@ -15,7 +15,7 @@ public static class PupilLeaflet
         using var pdf = new SchoolPaper("Merkblatt zur Kurswahl", data.GraduationYear);
         pdf.Title("So wählst du deine Kurse für die Kursstufe");
         pdf.Heading(data.Deadline is { } d ? $"Abgabetermin: {d:dd.MM.yyyy}" : "Abgabetermin: ____________________");
-        pdf.Paragraph("Nimm dir etwa 30 Minuten Zeit. Du kannst jederzeit aufhören und später an einem Schulrechner weitermachen.");
+        pdf.Paragraph("Nimm dir Zeit. Du kannst jederzeit aufhören und später an einem Schulrechner weitermachen.");
         pdf.Numbered(1, "Ordner öffnen", (data.Folder.Length > 0 ? $"Melde dich an einem Schulrechner an und öffne im Explorer: {data.Folder} → deine Klasse → dein eigener Ordner" : "Melde dich an einem Schulrechner an und öffne im Klassenverzeichnis deinen eigenen Ordner") + $" → „{StudentFolderLayout.RootFolder}“.");
         pdf.Numbered(2, "Programm starten", $"Doppelklicke auf „{Path.GetFileNameWithoutExtension(StudentFolderLayout.LauncherFile)}“. Prüfe oben, ob dein Name dort steht. Steht dort ein anderer Name, schließe das Programm und melde dich bei der Oberstufenberatung.");
         pdf.Numbered(3, "In fünf Schritten wählen", "Leistungsfächer, mündliche Prüfungsfächer, Pflichtbereiche, weitere Kurse, Überblick. Das Programm zeigt rechts deinen Plan und sagt dir, was noch fehlt.");
@@ -24,7 +24,7 @@ public static class PupilLeaflet
         pdf.Heading("Was passiert danach?");
         pdf.Paragraph("Die Oberstufenberatung prüft deine Wahl und plant die Kurse. Kommt ein Kurs nicht zustande, bekommst du einen Bogen zur Nachwahl.");
         pdf.Heading("Was bedeuten die Begriffe?");
-        foreach (var (term, meaning) in data.Glossary) pdf.Bullet(term, meaning);
+        foreach (var (term, meaning) in data.Glossary) pdf.Paragraph(term + ": " + meaning, true);
         pdf.Paragraph("Fragen? Wende dich an die Oberstufenberatung.");
         return pdf.Finish();
     }

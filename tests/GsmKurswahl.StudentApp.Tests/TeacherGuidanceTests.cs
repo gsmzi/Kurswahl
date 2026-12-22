@@ -1,0 +1,151 @@
+using System.Reflection;
+using System.Text.RegularExpressions;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using GsmKurswahl.AdministrationStorage;
+using GsmKurswahl.Domain;
+using GsmKurswahl.Storage;
+using GsmKurswahl.TeacherApp;
+using GsmKurswahl.Tests;
+
+namespace GsmKurswahl.StudentApp.Tests;
+
+// Nutzerauftrag 22.12.2026: the workflow explains itself inside the teacher program. Synthetic persons only.
+public sealed class TeacherGuidanceTests
+{
+    private const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+
+    private sealed class Setup : IDisposable
+    {
+        public string Root { get; } = Path.Combine(Path.GetTempPath(), "gsm-guide-" + Guid.NewGuid());
+        public TeacherWindow Window { get; }
+        public Setup(DateOnly? deadline)
+        {
+            var workspace = new TeacherWorkspace(Root); workspace.Create(TestData.Catalog, "demo-beratung");
+            workspace.Update(workspace.Active! with { Step = YearSetupStep.Complete, SubmissionDeadline = deadline, Catalog = workspace.Active!.Catalog with { SubmissionDeadline = deadline } });
+            using (var db = workspace.OpenActive())
+                foreach (var (id, name) in new[] { ("demo-001", "Demo Eins"), ("demo-002", "Demo Zwei") })
+                {
+                    Directory.CreateDirectory(Home(id));
+                    var record = new StudentRecord(SchemaVersions.StudentRecord, new(Guid.NewGuid(), id, name, "10a", 2029, DepartureStatus.Active, PriorEducation.Unknown), "DEMO\\" + id, Home(id), true, 1, "demo-beratung", DateTimeOffset.UtcNow, null);
+                    db.SaveStudent(record, null);
+                    var service = new ProfileDistribution(db);
+                    Assert.Equal("verteilt", service.Distribute(record, service.Issue(record), workspace.Active!.Catalog).Status);
+                }
+            File.WriteAllBytes(Path.Combine(StudentFolderLayout.Data(Home("demo-001")), "aktuell.json"), JsonDocuments.WriteChoice(TestData.Choice));
+            Window = new TeacherWindow(Root) { Width = 1400, Height = 900 };
+            Window.Show(); Window.UpdateLayout();
+        }
+        public string Home(string id) => Path.Combine(Root, "homes", "10a", id);
+        public IEnumerable<T> All<T>() where T : Control => Window.GetLogicalDescendants().OfType<T>().Distinct();
+        public T Named<T>(string name) where T : Control => All<T>().Single(c => c.Name == name);
+        public void Page(string page) { typeof(TeacherWindow).GetMethod("ShowPage", Hidden)!.Invoke(Window, [page]); Window.UpdateLayout(); }
+        public async Task Click(string name)
+        {
+            Named<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Settle();
+        }
+        public async Task Collect() { await (Task)typeof(TeacherWindow).GetMethod("CollectAutomatically", Hidden)!.Invoke(Window, null)!; await Settle(); }
+        private async Task Settle()
+        {
+            for (var i = 0; i < 300; i++)
+            {
+                await Task.Delay(10); Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                if (i > 5 && !(bool)typeof(TeacherWindow).GetField("collecting", Hidden)!.GetValue(Window)! && Named<Button>("FinalCollection").IsEffectivelyEnabled) break;
+            }
+            Window.UpdateLayout();
+        }
+        public StudentRecord[] Distributable() => (StudentRecord[])typeof(TeacherWindow).GetMethod("DistributableStudents", Hidden)!.Invoke(Window, null)!;
+        public void Dispose() { Window.Close(); Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(Root, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task FinalCollectionLeavesFoldersWithoutChoiceUntilExplicitlyIncluded()
+    {
+        using var s = new Setup(DateOnly.FromDateTime(DateTime.Today).AddDays(-1));
+        s.Page("collection"); await s.Collect();
+        Assert.StartsWith("1 von 2 Kurswahlen eingelesen · 1 fehlen", s.Named<TextBlock>("CollectionProgressSummary").Text);
+        Assert.Contains("Demo Zwei (10a)", ((TextBlock)s.Named<Border>("FinalCollectionState").Child!).Text);
+        var include = s.Named<CheckBox>("FinalCollectionIncludeMissing");
+        Assert.True(include.IsVisible); Assert.NotEqual(true, include.IsChecked);
+
+        s.Named<CheckBox>("FinalCollectionConfirm").IsChecked = true;
+        await s.Click("FinalCollection");
+        Assert.False(Directory.Exists(StudentFolderLayout.Root(s.Home("demo-001"))));
+        Assert.True(File.Exists(Path.Combine(StudentFolderLayout.Data(s.Home("demo-002")), "profil.json")));
+        Assert.StartsWith("1 von 1 Schülerordnern geräumt. 1 Person kann noch wählen", s.Named<TextBlock>("FinalCollectionSummary").Text);
+        // A later delivery (longer deadline) must not refill the cleared folder without its choice.
+        Assert.Equal("demo-002", Assert.Single(s.Distributable()).Student.ExternalStudentId);
+
+        s.Named<CheckBox>("FinalCollectionConfirm").IsChecked = true; s.Named<CheckBox>("FinalCollectionIncludeMissing").IsChecked = true;
+        await s.Click("FinalCollection");
+        Assert.False(Directory.Exists(StudentFolderLayout.Root(s.Home("demo-002"))));
+        Assert.Empty(s.Distributable());
+    }
+
+    [AvaloniaFact]
+    public async Task DeadlineStaysEditableAfterTheFirstChoiceAndOffersRedistribution()
+    {
+        using var s = new Setup(DateOnly.FromDateTime(DateTime.Today).AddDays(-1));
+        s.Page("collection"); await s.Collect(); s.Page("collection");
+        Assert.Contains("vorbei", s.Named<TextBlock>("CollectionDeadlineHint").Text);
+        Assert.False(s.Named<Button>("CollectionDeadlineRedistribute").IsVisible);
+        var extended = DateTime.Today.AddDays(7);
+        s.Named<CalendarDatePicker>("CollectionDeadline").SelectedDate = extended;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs(); s.Window.UpdateLayout(); // the picker reports its date through the dispatcher
+        Assert.True(s.Named<Button>("CollectionDeadlineRedistribute").IsVisible);
+        var active = new TeacherWorkspace(s.Root).Active!;
+        Assert.Equal(DateOnly.FromDateTime(extended), active.SubmissionDeadline);
+        Assert.Equal(DateOnly.FromDateTime(extended), active.Catalog.SubmissionDeadline);
+        var store = (IAdministrationStore)typeof(TeacherWindow).GetField("store", Hidden)!.GetValue(s.Window)!;
+        Assert.Single(store.History("demo-001"));
+    }
+
+    [AvaloniaFact]
+    public async Task OfferPageKeepsItsPromiseThatTheDeadlineStaysEditable()
+    {
+        using var s = new Setup(null);
+        s.Page("collection"); await s.Collect();
+        s.Window.JumpToWorkflowStep(0); s.Window.UpdateLayout();
+        Assert.True(s.Named<CalendarDatePicker>("CatalogDeadline").IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public void PupilLeafletWithDemoCatalogAndLongPathStaysOnOnePage()
+    {
+        var catalog = JsonDocuments.ReadCatalog(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "samples", "fachangebot-demo.json")));
+        var pdf = GsmKurswahl.ImportExport.PupilLeaflet.Render(new(2029, "Alle Klassen (M:) → Allgemein → Klassenverzeichnisse → Schuljahr", new DateOnly(2027, 3, 19),
+            [.. GsmKurswahl.Application.PupilGuide.Glossary(catalog).Select(e => (e.Term, e.Meaning))]));
+        Assert.Single(Regex.Matches(System.Text.Encoding.Latin1.GetString(pdf), @"/Type\s*/Page[^s]"));
+    }
+
+    [AvaloniaFact]
+    public void GuideNamesOnlyAreasThatExistInTheProgram()
+    {
+        using var s = new Setup(null);
+        var seen = new HashSet<string>();
+        void Remember()
+        {
+            s.Window.UpdateLayout();
+            foreach (var t in s.All<TextBlock>()) seen.Add((t.Text ?? "").Trim());
+            foreach (var b in s.All<Button>()) seen.Add((b.Content?.ToString() ?? "").Trim());
+        }
+        foreach (var label in new[] { "Übersicht", "Kurswahlen bearbeiten", "Kursplanung", "ASV-Abgleich", "Einstellungen" })
+        {
+            s.All<Button>().Single(b => b.Content?.ToString() == label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Remember();
+        }
+        // Names outside this program: ASV reports, the unpacked starter and the pupils' folder.
+        string[] external = ["GSM Export für Kurswahl", "zz Kursstufe Fächerwahl", "Lehrerprogramm starten.cmd", StudentFolderLayout.RootFolder];
+        Assert.Equal(GsmKurswahl.Application.TeacherWorkflow.Steps, TeacherWindow.GuideSteps.Length);
+        foreach (var name in TeacherWindow.GuideSteps.SelectMany(g => g.Actions.Add(g.Gist).Add(g.Done)).SelectMany(t => Regex.Matches(t, "„([^“]+)“").Select(m => m.Groups[1].Value)).Distinct().Except(external))
+            Assert.Contains(name, seen);
+        for (var i = 1; i <= TeacherWindow.GuideSteps.Length; i++) Assert.Contains(s.All<Expander>().Concat(OverviewSteps(s)), e => e.Name == "OverviewGuideStep" + i);
+    }
+    private static IEnumerable<Expander> OverviewSteps(Setup s)
+    {
+        s.All<Button>().Single(b => b.Content?.ToString() == "Übersicht").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); s.Window.UpdateLayout();
+        return s.All<Expander>();
+    }
+}

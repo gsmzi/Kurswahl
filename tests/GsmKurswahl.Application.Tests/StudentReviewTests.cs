@@ -53,6 +53,23 @@ public class StudentReviewTests
     }
 
     [Fact]
+    public void EveryGapIsNamedOnceAndHoursAreOnlyMentionedForAFinishedChoice()
+    {
+        var choice = TestData.Choice with { Selections = [.. new[] { "D-LF", "M-LF", "E-LF" }.Select(id => TestData.Select(Catalog.Offers.Single(o => o.Id == id)))] };
+        var profile = new ProfileContext(ProfileStatus.Verified, PriorEducation.Unknown);
+        var validation = new ChoiceValidator().Validate(choice, Catalog, profile);
+        var todos = StudentReview.Todos(choice, Catalog, profile, validation, ChoiceWorkflow.Tasks(choice, Catalog, profile));
+        Assert.Single(todos, t => t.Text.Contains("Musik")); Assert.Single(todos, t => t.Text.Contains("Ethik"));
+        Assert.DoesNotContain(todos, t => t.Text.Contains("Italienisch-Profil") || t.Text.StartsWith("Du brauchst in allen vier Halbjahren eine Fremdsprache"));
+        Assert.Contains(StudentReview.Clarifications(Catalog, validation), c => c.StartsWith("Du hast im Durchschnitt 9 Wochenstunden"));
+        Assert.DoesNotContain(StudentReview.Clarifications(Catalog, validation, unfinished: true), c => c.Contains("Wochenstunden"));
+        // Half of religion/ethics is chosen: the precise gap replaces the general decision.
+        var half = choice with { Selections = choice.Selections.Add(TestData.Select(Catalog.Offers.Single(o => o.Id == "ETH-BF")) with { Semesters = [1, 2] }) };
+        var partly = StudentReview.Todos(half, Catalog, profile, new ChoiceValidator().Validate(half, Catalog, profile), ChoiceWorkflow.Tasks(half, Catalog, profile));
+        Assert.EndsWith("in HJ 3 und 4.", Assert.Single(partly, t => t.Text.Contains("Ethik") || t.Text.Contains("ETH")).Text);
+    }
+
+    [Fact]
     public void OneMissingCourseIsSingular() =>
         Assert.Equal("Dir fehlt noch ein Halbjahreskurs bis zur Mindestzahl von 42.", StudentReview.MissingCourses(1));
 }

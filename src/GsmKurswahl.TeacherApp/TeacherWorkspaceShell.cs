@@ -429,7 +429,7 @@ public sealed partial class TeacherWindow
             var deadlineRow = new WrapPanel { Orientation = Orientation.Horizontal };
             deadlineRow.Children.Add(new TextBlock { Name = "DashboardDeadline", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
                 Text = workspace.Active.SubmissionDeadline is { } end ? $"Abgabetermin: {end:dd.MM.yyyy}" : "Abgabetermin: noch nicht eingetragen" });
-            var change = Compact(Button("Abgabetermin ändern …", () => { ShowPage("collection"); Reveal(collectionDeadline); })); change.Name = "DashboardChangeDeadline";
+            var change = Compact(Button(workspace.Active.SubmissionDeadline is null ? "Abgabetermin eintragen …" : "Abgabetermin ändern …", () => { ShowPage("collection"); Reveal(collectionDeadline); })); change.Name = "DashboardChangeDeadline";
             deadlineRow.Children.Add(change); guidance.Children.Add(deadlineRow);
         }
         primary.Children.Add(guidance);

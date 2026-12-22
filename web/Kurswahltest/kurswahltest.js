@@ -2711,6 +2711,30 @@
         })
       ]));
 
+      const hasPlanOralInvalid = session.validation.messages.some((m) => m.rule.id === "PLAN-ORAL" && m.rule.severity === "invalid");
+      const filteredMessages = session.validation.messages.filter(
+        (m) => !shouldSuppressPrintMessage(m, session.choice) && !(m.rule.id === "AGVO-EXAM" && hasPlanOralInvalid)
+      );
+      const toCorrect = distinct(filteredMessages.filter((m) => m.rule.severity === "invalid").map((m) => formatPrintMessage(m, session.catalog, session.choice)).filter(Boolean));
+      const toClarify = distinct(filteredMessages.filter((m) => m.rule.severity !== "invalid").map((m) => formatPrintMessage(m, session.catalog, session.choice)).filter(Boolean));
+      if (toCorrect.length === 0 && toClarify.length === 0) {
+        printSheetEl.appendChild(el("h2", { textContent: "Prüfergebnis" }));
+        printSheetEl.appendChild(el("p", { textContent: "Deine Wahl ist aus Sicht der automatischen Prüfung vollständig." }));
+      } else {
+        if (toCorrect.length > 0) {
+          printSheetEl.appendChild(el("h2", { textContent: "Das musst du noch tun" }));
+          const ul = el("ul", {});
+          for (const item of toCorrect) ul.appendChild(el("li", { textContent: item }));
+          printSheetEl.appendChild(ul);
+        }
+        if (toClarify.length > 0) {
+          printSheetEl.appendChild(el("h2", { textContent: "Das klärt die Oberstufenberatung mit dir" }));
+          const ul = el("ul", {});
+          for (const item of toClarify) ul.appendChild(el("li", { textContent: item }));
+          printSheetEl.appendChild(ul);
+        }
+      }
+
       printSheetEl.appendChild(el("h2", { textContent: "Angegebene Vorinfos (Selbstauskunft)" }));
       const prereqTable = el("table", { className: "print-table" });
       for (const item of session.prerequisites) {
@@ -2773,30 +2797,6 @@
         printSheetEl.appendChild(el("p", {
           textContent: "Mit deinen Kursen möglich (vorläufig): " + session.examOptions.map((o) => `${session.subjectName(o.first)} und ${session.subjectName(o.second)}`).join("; ") + "."
         }));
-      }
-
-      const hasPlanOralInvalid = session.validation.messages.some((m) => m.rule.id === "PLAN-ORAL" && m.rule.severity === "invalid");
-      const filteredMessages = session.validation.messages.filter(
-        (m) => !shouldSuppressPrintMessage(m, session.choice) && !(m.rule.id === "AGVO-EXAM" && hasPlanOralInvalid)
-      );
-      const toCorrect = distinct(filteredMessages.filter((m) => m.rule.severity === "invalid").map((m) => formatPrintMessage(m, session.catalog, session.choice)).filter(Boolean));
-      const toClarify = distinct(filteredMessages.filter((m) => m.rule.severity !== "invalid").map((m) => formatPrintMessage(m, session.catalog, session.choice)).filter(Boolean));
-      if (toCorrect.length === 0 && toClarify.length === 0) {
-        printSheetEl.appendChild(el("h2", { textContent: "Prüfergebnis" }));
-        printSheetEl.appendChild(el("p", { textContent: "Deine Wahl ist aus Sicht der automatischen Prüfung vollständig." }));
-      } else {
-        if (toCorrect.length > 0) {
-          printSheetEl.appendChild(el("h2", { textContent: "Das musst du noch tun" }));
-          const ul = el("ul", {});
-          for (const item of toCorrect) ul.appendChild(el("li", { textContent: item }));
-          printSheetEl.appendChild(ul);
-        }
-        if (toClarify.length > 0) {
-          printSheetEl.appendChild(el("h2", { textContent: "Das klärt die Oberstufenberatung mit dir" }));
-          const ul = el("ul", {});
-          for (const item of toClarify) ul.appendChild(el("li", { textContent: item }));
-          printSheetEl.appendChild(ul);
-        }
       }
     }
 
@@ -2977,7 +2977,9 @@
           : STEP_NAMES[i - 1] + (i === 3 && session.step >= 3 && open > 0 ? ` · ${open} offen` : "");
         const current = i === session.step;
         const done = i < session.step;
-        const text = (done ? "✓ " : `${i} `) + label;
+        // A finished step with something missing must not look done.
+        const unfinished = done && ((i === 3 && open > 0) || (i === 4 && progressCourses() < MINIMUM_COURSES));
+        const text = (unfinished ? "○ " : done ? "✓ " : `${i} `) + label;
         if (!done) {
           stepperEl.appendChild(el("span", {
             className: `step-pill${current ? " current" : ""}`,
@@ -2987,7 +2989,7 @@
         } else {
           stepperEl.appendChild(el("button", {
             type: "button",
-            className: "step-btn",
+            className: `step-btn${unfinished ? " open" : ""}`,
             "data-control-name": "Step_" + i,
             title: `Zurück zu Schritt ${i}`,
             textContent: text,

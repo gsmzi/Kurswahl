@@ -73,7 +73,7 @@ public sealed class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(0), MinHeight = 0, IsExpanded = false
         };
-        var glossary = new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 12, 0) };
+        var glossary = new StackPanel { Spacing = 4, Margin = new Thickness(12, 8, 16, 8) };
         foreach (var entry in PupilGuide.Glossary(session.Catalog)) glossary.Children.Add(Text($"{entry.Term}: {entry.Meaning}", 13));
         glossaryExpander = new Expander
         {
@@ -347,7 +347,9 @@ public sealed class MainWindow : Window
                 : StepNames[i - 1] + (i == 3 && session.Step >= 3 && open > 0 ? $" · {open} offen" : "");
             var current = i == session.Step;
             var done = i < session.Step;
-            var text = (done ? "✓ " : $"{i} ") + label;
+            // A finished step with something missing must not look done.
+            var unfinished = done && (i == 3 && open > 0 || i == 4 && ProgressCourses < ChoiceWorkflow.MinimumCourses);
+            var text = (unfinished ? "○ " : done ? "✓ " : $"{i} ") + label;
             if (!done || session.IsBusy)
             {
                 // Not clickable: a plain label, so future steps do not look like disabled buttons.
@@ -360,7 +362,7 @@ public sealed class MainWindow : Window
                 continue;
             }
             var button = new Button { Name = "Step_" + i, Content = text, Margin = new Thickness(0, 0, 6, 4) };
-            button.Classes.Add("step-done");
+            button.Classes.Add(unfinished ? "step-open" : "step-done");
             ToolTip.SetTip(button, $"Zurück zu Schritt {step}");
             button.Click += (_, _) => Edit(() => { expandedTask = null; session.GoToStep(step); });
             stepper.Children.Add(button);

@@ -171,7 +171,7 @@ public class KurswahltestWebParityTests
         var repo = FindRepoRoot();
         var catalog = JsonDocuments.ReadCatalog(File.ReadAllBytes(Path.Combine(repo, "samples", "fachangebot-demo.json")));
         var cs = PupilGuide.Glossary(catalog).Select(g => g.Term + ": " + g.Meaning).ToArray();
-        Assert.Contains(cs, g => g.Contains("Gesellschaft (") && g.Contains("Geschichte") && !g.Contains("Sport,"));
+        Assert.Contains(cs, g => g.Contains("Gesellschaft (Geschichte, Gemeinschaftskunde, Geographie, Wirtschaft"));
         var js = RunNodeInline($$"""
             const k = require({{JsonSerializer.Serialize(Path.Combine(repo, "web", "Kurswahltest", "kurswahltest.js").Replace("\\", "/"))}});
             const catalog = k.normalizeCatalog(JSON.parse(require("fs").readFileSync({{JsonSerializer.Serialize(Path.Combine(repo, "samples", "fachangebot-demo.json").Replace("\\", "/"))}}, "utf8")));

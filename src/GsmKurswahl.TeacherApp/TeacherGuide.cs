@@ -11,14 +11,14 @@ using GsmKurswahl.Domain;
 namespace GsmKurswahl.TeacherApp;
 
 /// <summary>One step of the yearly workflow. Labels in „…“ are button or area names of this program (checked by a test).</summary>
-internal sealed record GuideStep(int Number, string Title, string Network, string Gist, ImmutableArray<string> Actions, string Done);
+public sealed record GuideStep(int Number, string Title, string Network, string Gist, ImmutableArray<string> Actions, string Done);
 
 // The workflow explained inside the program (Nutzerwunsch 22.12.2026): the same eight steps on the overview, on the
 // help page and as a hint on the page where the work is done, so no separate manual has to be read.
 public sealed partial class TeacherWindow
 {
     private const string AdminNetwork = "Verwaltungsnetz", PupilNetwork = "Pädagogisches Netz";
-    internal static readonly ImmutableArray<GuideStep> GuideSteps =
+    public static readonly ImmutableArray<GuideStep> GuideSteps =
     [
         new(1, "Fächer auswählen", AdminNetwork, "Angebotene Leistungsfächer ankreuzen und Abgabetermin eintragen.",
             ["Mindestens drei Leistungsfächer ankreuzen. Jede Auswahl wird sofort gespeichert.",
@@ -175,11 +175,11 @@ public sealed partial class TeacherWindow
             var done = GuideStepDone(step.Number, current, summary);
             var number = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
                 Background = isCurrent ? Accent : done ? SoftAccent : Brush.Parse("#ECEEF4"),
-                Child = new TextBlock { Text = done && !isCurrent ? "✓" : step.Number.ToString(), FontSize = 12, FontWeight = FontWeight.Bold, Foreground = isCurrent ? Brushes.White : done ? Accent : Muted,
+                Child = new TextBlock { Text = done && !isCurrent ? "✓" : isCurrent ? "➤" : "", FontSize = 12, FontWeight = FontWeight.Bold, Foreground = isCurrent ? Brushes.White : done ? Accent : Muted,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             var header = new WrapPanel { Orientation = Orientation.Horizontal };
             header.Children.Add(number);
-            header.Children.Add(new TextBlock { Text = step.Title, FontWeight = isCurrent ? FontWeight.SemiBold : FontWeight.Normal, Foreground = isCurrent ? Accent : Ink, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
+            header.Children.Add(new TextBlock { Text = $"{step.Number} · {step.Title}", FontWeight = isCurrent ? FontWeight.SemiBold : FontWeight.Normal, Foreground = isCurrent ? Accent : Ink, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
             header.Children.Add(NetworkBadge(step.Network));
             if (isCurrent) header.Children.Add(new TextBlock { Text = "Sie sind hier", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Accent, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             var body = new StackPanel { Spacing = 8, Margin = new Thickness(12) };
