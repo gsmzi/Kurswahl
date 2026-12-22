@@ -104,7 +104,6 @@ public static class ReselectionWord
                 new XElement(Rel + "Relationship", new XAttribute("Id", "rId11"), new XAttribute("Type", R.NamespaceName + "/image"), new XAttribute("Target", "media/image1.jpeg")))));
             relationships.Root!.Add(new XElement(Rel + "Relationship", new XAttribute("Id", headerId), new XAttribute("Type", R.NamespaceName + "/header"), new XAttribute("Target", headerName)));
             ContentType(headerName, "header");
-            body.Add(P(item.Student.Student.DisplayName + " · Klasse " + item.Student.Student.ClassName));
             body.Add(P(ReselectionText.ReasonHeading(item), "GsmHeading", keep: true));
             body.Add(P(ReselectionText.Reason(item), keep: true));
             foreach (var id in item.Removed)
@@ -156,6 +155,8 @@ public static class ReselectionWord
                 E("footerReference", A("type", "default"), new XAttribute(R + "id", "rId12")));
             var margin = section.Element(W + "pgMar")!;
             margin.SetAttributeValue(W + "top", "3900"); margin.SetAttributeValue(W + "header", "1134");
+            // Every pupil's sheet counts its own pages, like the PDF.
+            section.Elements(W + "pgNumType").Remove(); margin.AddAfterSelf(E("pgNumType", A("start", "1")));
             if (index < ordered.Length - 1) body.Add(E("p", E("pPr", section)));
             else body.Add(section);
         }

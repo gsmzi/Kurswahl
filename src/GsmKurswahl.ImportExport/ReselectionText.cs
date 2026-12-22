@@ -25,7 +25,7 @@ internal static class ReselectionText
 
     public static string Return(ReselectionPrintItem item) => item.Deadline is { } d
         ? $"Gib diesen Bogen bis zum {d:dd.MM.yyyy} unterschrieben bei der Oberstufenberatung ab."
-        : "Gib diesen Bogen unterschrieben bei der Oberstufenberatung ab, spätestens am: ____________________";
+        : "Gib diesen Bogen unterschrieben bei der Oberstufenberatung ab, spätestens am: ______________";
     public const string Afterwards = "Die Oberstufenberatung prüft deine neue Wahl und meldet sich, falls etwas nicht passt.";
 
     private static bool NothingWrong(ReselectionPrintItem item) => item.Removed.Length == 0 && item.Steps.Length == 0 && item.Notes.Length == 0;

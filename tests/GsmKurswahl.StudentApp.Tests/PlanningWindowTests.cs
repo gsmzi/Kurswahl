@@ -64,7 +64,9 @@ public sealed class PlanningWindowTests
                 System.Xml.Linq.XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
                 Assert.Equal(2, document.Descendants(w + "sectPr").Count());
                 Assert.Equal(4, document.Descendants(w + "tbl").Count()); // per person: table to fill in and remaining courses
-                Assert.Contains("Demo Eins", document.ToString()); Assert.Contains("Demo Zwei", document.ToString());
+                // The name is part of the page header, so it is on every page of that person.
+                string Header(int index) { using var part = zip.GetEntry($"word/gsm-header-{index}.xml")!.Open(); return System.Xml.Linq.XDocument.Load(part).ToString(); }
+                Assert.Contains("Demo Eins", Header(0)); Assert.Contains("Demo Zwei", Header(1));
             }
             Assert.Equal(2, store.History("demo-002").Length);
             Assert.Equal(OfferStatus.Cancelled, new TeacherWorkspace(root).Active!.Catalog.Offers.Single(o => o.Id == "BIO-LF").Status);

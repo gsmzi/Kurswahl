@@ -48,6 +48,7 @@ public sealed class SchoolStationeryTests
         using var main = zip.GetEntry("word/document.xml")!.Open();
         var xml = XDocument.Load(main);
         Assert.Equal(2, xml.Descendants(w + "sectPr").Count());
+        Assert.All(xml.Descendants(w + "sectPr"), p => Assert.Equal("1", p.Element(w + "pgNumType")?.Attribute(w + "start")?.Value));
         Assert.Contains("Die Pflichtbelegung in Geschichte muss ergänzt werden.", xml.ToString());
         Assert.Contains("Koopkurs am GSM", xml.ToString()); Assert.Contains("Aufsetzerkurs", xml.ToString());
         Assert.Single(xml.Descendants(w + "t"), t => t.Value.Contains("Folgender gewählter Kurs kann leider nicht angeboten werden:"));
