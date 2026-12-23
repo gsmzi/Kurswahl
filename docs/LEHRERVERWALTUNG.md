@@ -193,6 +193,7 @@ Nach dem abschließenden Einsammeln gibt es keine externe Wahl mehr; alles läuf
 Der Ablauf soll ohne gesonderte Dokumentation verständlich sein. Die Hinweise stehen deshalb im Lehrerprogramm; diese Datei beschreibt nur, wo.
 
 - **Übersicht:** „Als Nächstes · Schritt x von 8“ nennt genau eine Aufgabe mit Knopf (`TeacherWorkflow.Next`), dazu den Abgabetermin. Darunter steht der ganze Ablauf aufklappbar mit Netzangabe, erledigten Schritten und „Sie sind hier“.
+- **Menü während der Einrichtung (23.12.2026):** Übersicht, Kurswahlen bearbeiten, Kursplanung und ASV-Abgleich stehen von Anfang an grau im Menü. Ein Satz darunter nennt, wann sie sich öffnen: nach dem Verteilen aller Schülerdateien oder über „Später verteilen · Übersicht öffnen“. Dieser Knopf steht in Schritt 3 neben der Netzauswahl, unabhängig vom gewählten Netz.
 - **Jede Seite:** oben „So geht’s · Schritt x von 8“ zum Aufklappen. Ob es offen ist, merkt sich das Programm bis zum Schließen. Die Schritte selbst stehen einmal in `TeacherGuide.cs` und erscheinen gleichlautend in Übersicht, Seiten und Hilfe.
 - **Verteilen:** Zuerst wählen, in welchem Netz man gerade arbeitet; danach erscheint nur der passende Teil. Dort liegt auch das **Merkblatt für Schüler** (eine Seite PDF: Ordner, Startdatei, Termin, Begriffe).
 - **Einsammeln:** Die Karte **Stand der Wahlen** zeigt je Klasse gewählt, unvollständig und fehlend und führt zu den Personen. Sie aktualisiert sich mit dem minütlichen Einlesen, also auch im pädagogischen Netz. Vor dem Abgabetermin schlägt das Programm kein Räumen vor.

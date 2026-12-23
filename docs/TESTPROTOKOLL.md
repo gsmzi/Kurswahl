@@ -1415,3 +1415,11 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
 - Bereitgestellt in `Kurswahl-Testversion\2026-12-23_07-10` (auf GSM03 im Profil `zi`): 488 Dateien, alle SHA-256-Prüfsummen gleich dem Bauordner. Die Kopie entstand versehentlich vor der bestandenen Paketprüfung; sie ist unverändert dieselbe Fassung. Keine Schulvorgaben, Datenbanken, Profile oder Wahlen enthalten.
 - Vorversion `2026-12-05_16-54` bleibt stehen. `2026-11-30_23-48` enthielt nur Paketdateien und keine Laufzeitdaten und wurde in den Papierkorb verschoben.
 - **Nicht geprüft:** Start auf einem Schulrechner; Fenster des Testpakets nicht von Hand bedient.
+
+## 23.12.2026 – Spätere Bereiche schon während der Einrichtung im Menü
+
+- Anlass: Rückfrage aus der Benutzung von 1.0.31, ob die Auswertung erst mit Wahlen erscheint. Übersicht, Kurswahlen bearbeiten, Kursplanung und ASV-Abgleich stehen jetzt von Anfang an grau im Menü, mit einem Satz, wann sie sich öffnen.
+- Bei der Sichtprüfung gefunden und behoben: „Später verteilen · Übersicht öffnen“ war nur bei „Ich bin im pädagogischen Netz“ zu sehen. Der Knopf steht jetzt neben der Netzauswahl.
+- Neuer Test `LaterAreasAreAnnouncedDuringSetupAndOpenAfterwards`: graue Bereiche in zwei Einrichtungsschritten, Knopf bei beiden Netzen sichtbar, danach alle Bereiche geöffnet und Hinweis ausgeblendet.
+- `scripts/Test.ps1 -LockedMode` auf GSM03 (Windows): Release-Build 0 Warnungen, 0 Fehler, **537 von 537 Tests bestanden** (Domain 8, Rules 120, Application 81, ImportExport 46, Storage 169, StudentApp 113), Update-Tests bestanden, Schemaprüfung lokal ausgelassen (PowerShell 7 fehlt). Ansicht headless bei 1400 und 1100 Pixel Breite angesehen.
+- Kein neues Programm- oder Testpaket gebaut; 1.0.32 und das Testpaket `2026-12-23_07-10` enthalten die Änderung nicht.

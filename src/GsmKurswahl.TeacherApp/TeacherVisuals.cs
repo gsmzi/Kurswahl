@@ -216,6 +216,7 @@ public sealed partial class TeacherWindow
         headerInner.Children.Add(brand);
         headerInner.Children.Add(new Border { Height = 1, Background = Brush.Parse("#ECEEF3") });
         headerInner.Children.Add(navigation);
+        setupNavigationHint.Foreground = Muted; headerInner.Children.Add(setupNavigationHint);
         topBarStack.Children.Add(headerInner);
         var topBar = new Border { Background = Brushes.White, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = topBarStack };
         DockPanel.SetDock(topBar, Dock.Top); outer.Children.Add(topBar);

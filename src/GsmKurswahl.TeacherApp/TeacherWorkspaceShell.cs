@@ -17,6 +17,11 @@ public sealed partial class TeacherWindow
     private TeacherWorkspace? workspace;
     private readonly ContentControl pageHost = new();
     private readonly StackPanel navigation = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+    private readonly TextBlock setupNavigationHint = new()
+    {
+        Name = "SetupNavigationHint", IsVisible = false, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(14, 0, 0, 2),
+        Text = "Die grauen Bereiche öffnen sich, sobald alle Schülerdateien verteilt sind, oder früher in Schritt 3 über „Später verteilen · Übersicht öffnen“. Zahlen stehen dort, sobald Wahlen eingelesen sind."
+    };
     private readonly StackPanel dashboardPanel = new() { Spacing = 16 };
     private readonly StackPanel managePanel = new() { Spacing = 12 };
     private readonly StackPanel settingsPanel = new() { Spacing = 12 };
@@ -108,7 +113,7 @@ public sealed partial class TeacherWindow
         store?.Dispose(); store = null; session = null;
         workflowProgress.Children.Clear();
         heading.Text = "Verwaltungsstand konnte nicht geöffnet werden";
-        navigation.Children.Clear();
+        navigation.Children.Clear(); setupNavigationHint.IsVisible = false;
         var panel = new StackPanel { Spacing = 14 };
         Intro(panel, "Gespeicherte Daten bleiben erhalten", ex.Message);
         panel.Children.Add(Text("Prüfen Sie Speicherort und Zugriffsrechte. Ein fehlender oder beschädigter Bestand wird nicht automatisch neu angelegt."));
@@ -172,6 +177,9 @@ public sealed partial class TeacherWindow
     private void RebuildNavigation()
     {
         navigation.Children.Clear();
+        var announceLaterAreas = workspace?.Active?.Step != YearSetupStep.Complete
+            && (store is not null || workspace is { Active: null } && !InPedagogicalPackage);
+        setupNavigationHint.IsVisible = announceLaterAreas;
         if (workspace?.Active?.Step == YearSetupStep.Complete)
         {
             navigation.Children.Add(Button("Übersicht", Leaving(() => ShowPage("start")), "Startseite mit dem nächsten empfohlenen Arbeitsschritt und den wichtigsten Zahlen des Jahrgangs."));
@@ -181,7 +189,22 @@ public sealed partial class TeacherWindow
             navigation.Children.Add(Button("ASV-Abgleich", Leaving(ShowReconciliation), "ASV-Export „zz Kursstufe Fächerwahl“ einlesen und Deckungsgleichheit prüfen."));
         }
         else
+        {
             navigation.Children.Add(Button("Zur Einrichtung", () => { ClearError(); if (store is null) LoadWorkspace(); else ShowCurrentStep(); }, "Zurück zum geführten Einrichtungsassistenten."));
+            // Announced from the start, so nobody has to guess that an evaluation exists. Not while the stock cannot be
+            // opened or a network package still waits for its state: there the hint would be wrong.
+            if (announceLaterAreas)
+                foreach (var (label, purpose) in new[]
+                {
+                    ("Übersicht", "Nächster Schritt und die wichtigsten Zahlen."), ("Kurswahlen bearbeiten", "Alle Wahlen ansehen, ändern und drucken."),
+                    ("Kursplanung", "Wahlzahlen je Fach und Halbjahr."), ("ASV-Abgleich", "Wahlen mit dem ASV-Export vergleichen.")
+                })
+                {
+                    var later = new Button { Content = label, IsEnabled = false };
+                    ToolTip.SetTip(later, purpose + " Verfügbar nach der Einrichtung."); ToolTip.SetShowOnDisabled(later, true);
+                    navigation.Children.Add(later);
+                }
+        }
         navigation.Children.Add(Button("Einstellungen", Leaving(ShowSettings), "Speicherort, Jahrgang wechseln oder neu anlegen, Bearbeiterkennung, Transportdatei öffnen."));
         navigation.Children.Add(Button("Hilfe", Leaving(() => { ClearError(); visiblePage = "help"; pageHost.Content = Scroll(BuildOrientation()); UpdateVisualNavigation(); }), "Alle acht Schritte und die Fachbegriffe erklärt."));
         UpdateVisualNavigation();

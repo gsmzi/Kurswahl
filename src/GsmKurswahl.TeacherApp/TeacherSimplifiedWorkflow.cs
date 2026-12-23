@@ -163,7 +163,10 @@ public sealed partial class TeacherWindow
         var reachable = InPedagogicalPackage || explicitWorkspaceRoot is not null && File.Exists(Path.Combine(explicitWorkspaceRoot, SchoolDefaults.FileName));
         inPupil.IsChecked = reachable; inAdmin.IsChecked = !reachable; ShowNetwork();
         var networkRow = new WrapPanel { Orientation = Orientation.Horizontal };
-        networkRow.Children.Add(inAdmin); networkRow.Children.Add(inPupil);
+        // Beside the choice of the network: the hint in the menu bar names this button, so it must be there in both.
+        var defer = Compact(Button("Später verteilen · Übersicht öffnen", () => SetStep(YearSetupStep.Complete))); defer.Name = "DeferDelivery";
+        inPupil.Margin = new Thickness(0, 0, 24, 0);
+        networkRow.Children.Add(inAdmin); networkRow.Children.Add(inPupil); networkRow.Children.Add(defer);
         profilePanel.Children.Add(Surface(networkRow, 12));
         adminPart.Children.Add(NetworkTransferHint(false));
         profilePanel.Children.Add(adminPart); profilePanel.Children.Add(pupilPart);
@@ -186,8 +189,7 @@ public sealed partial class TeacherWindow
         box.Children.Add(rootRow);
         var actions = new WrapPanel { Orientation = Orientation.Horizontal };
         var check = Primary(Button("Ziele prüfen und gemeinsame Verteilung vorbereiten", PrepareDelivery)); check.Margin = new Thickness(0, 0, 10, 6);
-        var defer = Button("Später verteilen · Übersicht öffnen", () => SetStep(YearSetupStep.Complete)); defer.Margin = new Thickness(0, 0, 0, 6);
-        actions.Children.Add(check); actions.Children.Add(defer);
+        actions.Children.Add(check);
         box.Children.Add(actions);
         pupilPart.Children.Add(Surface(box, 14));
         pupilPart.Children.Add(deliveryPreview);

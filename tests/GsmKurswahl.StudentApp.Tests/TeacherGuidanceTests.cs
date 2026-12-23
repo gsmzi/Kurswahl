@@ -130,6 +130,33 @@ public sealed class TeacherGuidanceTests
     }
 
     [AvaloniaFact]
+    public void LaterAreasAreAnnouncedDuringSetupAndOpenAfterwards()
+    {
+        string[] later = ["Übersicht", "Kurswahlen bearbeiten", "Kursplanung", "ASV-Abgleich"];
+        using var s = new Setup(null);
+        Button Area(string label) => s.All<Button>().Single(b => b.Classes.Contains("nav") && b.Content?.ToString() == label);
+        var setStep = typeof(TeacherWindow).GetMethod("SetStep", Hidden)!;
+        foreach (var step in new[] { YearSetupStep.Import, YearSetupStep.Mapping })
+        {
+            setStep.Invoke(s.Window, [step]); s.Window.UpdateLayout();
+            Assert.All(later, l => Assert.False(Area(l).IsEffectivelyEnabled));
+            Assert.True(Area("Zur Einrichtung").IsEffectivelyEnabled); Assert.True(Area("Einstellungen").IsEffectivelyEnabled);
+            Assert.True(s.Named<TextBlock>("SetupNavigationHint").IsVisible);
+        }
+        // The hint names a button on this page: it has to be there whichever network is chosen.
+        var defer = s.Named<Button>("DeferDelivery"); Assert.Contains(defer.Content!.ToString()!, s.Named<TextBlock>("SetupNavigationHint").Text);
+        foreach (var network in new[] { "NetworkAdmin", "NetworkPupil" })
+        {
+            s.Named<RadioButton>(network).IsChecked = true; s.Window.UpdateLayout();
+            Assert.True(defer.IsEffectivelyVisible);
+        }
+        defer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); s.Window.UpdateLayout();
+        Assert.All(later, l => Assert.True(Area(l).IsEffectivelyEnabled));
+        Assert.False(s.Named<TextBlock>("SetupNavigationHint").IsVisible);
+        Assert.DoesNotContain(s.All<Button>(), b => b.Content?.ToString() == "Zur Einrichtung");
+    }
+
+    [AvaloniaFact]
     public void PupilLeafletWithDemoCatalogAndLongPathStaysOnOnePage()
     {
         var catalog = JsonDocuments.ReadCatalog(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "samples", "fachangebot-demo.json")));

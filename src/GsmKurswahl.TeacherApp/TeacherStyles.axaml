@@ -40,6 +40,10 @@
     <Setter Property="Background" Value="#F3F4F8" />
     <Setter Property="Foreground" Value="#1E287D" />
   </Style>
+  <Style Selector="Button.nav:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="#A0A5B5" />
+  </Style>
   <Style Selector="Button.nav.selected">
     <Setter Property="Background" Value="#EAEBF7" />
     <Setter Property="Foreground" Value="#1E287D" />
