@@ -35,7 +35,7 @@ Pilot ausschließlich mit synthetischen Personen und Konten, auf tatsächlichen 
 5. Netzwechsel durch Sicherung/Import, manuelle ASV-Testeingabe und allgemeinen Rückvergleich mit synthetischen Daten durchführen; produktiven Adapter erst gegen freigegebene Musterdatei testen.
 6. Sicherung in neuen Bestand wiederherstellen und Historie/Planungsstand/Vermerke vergleichen. `Aktualisieren.cmd` im Programm-Stammordner einmal mit einem neueren Paket ausführen (AppLocker/Ausführungsrichtlinie für Skripte). Ergebnis und Freigabe durch Verantwortliche protokollieren.
 
-Diese Schritte sind ein **noch auszuführender Pilotplan**, kein absolvierter Schulnetztest. Rechtliche Freigabe, konkrete ACLs/Zuordnungen, ASV-Musterdatei, Aufbewahrung und tatsächlicher Start auf einem Zielgerät bleiben externe Abnahmevoraussetzungen.
+Diese Schritte sind ein Pilotplan, kein Protokoll. Nach Nutzerangabe vom 23.12.2026 ist das Programm im Schulnetz getestet und funktioniert; welche Schritte dabei liefen, ist hier nicht festgehalten. Rechtliche Freigabe, konkrete ACLs/Zuordnungen, ASV-Musterdatei, Aufbewahrung und tatsächlicher Start auf einem Zielgerät bleiben externe Abnahmevoraussetzungen.
 
 ### Beobachteter Paketstand
 

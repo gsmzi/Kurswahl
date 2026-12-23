@@ -186,9 +186,9 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 
 - Die AGVO-Fundstellen sind ausgewertet (siehe `RECHTSQUELLEN.md`, Abschnitt „Literatur und Theater“). Danach ist LuT ein zweistündiges Basisfach des Wahlbereichs, kein Leistungsfach und kein Ersatz für Bildende Kunst oder Musik. Als mündliches Prüfungsfach ist es möglich, deckt dabei aber kein Aufgabenfeld ab.
 - Umgesetzt (Nutzerfreigabe 09.12.2026): LuT steht im Demo-Fachangebot `demo-2029-v5` als zweistündiges Basisfach in HJ 1–4 und ist als mündliches Prüfungsfach ohne eigenes Aufgabenfeld möglich (`CATALOG-LUT`).
-- Offen (Schule): Halbjahre bestätigen. Angenommen ist HJ 1–4; bei nur einzelnen Halbjahren wäre keine mündliche Prüfung möglich.
+- Erledigt (Nutzerangabe 23.12.2026): Das Fachangebot passt so, LuT bleibt damit bei HJ 1–4.
 - Offen (ASV): Fachkürzel für LuT im ASV-Export. Bis dahin ordnet der ASV-Abgleich LuT keinem Fach zu.
-- Offen (Schule): Weitere Wahl- oder Pflichtbereichsfächer am GSM, die im Demokatalog fehlen (z. B. Spanisch, NwT, Philosophie, Astronomie).
+- Erledigt (Nutzerangabe 23.12.2026): Es fehlen keine weiteren Fächer (gefragt war z. B. nach Spanisch, NwT, Philosophie).
 - Umgesetzt (Nutzerentscheidung 09.12.2026): **Latein wird nicht als Leistungsfach angeboten.** Das Angebot `L-LF` ist aus dem Demo-Fachangebot entfernt (`demo-2029-v6`); Latein bleibt als dreistündiges Basisfach erhalten. Dafür gibt es keine feste Regel: Im Lehrerprogramm lässt sich das Angebot je Jahrgang wieder anpassen.
 
 ## Religion nach Ethik in Klasse 10 und alphabetische Listen (09.12.2026)
@@ -222,5 +222,14 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 
 - Umgesetzt nach Nutzerauftrag: Der Ablauf erklärt sich über aufklappbare Hinweise im Lehrerprogramm; dazu Merkblatt für Schüler, überarbeiteter Nachwahl- und Kontrollbogen, Begriffserklärungen im Schülerprogramm und in der Browser-Testversion (siehe `LEHRERVERWALTUNG.md`).
 - Entschieden (Nutzerentscheidung 22.12.2026): Den Nachwahlbogen unterschreibt nur die Schülerin oder der Schüler; eine Unterschrift der Erziehungsberechtigten ist nicht vorgesehen. PDF und Word sind bereits so aufgebaut.
-- Offen (Schulentscheidung): Wie kommen die geprüften Wahlen nach ASV (Eintrag von Hand, durch wen, bis wann), und auf welchem Weg bestätigen die Schüler die endgültige Wahl? Das Programm erklärt nur den Abgleich mit dem ASV-Export und überträgt nichts nach ASV.
+- Entschieden (Nutzerangabe 23.12.2026): Um ASV kümmert sich die Oberstufenberatung. Das Programm erklärt nur den Abgleich mit dem ASV-Export und überträgt nichts nach ASV.
 - Offen (Pilot): Merkblatt und Schülertexte mit Schülern erproben; Papierdruck und der Weg `M:\Allgemein` → Klasse → persönlicher Ordner auf einem Schulrechner prüfen.
+
+## Entscheidungen vor dem Einsatz (23.12.2026)
+
+- **Schulnetz:** Nach Angabe des Nutzers getestet, es klappt. Die oben als „Pilot“ offenen Punkte zu Start, Verteilung und Einsammeln gelten damit als erprobt. Ein eigenes Protokoll mit Version und Umfang (z. B. Verbindungsabbruch, zwei Rechner gleichzeitig) liegt hier nicht vor.
+- **Regeln und Termin:** Wahltermin für Abitur 2029 ist der 05.03.2027. Für Regelstand und Freigabe ist die Oberstufenberatung verantwortlich. Der Termin gilt nur für diesen Jahrgang und wird im Lehrerprogramm eingetragen, nicht im Code.
+- **Aufbewahrung:** Ein Jahrgang bleibt gespeichert, bis er das Abitur abgeschlossen hat (Abitur 2029: bis Sommer 2029). Heutiger Stand im Programm: Es löscht nie von selbst, weder Jahrgänge noch Sicherungen. Vor jeder Rückübernahme aus dem pädagogischen Netz entsteht eine Sicherung unter `Sicherungen`; sie bleibt unbegrenzt liegen. Das Update-Skript hebt drei Programmstände ohne Schülerdaten auf.
+- Offen: Nach dem Abitur gibt es keine Funktion, die einen ganzen Jahrgang samt Sicherungen löscht, nur „Person löschen“. Von Hand gespeicherte Transportdateien, Pakete und PDF kennt das Programm nicht; sie müssen getrennt gelöscht werden. Spätestens Sommer 2029 nötig.
+- **ASV-Kürzel:** Fächer ohne laufenden Kurs kommen im ASV-Export nicht vor. Eine Unterrichtsübersicht vom 23.12.2026 (nur Fachkürzel ausgewertet, nicht eingecheckt) enthält für die Kursstufe BIO, BK, CH, D, E, ETH, F, G, GEO, GK, I, INF, L, M, MUS, PH, PSYCH, REV, RRK, SPO, WI; alle sind im Abgleich zugeordnet. LuT, VKM und SIA fehlen dort.
+- Offen (Vorschlag): Unbekannte Kürzel im ASV-Abgleich einmalig einem Fach zuordnen und merken, statt sie im Code zu raten. Bis dahin erscheinen diese Kurse als Abweichung; die Kurswahlen selbst ändert der Abgleich nicht.
