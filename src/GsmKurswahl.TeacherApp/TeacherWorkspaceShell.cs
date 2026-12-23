@@ -581,7 +581,9 @@ public sealed partial class TeacherWindow
         try
         {
             var summary = TransferBackups.Summary(workspace!.Root);
-            return (summary.Count == 0 ? "Automatische Sicherungen: noch keine. " : $"Automatische Sicherungen: {summary.Count} · zusammen {Math.Max(0.1, summary.Bytes / 1048576d):0.0} MB. ") + rule;
+            // German text, so a comma on every computer, whatever its language is.
+            var size = Math.Max(0.1, summary.Bytes / 1048576d).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
+            return (summary.Count == 0 ? "Automatische Sicherungen: noch keine. " : $"Automatische Sicherungen: {summary.Count} · zusammen {size} MB. ") + rule;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "Automatische Sicherungen: Ordner gerade nicht lesbar. " + rule; }
     }
