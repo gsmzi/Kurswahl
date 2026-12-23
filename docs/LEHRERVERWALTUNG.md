@@ -208,3 +208,12 @@ Bevor eine Transportdatei einen vorhandenen Jahrgang ersetzt, legt das Programm 
 - Gelöscht wird erst, wenn der aktuelle Bestand geöffnet ist und die verbleibende Sicherung des Monats nachweislich lesbar ist. Ist keine lesbar, bleibt alles liegen.
 - Betroffen sind nur Dateien mit dem automatischen Namen `Abitur-<Jahr>-vor-Netzwechsel-<Zeit>-<Kennung>.gsm-transfer`. „Jahrgang sichern“ und andere selbst gespeicherte Dateien bleiben unberührt.
 - Anzahl und Größe stehen unter **Einstellungen → Netzwechsel & Sicherung**. Gemessen mit 80 synthetischen Personen: rund 0,15 MB je Sicherung.
+
+## Gelbe Hinweise als geklärt markieren (Nutzerauftrag 23.12.2026)
+
+Unter **Kurswahlen bearbeiten** steht bei jedem gelben Hinweis einer Person, wie er sich erledigen lässt:
+
+- **Fehlende Angabe eintragen →** Der Hinweis besteht nur, weil etwas über die Person unbekannt ist (Sprachen, Informatik, Religion/Ethik in Klasse 10, Sportbefreiung). Er verschwindet, sobald die Angabe eingetragen ist. Abhaken geht hier nicht: Unbekannt bleibt unbekannt.
+- **Als geklärt markieren …** Für besprochene Sonderfälle, z. B. Sportersatz, Wochenstunden, Wechsel von Religion und Ethik. Eine kurze Begründung ist Pflicht. Der Hinweis zählt dann nicht mehr als offen und steht mit Datum, Bearbeiter und Begründung unter „Geklärte Hinweise“. Dort lässt er sich wieder öffnen.
+
+Eine Klärung gilt genau für den gespeicherten Stand. Ändern sich Wahl oder Vorbildung, geht der Hinweis wieder auf. Regelverletzungen lassen sich nicht abhaken. Übersicht, Filter und Kontrollbogen zählen nur noch offene Hinweise; der Filter „Mit geklärten Hinweisen“ zeigt die übrigen. Die Prüfregeln selbst sind unverändert, das Schülerprogramm ist nicht betroffen.

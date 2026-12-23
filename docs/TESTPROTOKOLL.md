@@ -1423,3 +1423,11 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
 - Neuer Test `LaterAreasAreAnnouncedDuringSetupAndOpenAfterwards`: graue Bereiche in zwei Einrichtungsschritten, Knopf bei beiden Netzen sichtbar, danach alle Bereiche geöffnet und Hinweis ausgeblendet.
 - `scripts/Test.ps1 -LockedMode` auf GSM03 (Windows): Release-Build 0 Warnungen, 0 Fehler, **537 von 537 Tests bestanden** (Domain 8, Rules 120, Application 81, ImportExport 46, Storage 169, StudentApp 113), Update-Tests bestanden, Schemaprüfung lokal ausgelassen (PowerShell 7 fehlt). Ansicht headless bei 1400 und 1100 Pixel Breite angesehen.
 - Kein neues Programm- oder Testpaket gebaut; 1.0.32 und das Testpaket `2026-12-23_07-10` enthalten die Änderung nicht.
+
+## 23.12.2026 – Gelbe Hinweise als geklärt markieren
+
+- Anlass: Nutzerfrage, ob „fachlich zu klären“ für immer bleibt. Durchsicht aller gelben Regeln: Hinweise zu unbekannten Angaben verschwinden mit der Angabe; Sportersatz, Wochenstunden, Religionswechsel in der Kursstufe und Wechsel gegenüber Klasse 10 ohne mündliche Prüfung blieben dauerhaft stehen.
+- Umgesetzt: `HintClearing` (Application), Tabelle `hint_clearances` (Datenbankformat 2), Bedienung auf „Kurswahlen bearbeiten“, Anzeige in den Personendetails, Filter „Mit geklärten Hinweisen“. Prüfregeln, Schülerprogramm und Browser-Testversion unverändert.
+- **Kompatibilität:** Vor der Änderung wurde mit dem bisherigen Programmstand eine Datenbank in Format 1 geschrieben und eingefroren (zwei synthetische Personen). Sie bleibt beim Lesen byte-gleich; erst die erste Klärung ergänzt die Tabelle, bestehende Zeilen und Revisionen bleiben erhalten.
+- Neue Tests: `HintClearingTests` (6), `HintClearingWindowTests` (2), Schreibform `hint-clearance`. Geprüft sind auch: Pflicht zur Begründung, Wiederöffnen, Aufgehen bei geänderter Wahl oder Vorbildung, Ablehnung bei Regelverletzung, fehlender Angabe und veralteter Ansicht, Löschen der Person.
+- `scripts/Test.ps1 -LockedMode` auf GSM03 (Windows): Release-Build 0 Warnungen, 0 Fehler, **546 von 546 Tests bestanden** (Domain 8, Rules 120, Application 81, ImportExport 46, Storage 176, StudentApp 115), Update-Tests bestanden, Schemaprüfung lokal ausgelassen (PowerShell 7 fehlt). Drei Ansichten der Seite headless gerendert und angesehen.

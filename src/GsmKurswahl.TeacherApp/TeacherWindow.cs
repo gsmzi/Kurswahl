@@ -97,7 +97,7 @@ public sealed partial class TeacherWindow : Window
         panel.Children.Add(Surface(WorkflowGuide("HelpGuide", store is null || session is null ? null : BuildDashboard()), 14));
         panel.Children.Add(Help("Was bedeuten die Fachbegriffe?",
             "LF – Leistungsfach (5-stündig, alle vier Halbjahre).\nBF – Basisfach (meist 2- oder 3-stündig).\nHJ 1–4 – die vier Halbjahre der Kursstufe; KS1 = HJ 1+2, KS2 = HJ 3+4.\n\n" +
-            "Prüfstand einer Wahl:\n• Formal gültig – keine offenen Punkte.\n• Fachlich zu klären – z. B. Vorbildung unbekannt, Sportersatz, Religion/Ethik-Wechsel. Kein Fehler, aber eine Entscheidung der Oberstufenberatung ist nötig.\n• Regelverletzung – die Belegung widerspricht einer Regel (z. B. fehlendes Pflichtfach).\n\n" +
+            "Prüfstand einer Wahl:\n• Formal gültig – keine offenen Punkte.\n• Fachlich zu klären – z. B. Vorbildung unbekannt, Sportersatz, Religion/Ethik-Wechsel. Kein Fehler, aber eine Entscheidung der Oberstufenberatung ist nötig. Fehlende Angaben bei der Person eintragen; Besprochenes unter „Kurswahlen bearbeiten“ mit kurzer Begründung als geklärt markieren. Ändert sich die Wahl oder die Vorbildung, geht der Hinweis wieder auf.\n• Regelverletzung – die Belegung widerspricht einer Regel (z. B. fehlendes Pflichtfach).\n\n" +
             "Vorbildung „Unbekannt“ bedeutet: Es liegt keine Angabe vor. Das Programm behandelt das weder als erfüllt noch als nicht erfüllt, sondern als zu klären.\n\n" +
             "Nachwahl – Eine Person muss nach einer Kursstreichung oder wegen einer Regelverletzung erneut wählen.\n" +
             "Abgänger – Voraussichtliche Abgänger können in der Kursplanung ausgeblendet werden; bestätigte Abgänger zählen nie zur Planung. Ihre Wahl bleibt gespeichert.\n" +
@@ -221,10 +221,19 @@ public sealed partial class TeacherWindow : Window
                     ToolTip.SetTip(line, $"{m.Rule.Description}\nAbhilfe: {m.Remedy}\nRegel {m.Rule.Id} · Quelle: {m.Rule.Source}");
                     box.Children.Add(line);
                 }
+                if (reviewItems.Any(m => state.Active is { } a && !HintClearing.NeedsInformation(m, a.Snapshot, record.Student.Prerequisites)))
+                    box.Children.Add(new TextBlock { Text = "Besprochenes lässt sich unter „Kurswahlen bearbeiten“ bei dieser Person als geklärt markieren.", FontSize = 12, Foreground = Muted, TextWrapping = TextWrapping.Wrap });
                 detail.Children.Add(new Border { Background = Brush.Parse("#FAEEDA"), BorderBrush = Brush.Parse("#C48723"), BorderThickness = new Thickness(4, 1, 1, 1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6), Child = box });
             }
         }
-        else if (state.Active is null)
+        if (!state.ClearedHints.IsEmpty)
+        {
+            var cleared = new StackPanel { Spacing = 6 };
+            foreach (var hint in state.ClearedHints)
+                cleared.Children.Add(new TextBlock { Text = $"✓ {hint.Message}\n{ClearedBy(hint)}", TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = Ink });
+            detail.Children.Add(new Expander { Name = "StudentClearedHints", Header = $"Geklärte Hinweise ({state.ClearedHints.Length})", HorizontalAlignment = HorizontalAlignment.Stretch, Content = cleared });
+        }
+        if (state.Active is null)
             detail.Children.Add(new TextBlock { Text = "Für diese Person wurde noch keine Kurswahl eingelesen. Sie können unten oder im Kurswahlraster eine Wahl im Namen der Beratung erfassen.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 13 });
 
         // ---- Section 1: Prerequisites and departure

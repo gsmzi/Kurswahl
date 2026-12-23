@@ -75,7 +75,7 @@ Ersetzt die früheren Aussagen „ältere Schemaversion wird abgewiesen, keine M
 | Profil `profil.json` | 2 | 1, 2 | v2: `displayName`, `className`; entfallen: `keyId`, `accountId` (wirkungslose Reste der Signatur) |
 | Stammdatensatz (Lehrer-DB) | 1 | 1 | Format 1.0: `displayName` (statt `syntheticDisplayName`), ohne `accountId` (SID) |
 | `workspace.json`, Transportmanifest `.gsm-transfer` | 3 | 3 | Format 1.0; v1/v2 (Entwicklungsstand) werden abgewiesen |
-| Lehrerdatenbank `verwaltung.db` | 1 (mit `application_id` „GSKW“) | 1 | Format 1.0; Datenbanken ohne Kennung (Entwicklungsschema 1–4) werden abgewiesen |
+| Lehrerdatenbank `verwaltung.db` | 2 (mit `application_id` „GSKW“) | 1, 2 | v2 (23.12.2026): zusätzliche Tabelle `hint_clearances`; Datenbanken ohne Kennung (Entwicklungsschema 1–4) werden abgewiesen |
 | `location.json`, Planungsstand | 1 | 1 | unverändert; Übertragungsvermerke entfallen mit Format 1.0 |
 
 Die Zwischenstände vom 02.11.2026 (optionale neue Felder bereits in v1-Dateien) werden toleriert und als v1 gelesen.
@@ -111,3 +111,10 @@ Nutzerentscheidung vor dem Produktivbetrieb: Rückwärtskompatibilität zu Entwi
 - **`workspace.json` und Transportmanifest v3:** Struktur wie v2; v1/v2 werden abgewiesen. Schemata `teacher-workspace.v3`, `teacher-transfer.v3`; v1/v2-Schemata und Altfixtures der Lehrerseite entfernt.
 - Unverändert: Schülerwahl v2 (liest v1), Fachangebot v3 (liest v1/v2), Profil v2 (liest v1), Einstellungen v2, Schulvorgaben v1, `location.json` v1.
 
+## Lehrerdatenbank v2: geklärte Hinweise (23.12.2026)
+
+- Neue Tabelle `hint_clearances` (`seq`, `student`, `body`) mit Index auf `student`, append-only wie alle anderen. Ein Eintrag (`HintClearance`, Schema 1) enthält `basis`, `ruleId`, den angezeigten Text `message`, `cleared` (geklärt oder wieder geöffnet), `reason`, `actor` und `at`. Je Person und `basis` gilt der letzte Eintrag.
+- `basis` ist ein SHA-256-Fingerabdruck aus Regel, Regelversion, Belegung, mündlicher Planung, Wochenstunden und Vorbildung. Ändert sich davon etwas, gilt die Klärung nicht mehr.
+- **Umwandlung 1 → 2:** Neue Datenbanken entstehen in v2. Eine Datenbank in v1 bleibt lesbar und unverändert, bis der erste Hinweis als geklärt markiert wird. Erst dann kommt die Tabelle in derselben Transaktion hinzu; bestehende Zeilen werden nicht angefasst.
+- Programmversionen bis 1.0.32 weisen eine Datenbank in v2 mit dem Hinweis „stammt von einer neueren Programmversion“ ab, auch in Transportdateien. Das Manifest der Transportdatei bleibt v3.
+- Eingefroren: `current/hint-clearance.json` (Schreibform) und `legacy/administration-v1.sqlite` (Datenbank in v1 mit zwei synthetischen Personen, vor der Erweiterung geschrieben, niemals ändern).

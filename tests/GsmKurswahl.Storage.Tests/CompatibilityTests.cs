@@ -47,7 +47,7 @@ public sealed class CompatibilityTests : IDisposable
     { SubmissionDeadline = new DateOnly(2027, 3, 15), StudentProgramDirectory = @"C:\Demo\Programm" };
 
     public static TheoryData<string> CurrentNames() => ["choice-v2", "catalog-v3", "profile-v2", "student-record-v1", "revision", "issued-profile",
-        "distribution-entry", "planning-document", "collected-file", "program-delivery", "student-deletion", "workspace-v3", "transfer-v3"];
+        "distribution-entry", "planning-document", "collected-file", "program-delivery", "student-deletion", "hint-clearance", "workspace-v3", "transfer-v3"];
     private static object Current(string name) => name switch
     {
         "choice-v2" => Choice,
@@ -62,6 +62,7 @@ public sealed class CompatibilityTests : IDisposable
         "collected-file" => new CollectedFile(1, G1, "demo-001", T, "demo-beratung", "aktuell.json", StudentFolderCleanup.Token([123, 125]), [123, 125]),
         "program-delivery" => new ProgramDelivery(1, G1, "demo-001", T, "Kurswahl-Programm", [new("GsmKurswahl.StudentApp.exe", "AB")]),
         "student-deletion" => new StudentDeletion(1, G1, G2, T, "demo-beratung", "Schulwechsel", 7, 1),
+        "hint-clearance" => new HintClearance(1, G1, "demo-001", "ABC", "AGVO-SPORT", "2 Ersatzkurse nötig.", true, "Besprochen, genehmigt", "demo-beratung", T),
         "workspace-v3" => new TeacherWorkspaceDocument(TeacherWorkspace.CurrentSchema, 2029, [Year]),
         "transfer-v3" => new TransferManifest(TeacherWorkspace.CurrentSchema, T, Year with { DatabasePath = "verwaltung.db" }, new string('A', 64)),
         _ => throw new ArgumentException(name)

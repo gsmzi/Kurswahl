@@ -235,3 +235,9 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 - **Seminarkurs erledigt:** ASV schreibt `SEMK` (3 Stunden, HJ 1 und 2). Der Abgleich ordnet es dem Seminarkurs des Fachangebots zu, solange es genau einen gibt (derzeit SIA). Bei mehreren bleibt es eine sichtbare Abweichung.
 - **Italienisch erledigt:** Ein zweiter Export (KS1, 77 Zeilen, ebenfalls ohne Namen und ASV-IDs) enthält `I` (3 Stunden, HJ 1–4). Der Abgleich ordnet es ohne Änderung zu; kein Kürzel dieser Datei ist unbekannt.
 - Offen: Kürzel für LuT und VKM. Sie stehen erst im Export, wenn der erste Kurs in ASV eingetragen ist. Bis dahin ist nichts zu tun: Der Abgleich zeigt ein unbekanntes Kürzel als Abweichung an und ändert keine Kurswahl. LuT passt ohne Änderung, falls ASV `LUT` verwendet; `VKM` wird bewusst erst nach Bestätigung zugeordnet.
+
+## Gelbe Hinweise abhaken (23.12.2026)
+
+- Umgesetzt nach Nutzerauftrag: Gelbe Hinweise lassen sich mit Begründung als geklärt markieren (siehe `LEHRERVERWALTUNG.md`). Anlass: Sportbefreiung, Wochenstunden und Religionswechsel blieben auch nach der Klärung dauerhaft gelb.
+- Bewusst ausgenommen: Regelverletzungen und Hinweise, die nur auf einer fehlenden Angabe beruhen.
+- Offen (Schule): Soll ein Wechsel gegenüber Klasse 10 ohne geplante mündliche Prüfung in diesem Fach überhaupt noch gelb werden? Derzeit ja; er lässt sich jetzt abhaken.

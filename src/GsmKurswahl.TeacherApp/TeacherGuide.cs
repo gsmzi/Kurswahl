@@ -51,6 +51,7 @@ public sealed partial class TeacherWindow
         new(6, "Kurswahlen prüfen", AdminNetwork, "Fehlende Wahlen ergänzen, Regelverletzungen und offene Fragen klären.",
             ["Auf der Übersicht unter „Heute zu erledigen“ von oben nach unten vorgehen: fehlende Wahlen, Regelverletzungen, fachlich zu klären.",
              "Unter „Kurswahlen bearbeiten“ einen Namen anklicken, die Halbjahre im Raster ändern und speichern. Die ursprüngliche Schülerwahl bleibt in der Historie.",
+             "Gelbe Hinweise, die besprochen sind, bei der Person als geklärt markieren. Ändert sich die Wahl, gehen sie wieder auf.",
              "Personen, die voraussichtlich abgehen, in der Spalte „Abgänger“ markieren."],
             "Fertig, wenn keine Regelverletzung mehr offen ist. Gelb markierte Punkte entscheidet die Oberstufenberatung."),
         new(7, "Kurse planen, Nachwahl", AdminNetwork, "Wahlzahlen ansehen, Kurse streichen, Betroffene nachwählen lassen.",

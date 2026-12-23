@@ -10,7 +10,10 @@ public sealed record CollectionPreview(StudentRecord Student, CourseChoice Choic
 public sealed class TeacherSession(IAdministrationStore store, OfferCatalog catalog, string actor)
 {
     public OfferCatalog Catalog { get; } = catalog;
-    public ImmutableArray<TeacherState> Overview() => [.. store.Students()
+    public ImmutableArray<TeacherState> Overview()
+    {
+        var clearances = HintClearing.ByPerson((store as IHintClearanceStore)?.HintClearances() ?? []);
+        return [.. store.Students()
         .OrderBy(r => r.Student.ClassName, StringComparer.CurrentCulture)
         .ThenBy(r => r.Student.SortName().Last, StringComparer.CurrentCulture)
         .ThenBy(r => r.Student.SortName().First, StringComparer.CurrentCulture)
@@ -18,10 +21,27 @@ public sealed class TeacherSession(IAdministrationStore store, OfferCatalog cata
         .Select(record =>
     {
         var active = store.History(record.Student.ExternalStudentId).LastOrDefault();
-        var review = active is null ? null : Validate(active.Snapshot, record);
+        var judged = active is null ? null : HintClearing.Apply(Validate(active.Snapshot, record), active.Snapshot, record, Catalog, clearances[record.Student.ExternalStudentId]);
+        var review = judged?.Validation;
         var followup = store.Reselection(record.Student.ExternalStudentId);
-        return new TeacherState(record, active, review, followup.Required || review?.Status == ReviewStatus.Invalid, followup.Deadline, followup.Note);
+        return new TeacherState(record, active, review, followup.Required || review?.Status == ReviewStatus.Invalid, followup.Deadline, followup.Note)
+        { ClearedHints = judged?.Cleared ?? [] };
     })];
+    }
+    /// <summary>The working copy of the editor, judged like the stored choice including the hints settled for exactly this state.</summary>
+    public HintClearing.Judgement Judge(CourseChoice choice, StudentRecord record) => HintClearing.Apply(Validate(choice, record), choice, record, Catalog,
+        ((store as IHintClearanceStore)?.HintClearances() ?? []).Where(e => e.StudentId == record.Student.ExternalStudentId));
+    public void SettleHint(TeacherState state, string hint, string reason)
+    {
+        if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Bearbeiter erforderlich.");
+        if (state.Active is not { } active || store is not IHintClearanceStore clearances) throw new InvalidOperationException("Ohne gespeicherte Kurswahl gibt es nichts zu klären.");
+        clearances.AppendHintClearances(HintClearing.Settle(Validate(active.Snapshot, state.Record), active.Snapshot, state.Record, Catalog, hint, reason, actor), active.Id, state.Record.Version);
+    }
+    public void ReopenHint(TeacherState state, HintClearance clearance)
+    {
+        if (state.Active is not { } active || store is not IHintClearanceStore clearances) throw new InvalidOperationException("Keine gespeicherte Kurswahl.");
+        clearances.AppendHintClearances([clearance with { Id = Guid.NewGuid(), Cleared = false, Reason = "Wieder geöffnet", Actor = actor, At = DateTimeOffset.UtcNow }], active.Id, state.Record.Version);
+    }
     // The protected stock is always judged by the current offer and rules. The versions stored with a revision
     // document its origin; an older label alone is no defect (otherwise every update would invalidate all choices).
     private ValidationResult Validate(CourseChoice choice, StudentRecord record) => new ChoiceValidator().Validate(

@@ -63,7 +63,7 @@ Ein erneuter Lauf ist ungefährlich. Ohne `-Berechtigte` gilt die bisherige List
 
 Das gemeinsame Update-Skript prüft Signatur und Prüfsummen, sichert den bisherigen Programmstand, ersetzt ihn und behält `TeacherApp\schulvorgaben.json`. Bei einem Fehler stellt es den vorherigen Stand wieder her. Protokoll: `Updates\update-protokoll.txt`. Einzelheiten und Entscheidungen: [docs/aktualisierung.md](https://github.com/gsmzi/Anmeldung-Klasse5/blob/main/docs/aktualisierung.md) im Repo Anmeldung-Klasse5.
 
-Rückkehr zu einer älteren Version, deren Paket noch im Tauschordner liegt: `Aktualisieren.cmd -Version 1.0.3 -ErlaubeAeltereVersion`. Eine ältere Version öffnet keinen Bestand, den eine neuere Version in einem neueren Datenformat gespeichert hat (Kompatibilitätsvertrag: neuere Formate werden abgewiesen).
+Rückkehr zu einer älteren Version, deren Paket noch im Tauschordner liegt: `Aktualisieren.cmd -Version 1.0.3 -ErlaubeAeltereVersion`. Eine ältere Version öffnet keinen Bestand, den eine neuere Version in einem neueren Datenformat gespeichert hat (Kompatibilitätsvertrag: neuere Formate werden abgewiesen). Das betrifft Versionen bis 1.0.32, sobald ein Hinweis als geklärt markiert wurde (Datenbankformat 2, siehe [DATEIFORMAT.md](DATEIFORMAT.md)).
 
 ## Was bei einer Aktualisierung mit den Daten geschieht
 

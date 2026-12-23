@@ -10,14 +10,16 @@ namespace GsmKurswahl.AdministrationStorage;
 /// append-only rows protect the administrative history. Format 1.0: the database carries the application id
 /// <see cref="ApplicationId"/>; development databases from before version 1.0 are rejected, never migrated.
 /// </summary>
-public sealed partial class SqliteAdministrationStore : IAdministrationStore, IPlanningStore
+public sealed partial class SqliteAdministrationStore : IAdministrationStore, IPlanningStore, IHintClearanceStore
 {
     /// <summary>"GSKW": marks a GSM-Kurswahl administration database (format 1.0 and later).</summary>
     public const int ApplicationId = 0x47534B57;
     // 1 (Version 1.0, 20.11.2026): clean baseline. Later structural changes need a new number and an explicit upgrade.
-    public const int CurrentSchema = 1;
+    // 2 (23.12.2026): table hint_clearances. A database in format 1 stays readable and unchanged until the first hint is settled.
+    public const int CurrentSchema = 2;
     internal static readonly string[] Tables = ["students", "revisions", "reselections", "profiles", "distributions", "planning_snapshots",
         "planning_decisions", "collected_files", "program_deliveries", "deletions"];
+    private IEnumerable<string> ExistingTables => schema >= 2 ? Tables.Append(ClearanceTable) : Tables;
     private const string Schema1 = """
         CREATE TABLE students (id TEXT NOT NULL, version INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY(id,version));
         CREATE TABLE revisions (seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, student TEXT NOT NULL, body TEXT NOT NULL);
@@ -35,6 +37,7 @@ public sealed partial class SqliteAdministrationStore : IAdministrationStore, IP
         CREATE INDEX collected_files_student ON collected_files(student);
         CREATE INDEX program_deliveries_student ON program_deliveries(student);
         """;
+    private int schema;
     private readonly FileStream lease;
     private readonly SqliteConnection db;
     public static SqliteAdministrationStore CreateNew(string path) => new(path, createNew: true);
@@ -56,16 +59,16 @@ public sealed partial class SqliteAdministrationStore : IAdministrationStore, IP
             db.Open();
             Execute("PRAGMA busy_timeout=5000;");
             if (createNew)
-                Execute("BEGIN IMMEDIATE;" + Schema1 + $"PRAGMA application_id={ApplicationId}; PRAGMA user_version={CurrentSchema}; COMMIT;");
-            Check(db);
+                Execute("BEGIN IMMEDIATE;" + Schema1 + Schema2 + $"PRAGMA application_id={ApplicationId}; PRAGMA user_version={CurrentSchema}; COMMIT;");
+            schema = Check(db);
             // Rollback journal instead of WAL: WAL needs shared memory and is unsafe on network drives.
             Execute("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;");
             CreateAppendOnlyTriggers();
         }
         catch { db?.Dispose(); lease.Dispose(); throw; }
     }
-    /// <summary>Accepts an existing administration database in format 1.0; everything else is rejected unchanged.</summary>
-    internal static void Check(SqliteConnection connection)
+    /// <summary>Accepts an existing administration database since format 1.0 and returns its schema; everything else is rejected unchanged.</summary>
+    internal static int Check(SqliteConnection connection)
     {
         static long Pragma(SqliteConnection c, string sql) { using var command = c.CreateCommand(); command.CommandText = sql; return Convert.ToInt64(command.ExecuteScalar()); }
         var tables = Pragma(connection, "SELECT count(*) FROM sqlite_master");
@@ -75,11 +78,12 @@ public sealed partial class SqliteAdministrationStore : IAdministrationStore, IP
         if (application != ApplicationId)
             throw new InvalidDataException("Diese Verwaltungsdatei stammt aus einem Entwicklungsstand vor Version 1.0 oder ist keine GSM-Kurswahl-Datenbank. Sie wird nicht verändert; bitte einen neuen Jahrgang anlegen.");
         if (version > CurrentSchema) throw new InvalidDataException("Verwaltungsschemaversion " + version + " stammt von einer neueren Programmversion. Bitte das Programm aktualisieren.");
-        if (version != CurrentSchema) throw new InvalidDataException("Unbekannte Verwaltungsschemaversion " + version + "; keine Migration.");
+        if (version < 1) throw new InvalidDataException("Unbekannte Verwaltungsschemaversion " + version + "; keine Migration.");
+        return (int)version;
     }
     private void CreateAppendOnlyTriggers()
     {
-        foreach (var table in Tables)
+        foreach (var table in ExistingTables)
             Execute($"CREATE TRIGGER IF NOT EXISTS {table}_no_update BEFORE UPDATE ON {table} BEGIN SELECT RAISE(ABORT,'append-only'); END; CREATE TRIGGER IF NOT EXISTS {table}_no_delete BEFORE DELETE ON {table} BEGIN SELECT RAISE(ABORT,'append-only'); END;");
     }
     private SqliteCommand Command(string sql, params object?[] args)

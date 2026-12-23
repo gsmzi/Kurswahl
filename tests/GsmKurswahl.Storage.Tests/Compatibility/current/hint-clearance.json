@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "11111111-1111-1111-1111-111111111111",
+  "studentId": "demo-001",
+  "basis": "ABC",
+  "ruleId": "AGVO-SPORT",
+  "message": "2 Ersatzkurse n\u00F6tig.",
+  "cleared": true,
+  "reason": "Besprochen, genehmigt",
+  "actor": "demo-beratung",
+  "at": "2026-11-02T08:00:00+00:00"
+}

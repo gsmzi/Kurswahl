@@ -45,7 +45,7 @@ public sealed partial class TeacherWindow
         var classItems = new[] { new FilterItem(null, "Alle Klassen") }.Concat(ChoiceOverview.Classes(all).Select(c => new FilterItem(c, "Klasse " + c))).ToArray();
         var classBox = new ComboBox { Name = "ResultsClassFilter", ItemsSource = classItems, SelectedItem = classItems.FirstOrDefault(i => i.Value == choiceFilter.ClassName) ?? classItems[0], MinWidth = 130, Margin = new Thickness(0, 0, 8, 6) };
         var stateBox = new ComboBox { Name = "ResultsStatusFilter", SelectedIndex = (int)choiceFilter.State, MinWidth = 200, Margin = new Thickness(0, 0, 8, 6),
-            ItemsSource = new[] { "Alle Prüfstände", "Ohne Wahl", "Unvollständige Kurswahl", "Regelverletzung (rot)", "Fachlich zu klären (gelb)", "Formal gültig", "Nachwahl offen", "Feststellungsprüfung nötig" } };
+            ItemsSource = new[] { "Alle Prüfstände", "Ohne Wahl", "Unvollständige Kurswahl", "Regelverletzung (rot)", "Fachlich zu klären (gelb)", "Formal gültig", "Nachwahl offen", "Feststellungsprüfung nötig", "Mit geklärten Hinweisen" } };
         var offerItems = new[] { new FilterItem(null, "Alle Kurse") }.Concat(session!.Catalog.Offers
             .Where(o => o.Status is OfferStatus.Offered or OfferStatus.Established || all.Any(s => s.Active?.Snapshot.Selections.Any(c => c.OfferId == o.Id) == true))
             .OrderBy(o => SubjectName(o.SubjectId), StringComparer.CurrentCulture).ThenBy(o => o.Type).ThenBy(o => o.Variant)
@@ -53,7 +53,7 @@ public sealed partial class TeacherWindow
         var offerBox = new ComboBox { Name = "ResultsCourseFilter", ItemsSource = offerItems, SelectedItem = offerItems.FirstOrDefault(i => i.Value == choiceFilter.OfferId) ?? offerItems[0], MinWidth = 210, Margin = new Thickness(0, 0, 8, 6) };
         var semesterBox = new ComboBox { Name = "ResultsSemesterFilter", ItemsSource = new[] { "Alle Halbjahre", "HJ 1", "HJ 2", "HJ 3", "HJ 4" }, SelectedIndex = choiceFilter.Semester ?? 0, MinWidth = 130, Margin = new Thickness(0, 0, 8, 6) };
         var resetFilters = Compact(new Button { Name = "ResultsResetFilters", Content = "Filter zurücksetzen", Margin = new Thickness(0, 0, 0, 6), VerticalAlignment = VerticalAlignment.Center });
-        ToolTip.SetTip(stateBox, "Unvollständig: keine Wahl, fehlende Pflichtbelegung, weniger als 42 Kurse oder keine zwei mündlichen Fächer geplant · Rot: Regelverletzung · Gelb: Besonderheit, die die Oberstufenberatung klärt.");
+        ToolTip.SetTip(stateBox, "Unvollständig: keine Wahl, fehlende Pflichtbelegung, weniger als 42 Kurse oder keine zwei mündlichen Fächer geplant · Rot: Regelverletzung · Gelb: Besonderheit, die die Oberstufenberatung klärt und danach als geklärt markieren kann.");
         ToolTip.SetTip(offerBox, "Zeigt nur Personen, die diesen Kurs belegen. Zusammen mit dem Halbjahr entsteht die Kursliste.");
         var filters = new WrapPanel { Orientation = Orientation.Horizontal };
         foreach (var control in new Control[] { search, classBox, stateBox, offerBox, semesterBox, resetFilters }) filters.Children.Add(control);
@@ -144,10 +144,12 @@ public sealed partial class TeacherWindow
                     if (id == choiceSelectedId || !await ConfirmLeaveChoiceEditor()) return;
                     choiceSelectedId = id; Render();
                 };
-                var review = Text(FormatStatus(state.Validation?.Status) + (state.RequiresReselection ? " · Nachwahl" : "") + (religion?.AssessmentSubject is { } fp ? " · FP " + fp : ""));
+                var review = Text(FormatStatus(state.Validation?.Status) + (state.RequiresReselection ? " · Nachwahl" : "") + (religion?.AssessmentSubject is { } fp ? " · FP " + fp : "")
+                    + (state.ClearedHints.IsEmpty ? "" : $" · {state.ClearedHints.Length} geklärt"));
                 review.Name = "ResultReview_" + id;
                 review.Foreground = state.Validation?.Status switch { ReviewStatus.Invalid => Red, ReviewStatus.NeedsReview => Yellow, ReviewStatus.Valid => Green, _ => Muted };
-                var hints = ChoiceOverview.Violations(state.Validation).Select(v => "Regelverletzung: " + v).Concat(ChoiceOverview.Hints(state.Validation).Select(h => "Fachlich zu klären: " + h)).ToArray();
+                var hints = ChoiceOverview.Violations(state.Validation).Select(v => "Regelverletzung: " + v).Concat(ChoiceOverview.Hints(state.Validation).Select(h => "Fachlich zu klären: " + h))
+                    .Concat(state.ClearedHints.Select(h => $"Geklärt: {h.Message}\n{ClearedBy(h)}")).ToArray();
                 ToolTip.SetTip(review, new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 520,
                     Text = state.Active is null ? "Noch keine Kurswahl." : hints.Length == 0 ? "Keine offenen Punkte." : string.Join("\n\n", hints) });
                 var departure = new ComboBox { Name = "ResultDeparture_" + id, ItemsSource = new[] { "Aktiv", "Voraussichtlich", "Bestätigt" }, SelectedIndex = (int)record.Student.Departure,
@@ -263,7 +265,7 @@ public sealed partial class TeacherWindow
         reason.TextChanged += (_, _) => { reason.ClearValue(BorderBrushProperty); SetInlineError(editorErrorBox, editorErrorText, null); };
         force.IsCheckedChanged += (_, _) => SetInlineError(editorErrorBox, editorErrorText, null);
         Button save = null!;
-        var storedValidation = active is null ? null : ChoiceOverview.Validate(original, catalog, record);
+        var storedValidation = active is null ? null : session.Judge(original, record).Validation;
         var comparison = new ContentControl { Name = "ChoiceComparisonHost" };
         var lastProposal = "";
         bool Changed() => !draft.Selections.OrderBy(s => s.OfferId, StringComparer.Ordinal).Select(s => s.OfferId + ":" + string.Join(",", s.Semesters.Order()))
@@ -273,7 +275,7 @@ public sealed partial class TeacherWindow
         void RenderFeedback()
         {
             feedback.Children.Clear();
-            var validation = ChoiceOverview.Validate(draft, catalog, record);
+            var judged = session.Judge(draft, record); var validation = judged.Validation;
             var summaries = ChoiceValidator.Summarize(draft, catalog);
             var total = draft.Selections.Sum(s => s.Semesters.Length);
             var totals = new TextBlock { Name = "ChoiceTotals", TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold, Foreground = total < ChoiceWorkflow.MinimumCourses ? Red : Ink,
@@ -287,13 +289,14 @@ public sealed partial class TeacherWindow
                 foreach (var item in items) list.Children.Add(new TextBlock { Text = "• " + item, TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = Ink });
                 feedback.Children.Add(new Border { Name = name, Background = background, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6), Child = list });
             }
-            var violations = ChoiceOverview.Violations(validation); var hints = ChoiceOverview.Hints(validation);
+            var violations = ChoiceOverview.Violations(validation); var hints = judged.Open;
             RenderComparison(total, violations.Length, hints.Length);
             Box("ChoiceViolations", "Regelverletzungen", violations, RedSoft, Red);
-            Box("ChoiceHints", "Besonderheiten – von der Oberstufenberatung zu klären", hints, YellowSoft, Yellow);
+            HintBox(hints);
             if (violations.IsEmpty && hints.IsEmpty)
                 feedback.Children.Add(new Border { Name = "ChoiceOk", Background = GreenSoft, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6),
                     Child = new TextBlock { Text = "✓ Keine offenen Punkte: formal gültig.", Foreground = Green, FontWeight = FontWeight.SemiBold } });
+            ClearedBox(judged.Cleared);
             force.IsVisible = !violations.IsEmpty && Changed();
             if (violations.IsEmpty) force.IsChecked = false;
             closeFollowUp.IsVisible = state.RequiresReselection && violations.IsEmpty;
@@ -305,6 +308,73 @@ public sealed partial class TeacherWindow
             dirtyBadge.IsVisible = changed;
             save.IsEnabled = changed;
             SetInlineError(editorErrorBox, editorErrorText, null);
+        }
+
+        // Settled is bound to the stored state; with unsaved changes the hint may not even remain.
+        void HintBox(ImmutableArray<OpenHint> hints)
+        {
+            if (hints.IsEmpty) return;
+            var list = new StackPanel { Spacing = 6 };
+            list.Children.Add(new TextBlock { Text = $"Besonderheiten – von der Oberstufenberatung zu klären ({hints.Length})", FontWeight = FontWeight.SemiBold, Foreground = Yellow });
+            var unsaved = active is null || Changed();
+            for (var i = 0; i < hints.Length; i++)
+            {
+                var hint = hints[i]; var n = i;
+                var entry = new StackPanel { Spacing = 4 };
+                entry.Children.Add(new TextBlock { Text = "• " + hint.Text, TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = Ink });
+                if (hint.NeedsInformation)
+                {
+                    var enter = Compact(Button("Fehlende Angabe eintragen →", async () => { if (await ConfirmLeaveChoiceEditor()) OpenStudent(id); }, "Öffnet die Person. Sobald die Angabe unter „Vorbildung“ steht, verschwindet der Hinweis von selbst."));
+                    enter.Name = "ChoiceHintInfo_" + n; enter.HorizontalAlignment = HorizontalAlignment.Left; entry.Children.Add(enter);
+                }
+                else if (!unsaved)
+                {
+                    var settle = Compact(new Button { Name = "ChoiceHintSettle_" + n, Content = "Als geklärt markieren …", HorizontalAlignment = HorizontalAlignment.Left });
+                    ToolTip.SetTip(settle, "Der Hinweis zählt dann nicht mehr als offen, bleibt aber mit Begründung nachlesbar. Ändert sich die Wahl oder die Vorbildung, geht er wieder auf.");
+                    var note = new TextBox { Name = "ChoiceHintReason_" + n, Watermark = "Was wurde geklärt? z. B. „mit Schulleitung besprochen, genehmigt“", MinWidth = 260 };
+                    var error = InlineErrorBox("ChoiceHintError_" + n, out var errorText);
+                    var confirm = Compact(Button("Geklärt", () =>
+                    {
+                        try { session.SettleHint(state, hint.Text, note.Text ?? ""); }
+                        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { SetInlineError(error, errorText, ex.Message); note.Focus(); return; }
+                        HintsChanged("Hinweis als geklärt markiert.");
+                    }));
+                    confirm.Name = "ChoiceHintConfirm_" + n; confirm.Margin = new Thickness(8, 0, 0, 0);
+                    var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), IsVisible = false }; Grid.SetColumn(confirm, 1); row.Children.Add(note); row.Children.Add(confirm);
+                    settle.Click += (_, _) => { settle.IsVisible = false; row.IsVisible = true; note.Focus(); };
+                    entry.Children.Add(settle); entry.Children.Add(row); entry.Children.Add(error);
+                }
+                list.Children.Add(entry);
+            }
+            if (unsaved && hints.Any(h => !h.NeedsInformation))
+                list.Children.Add(new TextBlock { Name = "ChoiceHintsSaveFirst", Text = "Zum Abhaken zuerst die Kurswahl speichern: Eine Klärung gilt immer für den gespeicherten Stand.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Muted });
+            feedback.Children.Add(new Border { Name = "ChoiceHints", Background = YellowSoft, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6), Child = list });
+        }
+        void ClearedBox(ImmutableArray<HintClearance> cleared)
+        {
+            if (cleared.IsEmpty) return;
+            var list = new StackPanel { Spacing = 8 };
+            for (var i = 0; i < cleared.Length; i++)
+            {
+                var item = cleared[i];
+                var entry = new StackPanel { Spacing = 3 };
+                entry.Children.Add(new TextBlock { Text = "✓ " + item.Message, TextWrapping = TextWrapping.Wrap, FontSize = 13, Foreground = Ink });
+                entry.Children.Add(new TextBlock { Text = ClearedBy(item), TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Muted });
+                if (active is not null && !Changed())
+                {
+                    var reopen = Compact(Button("Wieder öffnen", () => { session.ReopenHint(state, item); HintsChanged("Hinweis wieder geöffnet."); }, "Der Hinweis zählt wieder als offen. Die bisherige Begründung bleibt im Bestand."));
+                    reopen.Name = "ChoiceHintReopen_" + i; reopen.HorizontalAlignment = HorizontalAlignment.Left; entry.Children.Add(reopen);
+                }
+                list.Children.Add(entry);
+            }
+            feedback.Children.Add(new Expander { Name = "ChoiceCleared", Header = $"Geklärte Hinweise ({cleared.Length})", IsExpanded = false, HorizontalAlignment = HorizontalAlignment.Stretch, Content = list });
+        }
+        void HintsChanged(string message)
+        {
+            choiceEditor = null; // the next redraw builds the editor from the new stored state
+            Refresh(preserveEditor: true);
+            SetStatus(record.Student.DisplayName + ": " + message, FeedbackKind.Success);
+            reload();
         }
 
         // Stored state against the working copy, so the left list („gespeichert“) and the editor no longer seem to contradict each other.
@@ -454,7 +524,7 @@ public sealed partial class TeacherWindow
         {
             try
             {
-                var validation = ChoiceOverview.Validate(draft, catalog, record);
+                var validation = session.Judge(draft, record).Validation;
                 if (validation.Status == ReviewStatus.Invalid && force.IsChecked != true)
                     throw new InvalidOperationException("Bitte die Regelverletzungen beheben oder „Trotz Regelverletzung speichern“ ankreuzen.");
                 var text = reason.Text ?? "";
@@ -538,6 +608,8 @@ public sealed partial class TeacherWindow
         $"Die Kurswahl von {studentName} enthält ungespeicherte Änderungen.",
         "Speichern legt einen neuen Stand mit der eingegebenen Begründung an. Verwerfen nimmt die Änderungen zurück.", allowSave: true);
 
+    private static string ClearedBy(HintClearance clearance) => $"geklärt am {clearance.At.LocalDateTime:dd.MM.yyyy} von {clearance.Actor}: {clearance.Reason}";
+
     private string FilterDescription()
     {
         var parts = new List<string>();
@@ -545,7 +617,7 @@ public sealed partial class TeacherWindow
         if (choiceFilter.State != ChoiceStateFilter.All) parts.Add(choiceFilter.State switch
         {
             ChoiceStateFilter.WithoutChoice => "ohne Wahl", ChoiceStateFilter.Incomplete => "unvollständige Kurswahl", ChoiceStateFilter.Violation => "Regelverletzung",
-            ChoiceStateFilter.NeedsReview => "zu prüfen", ChoiceStateFilter.Valid => "formal gültig", ChoiceStateFilter.ReselectionOpen => "Nachwahl offen", _ => "Feststellungsprüfung nötig"
+            ChoiceStateFilter.NeedsReview => "zu prüfen", ChoiceStateFilter.Valid => "formal gültig", ChoiceStateFilter.ReselectionOpen => "Nachwahl offen", ChoiceStateFilter.HintsCleared => "mit geklärten Hinweisen", _ => "Feststellungsprüfung nötig"
         });
         if (choiceFilter.OfferId is { } o && session!.Catalog.Offers.FirstOrDefault(x => x.Id == o) is { } offer) parts.Add(ChoiceOverview.OfferTitle(session.Catalog, offer));
         if (choiceFilter.Semester is { } h) parts.Add("HJ " + h);

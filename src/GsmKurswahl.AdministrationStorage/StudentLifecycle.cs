@@ -48,7 +48,7 @@ public sealed partial class SqliteAdministrationStore
     public ImmutableArray<StudentDeletion> Deletions() => Read<StudentDeletion>("SELECT body FROM deletions ORDER BY seq");
 
     /// <summary>
-    /// Deliberately removes one person from this year's protected stock: master data, choice history, follow-ups,
+    /// Deliberately removes one person from this year's protected stock: master data, choice history, follow-ups, settled hints,
     /// profiles, delivery reports, archived files and program deliveries; stored planning
     /// snapshots are rewritten without the person. Only a person-free log entry remains. Pupil folders are not touched.
     /// </summary>
@@ -59,10 +59,11 @@ public sealed partial class SqliteAdministrationStore
         var record = Students().SingleOrDefault(s => s.Student.ExternalStudentId == studentId)
             ?? throw new InvalidOperationException("Person nicht (mehr) vorhanden.");
         if (record.Student.Id != expectedInternalId) throw new InvalidOperationException("Stammdaten geändert; Ansicht erneuern.");
-        foreach (var table in Tables) Execute($"DROP TRIGGER IF EXISTS {table}_no_update; DROP TRIGGER IF EXISTS {table}_no_delete;");
+        foreach (var table in ExistingTables) Execute($"DROP TRIGGER IF EXISTS {table}_no_update; DROP TRIGGER IF EXISTS {table}_no_delete;");
         var removed = 0;
         foreach (var (table, column) in new[] { ("students", "id"), ("revisions", "student"), ("reselections", "student"), ("profiles", "student"),
-            ("distributions", "student"), ("collected_files", "student"), ("program_deliveries", "student") })
+            ("distributions", "student"), ("collected_files", "student"), ("program_deliveries", "student"), (ClearanceTable, "student") }
+            .Where(t => ExistingTables.Contains(t.Item1)))
         {
             using var command = Command($"DELETE FROM {table} WHERE {column}=$p0", studentId);
             removed += command.ExecuteNonQuery();

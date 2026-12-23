@@ -4,7 +4,7 @@ using GsmKurswahl.Rules;
 
 namespace GsmKurswahl.Application;
 
-public enum ChoiceStateFilter { All, WithoutChoice, Incomplete, Violation, NeedsReview, Valid, ReselectionOpen, AssessmentNeeded }
+public enum ChoiceStateFilter { All, WithoutChoice, Incomplete, Violation, NeedsReview, Valid, ReselectionOpen, AssessmentNeeded, HintsCleared }
 
 // Filter of the teacher's choice overview. OfferId narrows to pupils attending that offer (optionally in one semester).
 public sealed record ChoiceFilter(string Text = "", string? ClassName = null, ChoiceStateFilter State = ChoiceStateFilter.All,
@@ -49,6 +49,7 @@ public static class ChoiceOverview
             ChoiceStateFilter.Valid => state.Validation?.Status == ReviewStatus.Valid,
             ChoiceStateFilter.ReselectionOpen => state.RequiresReselection,
             ChoiceStateFilter.AssessmentNeeded => ReligionCases.For(state)?.AssessmentSubject is not null,
+            ChoiceStateFilter.HintsCleared => !state.ClearedHints.IsEmpty,
             _ => true
         };
     })];
