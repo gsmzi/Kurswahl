@@ -241,3 +241,9 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 - Umgesetzt nach Nutzerauftrag: Gelbe Hinweise lassen sich mit Begründung als geklärt markieren (siehe `LEHRERVERWALTUNG.md`). Anlass: Sportbefreiung, Wochenstunden und Religionswechsel blieben auch nach der Klärung dauerhaft gelb.
 - Bewusst ausgenommen: Regelverletzungen und Hinweise, die nur auf einer fehlenden Angabe beruhen.
 - Offen (Schule): Soll ein Wechsel gegenüber Klasse 10 ohne geplante mündliche Prüfung in diesem Fach überhaupt noch gelb werden? Derzeit ja; er lässt sich jetzt abhaken.
+
+## Schutz vor Datenverlust (23.12.2026)
+
+- Umgesetzt: fünf bei der Prüfung gefundene Lücken (siehe `LEHRERVERWALTUNG.md` und `TESTPROTOKOLL.md`).
+- Offen (Vorschlag): Es gibt keine regelmäßige automatische Sicherung des Lehrerbestands. Automatisch gesichert wird nur vor dem Übernehmen einer Transportdatei. Geht `verwaltung.db` auf dem Server verloren, helfen nur eine von Hand gespeicherte Sicherung oder die Serversicherung der Schule. Eine tägliche Sicherung beim Öffnen wäre klein (rund 0,15 MB bei 80 Personen) und würde vom vorhandenen Ausdünnen mit erfasst.
+- Offen (Schule): Wird `\\vrwapp01\GSM-Kurswahl\daten` von der Serversicherung erfasst?

@@ -1439,3 +1439,18 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
 - Paketprüfung `scripts/Test-Testpaket.ps1` am entpackten ZIP im ersten Lauf bestanden, danach nach `Kurswahl-Testversion\2026-12-23_07-29` kopiert (GSM03, Profil `zi`): 488 Dateien, alle SHA-256-Prüfsummen gleich dem Bauordner, keine Schulvorgaben oder Daten.
 - Vorversion `2026-12-23_07-10` bleibt stehen. `2026-12-05_16-54` enthielt nur Paketdateien und wurde in den Papierkorb verschoben.
 - **Nicht geprüft:** Installation auf `vrwapp01`, Umstellung eines echten Bestands auf Datenbankformat 2, Bedienung des Testpakets von Hand.
+
+## 23.12.2026 – Gezielte Suche nach Datenverlust
+
+- Anlass: Nutzerauftrag, das Programm auf Fehler zu prüfen, durch die Daten verloren gehen. Vorgehen: Code von Speichern, Einsammeln, Räumen, Verteilen, Netzwechsel und Sicherungen gelesen, jeden Verdacht mit synthetischen Daten am unveränderten Programm nachgestellt, erst danach geändert.
+- **Bestätigt und behoben (vorher nachgestellt, jetzt mit Test):**
+  1. Eine ältere Transportdatei ersetzte einen neueren Bestand ohne Warnung (der alte Stand lag nur noch in der Sicherung). Jetzt Vergleich, Warnung und eigener Haken.
+  2. Wer nach dem Räumen einzeln neue Dateien bekam, wählte ins Leere: Die neue Wahl wurde weder übernommen noch gemeldet. Jetzt zählt die Person wieder als wählend; Reste in geräumten Ordnern erscheinen als Konflikt.
+  3. Fehlte `aktuell.json` nach einem Abbruch mitten im Ersetzen, begann das Schülerprogramm leer, obwohl die Sicherung daneben lag, und die neue Fassung wurde verworfen. Jetzt wird das Ersetzen beendet bzw. die Sicherung mit Hinweis geladen; geräumt wird ein solcher Ordner erst, wenn die Sicherung im Bestand ist.
+  4. Das am selben Tag eingebaute Ausdünnen der Sicherungen konnte nach einer Verwechslung (1.) die einzige Sicherung mit der verlorenen Arbeit löschen. Jetzt bleibt jede Sicherung, die etwas enthält, das im Bestand fehlt.
+  5. Fehlte `workspace.json`, sah das Programm wie neu aus, obwohl Datenbank und Sicherung da waren. Jetzt Hinweis und Wiederherstellung ohne Überschreiben.
+- **Abbruchprobe:** Schreibender Prozess 60-mal hart beendet, je Fassung: vorher 569, nachher 628 bestätigte Speicherungen in Lehrerdatenbank und Schülerdatei. Verloren 0, beschädigt 0, fehlende Dateien 0. Es bleiben gelegentlich unbestätigte Zwischendateien (`*.tmp`) liegen.
+- **Netzwechsel mit geklärten Hinweisen** durchgespielt: Format 1 → Transport → Klärung (Format 2) → Rückweg in einen Format-1-Bestand; die Sicherung davor lässt sich wieder öffnen.
+- Neue Tests: `DataLossTests` (7), `BackupWithWorkThatTheStockLostIsNeverThinned`, vier Oberflächentests in `TeacherGuidanceTests`. Zwei Fehlschläge unterwegs lagen an den Tests selbst (wechselnde Dokument-ID, falsche Seite geöffnet).
+- `scripts/Test.ps1 -LockedMode` auf GSM03 (Windows): Release-Build 0 Warnungen, 0 Fehler, **558 von 558 Tests bestanden** (Domain 8, Rules 120, Application 81, ImportExport 46, Storage 184, StudentApp 119), Update-Tests bestanden, Schemaprüfung lokal ausgelassen (PowerShell 7 fehlt).
+- **Nicht geprüft:** echter Netzabbruch auf M:/U:/`vrwapp01`, volle Festplatte, Stromausfall des Servers. Der Abbruch mitten im Ersetzen ist nachgebildet, nicht real herbeigeführt.
