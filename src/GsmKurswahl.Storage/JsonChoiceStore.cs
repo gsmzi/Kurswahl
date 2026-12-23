@@ -18,8 +18,17 @@ public sealed class AtomicFileCommitter : IFileCommitter
             try
             {
                 // A first save must remain create-only, even on a retry.
-                if (exists) File.Replace(temporaryPath, targetPath, targetPath + ".bak");
-                else File.Move(temporaryPath, targetPath, overwrite: false);
+                // Windows replaces in two steps (target -> .bak, new file -> target). If the network drops in between, the
+                // target is missing: finish the second step instead of giving up and losing the new file.
+                if (!exists || !File.Exists(targetPath) && File.Exists(temporaryPath)) File.Move(temporaryPath, targetPath, overwrite: false);
+                else
+                    try { File.Replace(temporaryPath, targetPath, targetPath + ".bak"); }
+                    catch (UnauthorizedAccessException) when (File.Exists(temporaryPath) && File.Exists(targetPath))
+                    {
+                        // Shares that grant only "Modify" may refuse ReplaceFile (see AdministrationFile): backup copy, then one atomic rename.
+                        File.Copy(targetPath, targetPath + ".bak", overwrite: true);
+                        File.Move(temporaryPath, targetPath, overwrite: true);
+                    }
                 return;
             }
             catch (IOException) when (!exists && File.Exists(targetPath))
@@ -61,9 +70,16 @@ public sealed class JsonChoiceStore : IChoiceStore
 
     public async Task<StoredChoice?> LoadAsync(CancellationToken cancellationToken = default)
     {
+        if (await ReadStoredAsync(target, cancellationToken) is { } stored) return stored;
+        // Never call it "nothing saved" while a backup of an earlier save lies beside it.
+        return await ReadStoredAsync(target + ".bak", cancellationToken) is { } backup ? backup with { FromBackup = true } : null;
+    }
+
+    private async Task<StoredChoice?> ReadStoredAsync(string file, CancellationToken cancellationToken)
+    {
         try
         {
-            var bytes = await ReadBoundedAsync(target, cancellationToken);
+            var bytes = await ReadBoundedAsync(file, cancellationToken);
             var stored = JsonDocuments.SchemaVersionOf(bytes);
             return new(JsonDocuments.ReadChoice(bytes), Token(bytes))
             { UpgradedFromSchema = stored is { } v && v != SchemaVersions.Choice ? v : null };
@@ -84,7 +100,7 @@ public sealed class JsonChoiceStore : IChoiceStore
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         // All writers in this application cooperate through this exclusive lock. The file may remain after a crash.
         using var writeLock = new FileStream(target + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        var current = await LoadAsync(cancellationToken);
+        var current = await ReadStoredAsync(target, cancellationToken);
         if (current?.ContentToken != expectedToken)
             throw new ChoiceConflictException("Die Datei wurde zwischenzeitlich geändert. Neu laden; Entwurf vorher sichern.");
         if (current is not null && (current.Choice.DocumentId != choice.DocumentId || current.Choice.StudentId != choice.StudentId

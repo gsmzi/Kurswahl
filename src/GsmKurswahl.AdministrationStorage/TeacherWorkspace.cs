@@ -23,6 +23,17 @@ public sealed class TeacherWorkspace
         Document = bytes is null ? new(CurrentSchema, null, []) : Parse(bytes);
         token = Token(bytes);
     }
+    /// <summary>workspace.json is missing although this folder already holds a stock: never offer an empty start then.</summary>
+    public static bool IndexMissing(string root) => Directory.Exists(root) && !File.Exists(Path.Combine(root, "workspace.json"))
+        && (CanRestoreIndex(root) || Directory.EnumerateDirectories(root, "Abitur-*").Any(d => File.Exists(Path.Combine(d, "verwaltung.db"))));
+    public static bool CanRestoreIndex(string root) => File.Exists(Path.Combine(root, "workspace.json.bak"));
+    /// <summary>Copies the checked backup back; an existing file is never replaced.</summary>
+    public static void RestoreIndex(string root)
+    {
+        var target = Path.Combine(root, "workspace.json");
+        _ = Parse(File.ReadAllBytes(target + ".bak"));
+        File.Copy(target + ".bak", target, overwrite: false);
+    }
     // 3 (Version 1.0, 20.11.2026): clean baseline for workspace.json and the .gsm-transfer manifest. Development
     // formats before 1.0 (v1, v2) are rejected unchanged; they always referred to pre-1.0 databases.
     public const int CurrentSchema = 3;

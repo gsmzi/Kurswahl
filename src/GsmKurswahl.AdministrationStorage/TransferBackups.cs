@@ -7,8 +7,9 @@ public sealed record TransferBackupSummary(int Count, long Bytes);
 
 /// <summary>
 /// The automatic backups written before a year is replaced by a transfer file. All of the last 30 days stay, older ones
-/// are thinned to the newest readable one per month and graduation year. Only files with the automatic name are touched:
-/// whatever somebody saved here on purpose is never deleted.
+/// are thinned to the newest readable one per month. A backup goes only if the open stock contains everything it holds;
+/// if a wrong file once replaced the stock, the backup with the lost work therefore stays. Only files with the automatic
+/// name are touched: whatever somebody saved here on purpose is never deleted.
 /// </summary>
 public static partial class TransferBackups
 {
@@ -31,11 +32,11 @@ public static partial class TransferBackups
         return new(files.Length, files.Sum(f => f.Length));
     }
 
-    /// <summary>Returns the number of deleted backups. Files that cannot be read or deleted right now simply stay.</summary>
-    public static int Thin(string workspaceRoot, DateTime now)
+    /// <summary>Thins the backups of the open year; returns the number of deleted ones. Files that cannot be read or deleted right now simply stay.</summary>
+    public static int Thin(string workspaceRoot, DateTime now, SqliteAdministrationStore stock, int graduationYear)
     {
         var deleted = 0;
-        var months = Find(workspaceRoot).Where(b => b.At < now.AddDays(-KeepAllDays)).GroupBy(b => (b.Year, Month: b.At.ToString("yyyyMM", CultureInfo.InvariantCulture)));
+        var months = Find(workspaceRoot).Where(b => b.Year == graduationYear && b.At < now.AddDays(-KeepAllDays)).GroupBy(b => (b.Year, Month: b.At.ToString("yyyyMM", CultureInfo.InvariantCulture)));
         foreach (var month in months)
         {
             var newestFirst = month.OrderByDescending(b => b.At).ThenBy(b => b.Path, StringComparer.Ordinal).ToArray();
@@ -43,8 +44,12 @@ public static partial class TransferBackups
             // Nothing goes before another backup of the same month has proved readable.
             if (newestFirst.FirstOrDefault(Readable) is not { } keep) continue;
             foreach (var old in newestFirst.Where(b => b != keep))
-                try { File.Delete(old.Path); deleted++; }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                try
+                {
+                    if (Readable(old) && !WorkspaceTransfer.OnlyInFile(old.Path, stock).IsEmpty) continue;
+                    File.Delete(old.Path); deleted++;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or Microsoft.Data.Sqlite.SqliteException) { }
         }
         return deleted;
     }

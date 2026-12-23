@@ -93,6 +93,11 @@ public sealed partial class TeacherWindow
         {
             var root = explicitWorkspaceRoot ?? new TeacherWorkspaceLocation(TeacherWorkspace.DefaultRoot).Load();
             workspace = new TeacherWorkspace(root);
+            if (TeacherWorkspace.IndexMissing(root))
+            {
+                ShowStartupError(new FileNotFoundException("Die Jahrgangsverwaltung (workspace.json) fehlt in diesem Ordner. Ihre Daten liegen aber noch da: " + root), indexRoot: root);
+                return;
+            }
             if (workspace.Active is null && transferPackageDirectory is not null)
             {
                 if (PedagogicalTransferPackage.FindSingleTransferFile(transferPackageDirectory) is { } transferFile)
@@ -108,7 +113,7 @@ public sealed partial class TeacherWindow
         }
         catch (Exception ex) { ShowStartupError(ex); }
     }
-    private void ShowStartupError(Exception ex)
+    private void ShowStartupError(Exception ex, string? indexRoot = null)
     {
         store?.Dispose(); store = null; session = null;
         workflowProgress.Children.Clear();
@@ -120,6 +125,12 @@ public sealed partial class TeacherWindow
         if (transferPackageDirectory is not null)
             panel.Children.Add(Text("Hinweis für das pädagogische Netz: Entpacken Sie das ZIP-Paket vollständig in einen eigenen Ordner im persönlichen Laufwerk (U:) (nicht direkt im ZIP öffnen). Lokale Ordner der Stationen werden durch die Selbstheilung zurückgesetzt."));
         var actions = new WrapPanel { Orientation = Orientation.Horizontal };
+        if (indexRoot is not null && TeacherWorkspace.CanRestoreIndex(indexRoot))
+        {
+            panel.Children.Add(Text("Daneben liegt die letzte Sicherung der Jahrgangsverwaltung. Sie enthält die Liste der Jahrgänge und das Fachangebot, keine Kurswahlen. Beim Wiederherstellen wird nichts überschrieben."));
+            var restore = Primary(Button("Letzte Sicherung wiederherstellen und öffnen", () => { TeacherWorkspace.RestoreIndex(indexRoot); LoadWorkspace(); }));
+            restore.Name = "RestoreIndex"; restore.Margin = new Thickness(0, 0, 8, 6); actions.Children.Add(restore);
+        }
         var retry = Primary(Button("Erneut versuchen", LoadWorkspace)); retry.Margin = new Thickness(0, 0, 8, 6);
         actions.Children.Add(retry);
         actions.Children.Add(Button("Speicherort und Einstellungen", ShowSettings));
@@ -164,7 +175,7 @@ public sealed partial class TeacherWindow
         heading.Text = "Abitur " + year.Catalog.GraduationYear;
         // Only here: the current database has just been opened and checked, so the old backups are no longer the only copy.
         var thinned = 0;
-        try { thinned = TransferBackups.Thin(workspace.Root, DateTime.Now); }
+        try { thinned = store is SqliteAdministrationStore stock ? TransferBackups.Thin(workspace.Root, DateTime.Now, stock, year.Catalog.GraduationYear) : 0; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // housekeeping must not block the start
         SetStatus("Aktueller Stand geladen. Bestätigte Änderungen werden automatisch gespeichert."
             + (thinned == 0 ? "" : $" {(thinned == 1 ? "Eine ältere automatische Sicherung wurde" : thinned + " ältere automatische Sicherungen wurden")} entfernt; je Monat bleibt die letzte."), FeedbackKind.Info);

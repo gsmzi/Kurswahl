@@ -486,7 +486,7 @@ public sealed partial class TeacherWindow
         }
     }
     public static bool FinallyCollected(IAdministrationStore store, string studentId) =>
-        store is SqliteAdministrationStore sql && !sql.CollectedFiles(studentId).IsEmpty;
+        store is SqliteAdministrationStore sql && sql.CollectedStudentIds().Contains(studentId);
     private async Task CollectAutomatically()
     {
         if (collecting || session is null || store is null) return;
@@ -495,19 +495,24 @@ public sealed partial class TeacherWindow
         try
         {
             var pending = ImmutableArray.CreateBuilder<CollectionPreview>(); var messages = new List<string>(); var count = 0;
+            var cleared = (activeStore as SqliteAdministrationStore)?.CollectedStudentIds() ?? new HashSet<string>();
             foreach (var record in activeStore.Students().Where(r => r.MappingConfirmed && r.Student.GraduationYear == activeSession.Catalog.GraduationYear))
             {
                 try
                 {
                     // Nutzerentscheidung 11.11.2026: after the final collection everything happens in the teacher program.
-                    if (FinallyCollected(activeStore, record.Student.ExternalStudentId)) continue;
+                    // Normally the folder is gone then. If a choice lies there all the same, it is shown for a decision, never ignored.
+                    var final = cleared.Contains(record.Student.ExternalStudentId);
                     var data = StudentFolderLayout.Data(record.HomeDirectory);
                     var path = Path.Combine(data, "aktuell.json");
-                    var loaded = await Task.Run(async () => await new JsonChoiceStore(path, data).LoadAsync());
+                    var loaded = await Task.Run(async () => final && !Directory.Exists(data) ? null : await new JsonChoiceStore(path, data).LoadAsync());
                     if (session != activeSession || store != activeStore) return;
                     if (loaded is null) continue;
+                    if (loaded.FromBackup) messages.Add(record.Student.DisplayName + ": Die Wahldatei fehlt, nur ihre Sicherung ist da. Bitte die Person das Schülerprogramm noch einmal öffnen und speichern lassen.");
                     var preview = activeSession.Preview(loaded.Choice, record.Student.ExternalStudentId, new(path, loaded.ContentToken, "m3-choice-v1", DateTimeOffset.UtcNow, record.WindowsUsername));
                     if (preview.Duplicate) continue;
+                    if (final && preview.Conflict.Length == 0)
+                        preview = preview with { Conflict = "Geänderte Wahl nach dem abschließenden Einsammeln. Nur nach bewusster Entscheidung übernehmen." };
                     if (preview.Conflict.Length > 0)
                     {
                         if (!dismissedConflicts.Contains(record.Student.ExternalStudentId + ":" + loaded.ContentToken))

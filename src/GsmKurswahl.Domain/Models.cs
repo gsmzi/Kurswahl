@@ -122,6 +122,8 @@ public sealed record StoredChoice(CourseChoice Choice, string ContentToken)
 {
     // Set when the file uses an older schema and was converted in memory; the file itself is unchanged.
     public int? UpgradedFromSchema { get; init; }
+    // Set when the choice file itself is gone and only its backup (.bak) was found. The backup is one save behind at most.
+    public bool FromBackup { get; init; }
 }
 public interface IChoiceStore
 {

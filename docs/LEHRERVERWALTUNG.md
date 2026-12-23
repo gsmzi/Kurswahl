@@ -206,6 +206,7 @@ Bevor eine Transportdatei einen vorhandenen Jahrgang ersetzt, legt das Programm 
 
 - Alle Sicherungen der letzten 30 Tage bleiben, danach je Abiturjahrgang und Monat nur die letzte.
 - Gelöscht wird erst, wenn der aktuelle Bestand geöffnet ist und die verbleibende Sicherung des Monats nachweislich lesbar ist. Ist keine lesbar, bleibt alles liegen.
+- Eine Sicherung bleibt immer, wenn sie etwas enthält, das im aktuellen Bestand fehlt (z. B. nach dem versehentlichen Übernehmen einer alten Datei). Bewusst gelöschte Personen zählen dabei nicht.
 - Betroffen sind nur Dateien mit dem automatischen Namen `Abitur-<Jahr>-vor-Netzwechsel-<Zeit>-<Kennung>.gsm-transfer`. „Jahrgang sichern“ und andere selbst gespeicherte Dateien bleiben unberührt.
 - Anzahl und Größe stehen unter **Einstellungen → Netzwechsel & Sicherung**. Gemessen mit 80 synthetischen Personen: rund 0,15 MB je Sicherung.
 
@@ -217,3 +218,10 @@ Unter **Kurswahlen bearbeiten** steht bei jedem gelben Hinweis einer Person, wie
 - **Als geklärt markieren …** Für besprochene Sonderfälle, z. B. Sportersatz, Wochenstunden, Wechsel von Religion und Ethik. Eine kurze Begründung ist Pflicht. Der Hinweis zählt dann nicht mehr als offen und steht mit Datum, Bearbeiter und Begründung unter „Geklärte Hinweise“. Dort lässt er sich wieder öffnen.
 
 Eine Klärung gilt genau für den gespeicherten Stand. Ändern sich Wahl oder Vorbildung, geht der Hinweis wieder auf. Regelverletzungen lassen sich nicht abhaken. Übersicht, Filter und Kontrollbogen zählen nur noch offene Hinweise; der Filter „Mit geklärten Hinweisen“ zeigt die übrigen. Die Prüfregeln selbst sind unverändert, das Schülerprogramm ist nicht betroffen.
+
+## Schutz vor Datenverlust (Prüfung vom 23.12.2026)
+
+- **Ältere Transportdatei:** Vor dem Ersetzen vergleicht das Programm beide Stände. Fehlen in der Datei Änderungen des jetzigen Bestands, erscheint eine rote Warnung mit Anzahl und Datum; übernommen wird erst nach einem eigenen Haken.
+- **Neue Dateien nach dem Räumen:** Wer nach dem abschließenden Einsammeln einzeln neue Dateien bekommt, zählt wieder als wählend. Liegt in einem geräumten Ordner doch noch eine geänderte Wahl, erscheint sie als Konflikt zur Entscheidung und wird nicht mehr übergangen.
+- **Fehlende Wahldatei:** Bricht das Netz genau beim Ersetzen der Wahldatei ab, bringt das Schülerprogramm den Vorgang zu Ende. Ist nur noch die Sicherung `aktuell.json.bak` da, lädt es diese mit Hinweis. Auch das Lehrerprogramm liest sie und meldet die Person. Ein Ordner wird nicht geräumt, solange diese Sicherung nicht im Bestand ist.
+- **Fehlende Jahrgangsverwaltung:** Fehlt `workspace.json`, obwohl daneben Datenbank oder Sicherung liegen, bietet das Programm die Wiederherstellung an statt eines leeren Neuanfangs.

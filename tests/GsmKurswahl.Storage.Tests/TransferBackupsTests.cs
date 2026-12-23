@@ -1,4 +1,5 @@
 using GsmKurswahl.AdministrationStorage;
+using GsmKurswahl.Domain;
 using GsmKurswahl.Tests;
 
 namespace GsmKurswahl.Storage.Tests;
@@ -9,15 +10,17 @@ public sealed class TransferBackupsTests : IDisposable
     private static readonly DateTime Now = new(2027, 6, 15, 12, 0, 0);
     private readonly string root = Path.Combine(Path.GetTempPath(), "gsm-backups-" + Guid.NewGuid());
     private readonly string valid;
+    private readonly SqliteAdministrationStore stock;
+    private int Thin(int year = 2029) => TransferBackups.Thin(root, Now, stock, year);
 
     public TransferBackupsTests()
     {
         var workspace = new TeacherWorkspace(Path.Combine(root, "source")); workspace.Create(TestData.Catalog, "demo-beratung");
         valid = Path.Combine(root, "valid.gsm-transfer");
-        using var store = workspace.OpenActive(); WorkspaceTransfer.Export(workspace.Active!, store, valid);
+        stock = workspace.OpenActive(); WorkspaceTransfer.Export(workspace.Active!, stock, valid);
         Directory.CreateDirectory(TransferBackups.DirectoryOf(root));
     }
-    public void Dispose() => Directory.Delete(root, true);
+    public void Dispose() { stock.Dispose(); Directory.Delete(root, true); }
 
     private string Add(DateTime at, int year = 2029, bool readable = true)
     {
@@ -34,9 +37,9 @@ public sealed class TransferBackupsTests : IDisposable
         var march = Add(new(2027, 3, 28, 9, 0, 0)); Add(new(2027, 3, 5, 9, 0, 0)); Add(new(2027, 3, 28, 8, 59, 59));
         var april = Add(new(2027, 4, 2, 9, 0, 0));
         var lastYear = Add(new(2026, 3, 30, 9, 0, 0));
-        Assert.Equal(2, TransferBackups.Thin(root, Now));
+        Assert.Equal(2, Thin());
         Assert.Equal(new[] { march, april, lastYear }.Concat(recent).Order(StringComparer.Ordinal), Left());
-        Assert.Equal(0, TransferBackups.Thin(root, Now));
+        Assert.Equal(0, Thin());
         Assert.Equal(6, TransferBackups.Summary(root).Count);
         Assert.Equal(6 * new FileInfo(valid).Length, TransferBackups.Summary(root).Bytes);
     }
@@ -46,7 +49,7 @@ public sealed class TransferBackupsTests : IDisposable
     {
         Add(new(2027, 3, 28, 9, 0, 0), readable: false);
         var good = Add(new(2027, 3, 20, 9, 0, 0)); Add(new(2027, 3, 10, 9, 0, 0));
-        TransferBackups.Thin(root, Now);
+        Thin();
         Assert.Equal(good, Assert.Single(Left()));
     }
 
@@ -55,7 +58,7 @@ public sealed class TransferBackupsTests : IDisposable
     {
         Add(new(2027, 3, 28, 9, 0, 0), readable: false); Add(new(2027, 3, 20, 9, 0, 0), readable: false);
         Add(new(2027, 3, 20, 9, 0, 0), year: 2030); Add(new(2027, 3, 10, 9, 0, 0), year: 2030); // content belongs to 2029
-        Assert.Equal(0, TransferBackups.Thin(root, Now));
+        Assert.Equal(0, Thin()); Assert.Equal(0, Thin(2030));
         Assert.Equal(4, Left().Length);
     }
 
@@ -66,14 +69,30 @@ public sealed class TransferBackupsTests : IDisposable
         foreach (var name in new[] { "Abitur-2029-20270310-090000.gsm-transfer", "Abitur-2029-vor-Netzwechsel-20270310-090000-abcdef - Kopie.gsm-transfer", "Abitur-2029-vor-Netzwechsel-20271399-090000-abcdef.gsm-transfer", "Notiz.txt" })
             File.Copy(valid, Path.Combine(folder, name));
         Add(new(2027, 3, 28, 9, 0, 0));
-        Assert.Equal(0, TransferBackups.Thin(root, Now));
+        Assert.Equal(0, Thin());
         Assert.Equal(5, Left().Length); Assert.Equal(1, TransferBackups.Summary(root).Count);
+    }
+
+    [Fact]
+    public void BackupWithWorkThatTheStockLostIsNeverThinned()
+    {
+        // A later state was saved as backup because an old file replaced the stock by mistake.
+        var later = WorkspaceTransfer.Import(valid, Path.Combine(root, "later")); var only = TransferBackups.NewPath(root, 2029, new(2027, 3, 5, 9, 0, 0));
+        using (var store = later.OpenActive())
+        {
+            store.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-001", "Demo Eins", "10a", 2029, DepartureStatus.Active, PriorEducation.Unknown), "", "", false, 1, "demo-beratung", Now, null), null);
+            WorkspaceTransfer.Export(later.Active!, store, only);
+        }
+        var last = Add(new(2027, 3, 28, 9, 0, 0)); Add(new(2027, 3, 20, 9, 0, 0));
+        Assert.Equal(1, Thin());
+        Assert.Equal(new[] { only, last }.Order(StringComparer.Ordinal), Left());
+        Assert.Equal(1, WorkspaceTransfer.OnlyInFile(only, stock).MasterData); Assert.True(WorkspaceTransfer.MissingInFile(stock, only).IsEmpty);
     }
 
     [Fact]
     public void MissingFolderIsFine()
     {
         var empty = Path.Combine(root, "leer");
-        Assert.Equal(0, TransferBackups.Thin(empty, Now)); Assert.Equal(new TransferBackupSummary(0, 0), TransferBackups.Summary(empty));
+        Assert.Equal(0, TransferBackups.Thin(empty, Now, stock, 2029)); Assert.Equal(new TransferBackupSummary(0, 0), TransferBackups.Summary(empty));
     }
 }

@@ -507,11 +507,13 @@ public sealed class StudentSession
         try
         {
             var loaded = await store.LoadAsync(cancellationToken);
-            if (loaded is null)
+            if (loaded is null || loaded.FromBackup && (contentToken is not null || IsDirty))
             {
                 if (contentToken is not null || IsDirty)
                 {
                     // Keep the open draft. Without a token the next save may only create the file, never replace one.
+                    // The revision goes on counting, otherwise the collected older state would look newer.
+                    if (contentToken is not null) Choice = Choice with { Revision = Choice.Revision + 1 };
                     contentToken = null;
                     IsDirty = true;
                     Message = "Gespeicherte Datei nicht gefunden. Deine Wahl bleibt geöffnet und wird beim nächsten Speichern neu angelegt.";
@@ -535,8 +537,16 @@ public sealed class StudentSession
                 lfChangeSubject = null;
                 displacedBasics.Clear();
                 contentToken = loaded.ContentToken;
-                IsDirty = versionUpdated;
-                Message = upgraded
+                IsDirty = versionUpdated || loaded.FromBackup;
+                if (loaded.FromBackup)
+                {
+                    // The lost file was one revision ahead and may already be collected: the next save has to be newer than it.
+                    contentToken = null;
+                    Choice = Choice with { Revision = Choice.Revision + 2 };
+                }
+                Message = loaded.FromBackup
+                    ? "Deine Wahldatei fehlte. Die letzte Sicherung ist geladen: Bitte prüfe deine Wahl und klicke auf „Speichern“."
+                    : upgraded
                     ? $"Deine gespeicherte Wahl ist geladen (älteres Dateiformat, Version {loaded.UpgradedFromSchema}). Beim nächsten Speichern wird das aktuelle Format geschrieben; die bisherige Datei bleibt als Sicherung erhalten."
                     : versionUpdated
                     ? "Deine gespeicherte Wahl ist geladen. Seitdem wurden das Fachangebot oder die Prüfregeln geändert: Bitte prüfe deine Wahl und speichere sie."

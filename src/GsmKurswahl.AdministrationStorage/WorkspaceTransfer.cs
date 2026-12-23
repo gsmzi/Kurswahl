@@ -63,6 +63,26 @@ public static class WorkspaceTransfer
     }
     public static TransferManifest Inspect(string path) => Read(path).Manifest;
 
+    /// <summary>What the given stock contains and this transfer file does not, i.e. what replacing it by the file would take away.</summary>
+    public static StockGap MissingInFile(SqliteAdministrationStore stock, string path) => WithDatabase(path, file => stock.MissingIn(file));
+    /// <summary>The other way round: what only this file contains.</summary>
+    public static StockGap OnlyInFile(string path, SqliteAdministrationStore stock) => WithDatabase(path, file => file.MissingIn(stock));
+    private static T WithDatabase<T>(string path, Func<SqliteAdministrationStore, T> read)
+    {
+        var temporary = Path.Combine(Path.GetTempPath(), "gsm-transfer-compare-" + Guid.NewGuid() + ".db");
+        try
+        {
+            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)) output.Write(Read(path).Database);
+            using var store = new SqliteAdministrationStore(temporary);
+            return read(store);
+        }
+        finally
+        {
+            foreach (var candidate in new[] { temporary, temporary + ".lock", temporary + "-journal" })
+                if (File.Exists(candidate)) File.Delete(candidate);
+        }
+    }
+
     // Always import to a fresh folder. Old workspaces are preserved, never merged or overwritten.
     public static TeacherWorkspace Import(string path, string newRoot, TransferManifest? expected = null)
     {

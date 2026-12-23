@@ -42,7 +42,9 @@ public static class StudentFolderCleanup
                     if (new FileInfo(path).Length > MaximumBytes) return new(id, "nicht_eingesammelt", name + " ist ungewöhnlich groß; nichts entfernt.");
                     found.Add((path, File.ReadAllBytes(path)));
                 }
+                // Without the choice file its backup is all there is: it must be in the stock just the same.
                 var choice = found.FirstOrDefault(f => Path.GetFileName(f.Path) == "aktuell.json");
+                if (choice.Bytes is null) choice = found.FirstOrDefault(f => Path.GetFileName(f.Path) == "aktuell.json.bak");
                 if (choice.Bytes is not null)
                 {
                     var token = Token(choice.Bytes);

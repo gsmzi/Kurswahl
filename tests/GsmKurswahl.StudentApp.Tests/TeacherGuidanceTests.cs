@@ -156,6 +156,66 @@ public sealed class TeacherGuidanceTests
         Assert.DoesNotContain(s.All<Button>(), b => b.Content?.ToString() == "Zur Einrichtung");
     }
 
+    // Continues the choice in the folder like the pupil program, or starts a new one.
+    private static async Task Choose(string home, params string[] oral)
+    {
+        var path = Path.Combine(StudentFolderLayout.Data(home), "aktuell.json"); var store = new JsonChoiceStore(path); var before = await store.LoadAsync();
+        await store.SaveAsync(before is null ? TestData.Choice : before.Choice with { Revision = before.Choice.Revision + 1, PlannedOralSubjects = [.. oral] }, before?.ContentToken);
+    }
+
+    [AvaloniaFact]
+    public async Task ChoiceAfterANewDeliveryToAClearedPupilIsShownInsteadOfIgnored()
+    {
+        using var s = new Setup(DateOnly.FromDateTime(DateTime.Today).AddDays(-1));
+        s.Page("collection"); await s.Collect(); s.Named<CheckBox>("FinalCollectionConfirm").IsChecked = true; await s.Click("FinalCollection");
+        var store = (SqliteAdministrationStore)typeof(TeacherWindow).GetField("store", Hidden)!.GetValue(s.Window)!;
+        Assert.Contains("demo-001", store.CollectedStudentIds());
+        var record = store.Students().Single(r => r.Student.ExternalStudentId == "demo-001"); var service = new ProfileDistribution(store);
+        Assert.Equal("verteilt", service.Distribute(record, service.Issue(record), TestData.Catalog).Status);
+        await Choose(record.HomeDirectory); await s.Collect();
+        Assert.True(s.Named<Border>("CollectionConflictSection").IsVisible); Assert.Single(store.History("demo-001"));
+    }
+
+    [AvaloniaFact]
+    public async Task ChoiceLeftInAClearedFolderNeedsADecision()
+    {
+        using var s = new Setup(DateOnly.FromDateTime(DateTime.Today).AddDays(-1));
+        s.Page("collection"); await s.Collect();
+        var store = (SqliteAdministrationStore)typeof(TeacherWindow).GetField("store", Hidden)!.GetValue(s.Window)!;
+        // The pupil saved between archiving and removal: the changed file stayed in the folder.
+        store.ArchiveCollectedFiles([new(1, Guid.NewGuid(), "demo-001", DateTimeOffset.UtcNow, "demo-beratung", "aktuell.json", StudentFolderCleanup.Token([1]), [1])]);
+        await Choose(s.Home("demo-001"), "D"); await s.Collect();
+        Assert.True(s.Named<Border>("CollectionConflictSection").IsVisible); Assert.Single(store.History("demo-001"));
+    }
+
+    [AvaloniaFact]
+    public async Task OlderTransferFileIsNotTakenOverWithoutAnExplicitDecision()
+    {
+        using var s = new Setup(null); var file = Path.Combine(s.Root, "alt.gsm-transfer");
+        SqliteAdministrationStore Store() => (SqliteAdministrationStore)typeof(TeacherWindow).GetField("store", Hidden)!.GetValue(s.Window)!;
+        WorkspaceTransfer.Export(new TeacherWorkspace(s.Root).Active!, Store(), file);
+        void Preview() { typeof(TeacherWindow).GetMethod("ShowTransferPreview", Hidden)!.Invoke(s.Window, [file, null]); s.Window.UpdateLayout(); }
+        async Task TakeOver() { s.All<Button>().Single(b => b.Content?.ToString() == "Transportstand übernehmen und öffnen").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(50); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); s.Window.UpdateLayout(); }
+        Preview(); Assert.DoesNotContain(s.All<Border>(), b => b.Name == "TransferLossWarning");
+        s.Page("collection"); await s.Collect(); Assert.Single(Store().History("demo-001"));
+        Preview(); Assert.Contains(s.All<Border>(), b => b.Name == "TransferLossWarning");
+        await TakeOver(); Assert.Single(Store().History("demo-001"));
+        s.Named<CheckBox>("TransferReplaceAnyway").IsChecked = true; await TakeOver();
+        Assert.Single(Directory.GetFiles(TransferBackups.DirectoryOf(s.Root)));
+    }
+
+    [AvaloniaFact]
+    public void MissingIndexNeverLooksLikeAnEmptyStart()
+    {
+        using var s = new Setup(null); s.Window.Close();
+        File.Move(Path.Combine(s.Root, "workspace.json"), Path.Combine(s.Root, "workspace.json.bak"), true);
+        var window = new TeacherWindow(s.Root); window.Show(); window.UpdateLayout();
+        IEnumerable<Button> Buttons() => window.GetLogicalDescendants().OfType<Button>();
+        Assert.DoesNotContain(Buttons(), b => b.Name == "CreateYear");
+        Buttons().Single(b => b.Name == "RestoreIndex").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); window.UpdateLayout();
+        Assert.Contains(Buttons(), b => b.Classes.Contains("nav") && b.Content?.ToString() == "Kursplanung"); window.Close();
+    }
+
     [AvaloniaFact]
     public void PupilLeafletWithDemoCatalogAndLongPathStaysOnOnePage()
     {

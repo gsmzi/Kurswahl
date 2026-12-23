@@ -24,14 +24,26 @@ public sealed partial class SqliteAdministrationStore
         if (rows.Any(r => r.SchemaVersion != 1)) throw new InvalidDataException("Unbekannte Archivversion.");
         return rows;
     }
-    /// <summary>IDs of all pupils whose folder was finally collected, without reading the archived files.</summary>
+    /// <summary>
+    /// IDs of all pupils whose folder was finally collected, without reading the archived files. Whoever got new files
+    /// afterwards can choose again and no longer counts as collected.
+    /// </summary>
     public IReadOnlySet<string> CollectedStudentIds()
     {
-        using var command = Command("SELECT DISTINCT student FROM collected_files");
-        using var reader = command.ExecuteReader();
-        var ids = new HashSet<string>(StringComparer.Ordinal);
-        while (reader.Read()) ids.Add(reader.GetString(0));
-        return ids;
+        Dictionary<string, DateTimeOffset> Latest(string sql)
+        {
+            using var command = Command(sql); using var reader = command.ExecuteReader();
+            var latest = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+            while (reader.Read())
+            {
+                var at = DateTimeOffset.Parse(reader.GetString(1), System.Globalization.CultureInfo.InvariantCulture);
+                if (!latest.TryGetValue(reader.GetString(0), out var known) || at > known) latest[reader.GetString(0)] = at;
+            }
+            return latest;
+        }
+        var delivered = Latest("SELECT student, json_extract(body,'$.at') FROM distributions WHERE json_extract(body,'$.status')='verteilt'");
+        return Latest("SELECT student, json_extract(body,'$.at') FROM collected_files")
+            .Where(c => !delivered.TryGetValue(c.Key, out var again) || again <= c.Value).Select(c => c.Key).ToHashSet(StringComparer.Ordinal);
     }
     public void RecordProgramDelivery(ProgramDelivery delivery)
     {

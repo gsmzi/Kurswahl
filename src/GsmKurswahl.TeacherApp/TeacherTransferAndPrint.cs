@@ -137,6 +137,14 @@ public sealed partial class TeacherWindow
         ShowTransferPreview(path, null);
     }
 
+    private StockGap? ReplacedStockGap(string path, int graduationYear)
+    {
+        if (workspace?.Document.Years.FirstOrDefault(y => y.Catalog.GraduationYear == graduationYear) is not { } replaced || !File.Exists(replaced.DatabasePath)) return null;
+        if (store is SqliteAdministrationStore open && workspace.Active?.Catalog.GraduationYear == graduationYear) return WorkspaceTransfer.MissingInFile(open, path);
+        using var other = new SqliteAdministrationStore(replaced.DatabasePath);
+        return WorkspaceTransfer.MissingInFile(other, path);
+    }
+
     private void ShowTransferPreview(string path, string? targetWorkspaceRoot)
     {
         var manifest = WorkspaceTransfer.Inspect(path);
@@ -155,8 +163,22 @@ public sealed partial class TeacherWindow
             : workspace is not null
                 ? $"Dieser Stand wird für Abitur {manifest.Year.Catalog.GraduationYear} direkt in die aktuelle Arbeitsmappe übernommen. Alle übrigen Abiturjahrgänge bleiben unverändert erhalten. Ein bereits vorhandener Stand dieses Jahrgangs wird zuvor automatisch als .gsm-transfer im Unterordner „Sicherungen“ gesichert."
                 : "Dieser Stand wird als neuer lokaler Verwaltungsbestand geöffnet. Der bisherige Bestand bleibt erhalten."));
+        // A wrong or older file is the easiest way to lose work: compare before anything is replaced.
+        CheckBox? replaceAnyway = null;
+        if (targetWorkspaceRoot is null && ReplacedStockGap(path, manifest.Year.Catalog.GraduationYear) is { IsEmpty: false } gap)
+        {
+            var parts = new[] { (gap.Choices, "Kurswahlen"), (gap.MasterData, "Stammdaten"), (gap.Other, "Nachwahl, Klärungen, Planung und Archiv") }.Where(x => x.Item1 > 0).Select(x => $"{x.Item2}: {x.Item1}");
+            replaceAnyway = new CheckBox { Name = "TransferReplaceAnyway", Content = "Trotzdem ersetzen; ich weiß, dass diese Änderungen danach nur noch in der Sicherung stehen" };
+            var warning = new StackPanel { Spacing = 8 };
+            warning.Children.Add(new TextBlock { Text = "Achtung: Ihr jetziger Stand enthält Änderungen, die in dieser Datei fehlen", FontWeight = FontWeight.SemiBold, Foreground = Red, TextWrapping = TextWrapping.Wrap });
+            warning.Children.Add(Text("Fehlende Änderungen – " + string.Join(" · ", parts) + (gap.LatestChoice is { } latest ? $". Letzte Kurswahl-Änderung: {latest.LocalDateTime:dd.MM.yyyy, HH:mm} Uhr." : ".")
+                + " Vielleicht ist es eine ältere Datei, oder in diesem Netz wurde inzwischen weitergearbeitet. Prüfen Sie Datum und Datei, bevor Sie fortfahren."));
+            warning.Children.Add(replaceAnyway);
+            panel.Children.Add(new Border { Name = "TransferLossWarning", Background = RedSoft, BorderBrush = Red, BorderThickness = new Thickness(4, 1, 1, 1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 10), Child = warning });
+        }
         panel.Children.Add(Primary(Button("Transportstand übernehmen und öffnen", () =>
         {
+            if (replaceAnyway is { IsChecked: not true }) throw new InvalidOperationException("Ihr jetziger Stand enthält neuere Änderungen. Bitte erst die Warnung prüfen und das Häkchen setzen.");
             if (collecting) throw new InvalidOperationException("Einsammeln läuft noch. Bitte kurz warten.");
             if (targetWorkspaceRoot is null && workspace is not null)
             {
