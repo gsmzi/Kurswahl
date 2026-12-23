@@ -1400,3 +1400,18 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
 - Neue Tests: `TransferBackupsTests` (5), `OpeningTheYearThinsOldAutomaticBackupsAndSettingsExplainTheRule`, `SeminarCodeMeansTheOnlySeminarOfTheOffer`. Ein Fehlschlag unterwegs lag am Vergleich im Test selbst, nicht am Programm.
 - Abschlusslauf auf GSM03 (Windows): `scripts/Test.ps1 -LockedMode` erfolgreich, Release-Build 0 Warnungen, 0 Fehler. **536 von 536 Tests bestanden** (Domain 8, Rules 120, Application 81, ImportExport 46, Storage 169, StudentApp 112); Update-Tests bestanden. Schemaprüfung lokal ausgelassen (PowerShell 7 fehlt), sie läuft bei GitHub. Einstellungsseite headless gerendert und angesehen.
 - **Nicht geprüft:** Ausdünnen auf dem Server-Laufwerk, ASV-Abgleich mit echten ASV-IDs. Kein neues Programmpaket gebaut.
+
+## 23.12.2026 – Updatepaket 1.0.32
+
+- Auf GSM03 mit `scripts/Publish-Release.ps1 -Ziel T:\Softwareupdates\GSM-Kurswahl` aus Commit `aff3a64` gebaut und signiert: `GSM-Kurswahl-1.0.32.zip` (93.542.224 Bytes, SHA-256 `3db550830c93a4f1762afb066cdf2babaa425ce7ae64618beff19ed0bb0e3f65`). Vorher lokal 536 von 536 Tests und alle Update-Tests bestanden; Schemaprüfung lokal ausgelassen. 489 Prüfsummen im Paket nachgerechnet, keine Abweichung.
+- **GitHub-Lauf zu diesem Stand fehlgeschlagen:** `OpeningTheYearThinsOldAutomaticBackupsAndSettingsExplainTheRule` erwartete „0,1 MB“, der englisch eingestellte Linux-Rechner zeigte „0.1 MB“. Lokal ohne deutsche Einstellung nachgestellt (rot), behoben in `0913cf3` (grün). Auf deutsch eingestellten Rechnern zeigt 1.0.32 bereits das Komma; das Paket wurde deshalb nicht neu gebaut.
+- **Nicht geprüft:** Installation auf `vrwapp01`.
+
+## 23.12.2026 – Testpaket 2026-12-23_07-10
+
+- Vorher `scripts/Test.ps1 -LockedMode` auf `0913cf3`: Release-Build 0 Warnungen, 0 Fehler, **536 von 536 Tests bestanden**, Update-Tests bestanden, Schemaprüfung lokal ausgelassen (PowerShell 7 fehlt).
+- `scripts/Publish-Testpaket.ps1`: `GSM-Kurswahl-Testpaket-2026-12-23-070931-4d485733.zip` (SHA-256 `c2256e5b21e2cc296caf72a5aa3f9a53a7102b7e091abe233debba81cad12837`), Programme 1.0.33+0913cf36.
+- **Paketprüfung zuerst zweimal fehlgeschlagen, beide Male am Prüfskript:** Windows PowerShell 5.1 verlor den Exitcode bereits beendeter Starts (nachgestellt, Handle wird jetzt gemerkt); danach überschritt der lange Name des Prüfordners 260 Zeichen (gekürzt). Dritter Lauf erfolgreich über die Programme des entpackten ZIP: parallele Erststarts, sechs Lehrerstände, sieben Schülerstände, gemeinsamer Durchlauf.
+- Bereitgestellt in `Kurswahl-Testversion\2026-12-23_07-10` (auf GSM03 im Profil `zi`): 488 Dateien, alle SHA-256-Prüfsummen gleich dem Bauordner. Die Kopie entstand versehentlich vor der bestandenen Paketprüfung; sie ist unverändert dieselbe Fassung. Keine Schulvorgaben, Datenbanken, Profile oder Wahlen enthalten.
+- Vorversion `2026-12-05_16-54` bleibt stehen. `2026-11-30_23-48` enthielt nur Paketdateien und keine Laufzeitdaten und wurde in den Papierkorb verschoben.
+- **Nicht geprüft:** Start auf einem Schulrechner; Fenster des Testpakets nicht von Hand bedient.

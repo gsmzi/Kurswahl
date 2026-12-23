@@ -3,7 +3,8 @@ param([Parameter(Mandatory = $true)][string]$PackageDirectory)
 $ErrorActionPreference = 'Stop'
 $package = (Resolve-Path -LiteralPath $PackageDirectory).Path
 $repo = Split-Path $PSScriptRoot -Parent
-$testRoot = Join-Path $repo ('artifacts\testpaket-check-' + [guid]::NewGuid().ToString('N'))
+# Short name: the pupils' files inside must stay below the 260 characters of Windows PowerShell 5.1.
+$testRoot = Join-Path $repo ('artifacts\testpaket-check-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $local = Join-Path $testRoot 'Lokaler Test (1) [Demo]'
 [IO.Directory]::CreateDirectory($local) | Out-Null
 $previousLocal = $env:LOCALAPPDATA
@@ -24,7 +25,10 @@ try {
     # Simultaneous first starts must complete one cache and produce separate fresh student runs.
     $arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $package '_system\Start-Teststand.ps1') + '" -Stage schueler-1-blanko -Mode schueler -PrepareOnly'
     $jobs = @(1..2 | ForEach-Object {
-        Start-Process powershell.exe -ArgumentList $arguments -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $testRoot "parallel-$_.txt") -RedirectStandardError (Join-Path $testRoot "parallel-$_.err")
+        $job = Start-Process powershell.exe -ArgumentList $arguments -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $testRoot "parallel-$_.txt") -RedirectStandardError (Join-Path $testRoot "parallel-$_.err")
+        # Without the cached handle Windows PowerShell loses the exit code of a process that ended before it is asked.
+        $null = $job.Handle
+        $job
     })
     foreach ($job in $jobs) { $job.WaitForExit(); $job.Refresh(); Check ($job.ExitCode -eq 0) 'Paralleler Erststart fehlgeschlagen.' }
     $runs = Runs 'schueler-1-blanko'
