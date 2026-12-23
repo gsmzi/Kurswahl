@@ -122,11 +122,79 @@ public sealed class TeacherGuidanceTests
         var keep = TransferBackups.NewPath(s.Root, 2029, old); var drop = TransferBackups.NewPath(s.Root, 2029, old.AddDays(-3));
         var store = (SqliteAdministrationStore)typeof(TeacherWindow).GetField("store", Hidden)!.GetValue(s.Window)!;
         WorkspaceTransfer.Export(workspace.Active!, store, keep); File.Copy(keep, drop);
+        File.Delete(TransferBackups.Find(s.Root).Single(b => b.Daily).Path); // the first opening of a new day
         typeof(TeacherWindow).GetMethod("OpenActiveYear", Hidden)!.Invoke(s.Window, null); s.Window.UpdateLayout();
         Assert.True(File.Exists(keep)); Assert.False(File.Exists(drop));
         Assert.Contains(s.All<TextBlock>(), t => t.Text?.Contains("Eine ältere automatische Sicherung wurde entfernt") == true);
         typeof(TeacherWindow).GetMethod("ShowSettings", Hidden)!.Invoke(s.Window, null); s.Window.UpdateLayout();
-        Assert.StartsWith("Automatische Sicherungen: 1 · zusammen 0,1 MB.", s.Named<TextBlock>("BackupSummary").Text);
+        Assert.StartsWith("Automatische Sicherungen: 2 · zusammen 0,1 MB.", s.Named<TextBlock>("BackupSummary").Text); // plus the one of today
+    }
+
+    [AvaloniaFact]
+    public async Task OpeningTheYearSavesItOncePerDayAndAnEarlierStateCanBeBroughtBack()
+    {
+        using var s = new Setup(null);
+        AutomaticBackup[] Daily() => [.. TransferBackups.Find(s.Root).Where(b => b.Daily)];
+        SqliteAdministrationStore Store() => (SqliteAdministrationStore)typeof(TeacherWindow).GetField("store", Hidden)!.GetValue(s.Window)!;
+        var today = Assert.Single(Daily()); Assert.Contains(s.All<TextBlock>(), t => t.Text?.Contains("Die Sicherung von heute ist angelegt.") == true);
+        s.Page("collection"); await s.Collect(); Assert.Single(Store().History("demo-001"));
+        typeof(TeacherWindow).GetMethod("OpenActiveYear", Hidden)!.Invoke(s.Window, null); s.Window.UpdateLayout(); Assert.Single(Daily());
+        typeof(TeacherWindow).GetMethod("ShowSettings", Hidden)!.Invoke(s.Window, null); s.Window.UpdateLayout();
+        s.Named<Expander>("BackupHistory").GetLogicalDescendants().OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); s.Window.UpdateLayout();
+        Assert.Contains(s.All<Border>(), b => b.Name == "TransferLossWarning"); // the choice came in after the backup
+        s.Named<CheckBox>("TransferReplaceAnyway").IsChecked = true; await Press(s.Window, "Diesen Stand zurückholen");
+        Assert.Empty(Store().History("demo-001")); Assert.Contains(s.All<TextBlock>(), t => t.Text?.StartsWith("Sicherung vom ") == true && t.Text.Contains("(0 Kurswahlen)"));
+        Assert.Equal([false, true], TransferBackups.Find(s.Root).Select(b => b.Daily).Order()); // the replaced state is a backup now, too
+        Assert.True(File.Exists(today.Path));
+        // Left open over night: the timer writes the backup of the new day.
+        void Tick(bool due) { if (due) typeof(TeacherWindow).GetField("nextBackupCheck", Hidden)!.SetValue(s.Window, default(DateTime)); typeof(TeacherWindow).GetMethod("CheckBackupWhileOpen", Hidden)!.Invoke(s.Window, null); }
+        File.Delete(today.Path); Tick(false); Assert.Empty(Daily()); Tick(true); Assert.Single(Daily());
+    }
+
+    private static async Task Press(TeacherWindow window, string label)
+    {
+        window.GetLogicalDescendants().OfType<Button>().First(b => b.Content?.ToString() == label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(50); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LostStockOffersTheLastBackupInPlainWords(bool damaged)
+    {
+        using var s = new Setup(null); s.Window.Close(); var database = new TeacherWorkspace(s.Root).Active!.DatabasePath;
+        if (damaged) File.WriteAllText(database, "synthetische kaputte Datei"); else File.Delete(database);
+        var window = new TeacherWindow(s.Root); window.Show(); window.UpdateLayout();
+        string[] Texts() => [.. window.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text ?? "")];
+        Assert.Contains(Texts(), t => t.StartsWith(damaged ? "Die Datei mit dem Lehrerbestand ist beschädigt" : "Die Datei mit dem Lehrerbestand fehlt"));
+        await Press(window, "Letzte Sicherung prüfen und öffnen"); await Press(window, "Abbrechen"); // back to the offer, not to an empty page
+        await Press(window, "Letzte Sicherung prüfen und öffnen"); await Press(window, "Diesen Stand zurückholen");
+        using (var store = OpenStore(window)) Assert.Equal(2, store.Students().Length);
+        Assert.Equal(damaged ? 1 : 0, Directory.GetFiles(TransferBackups.DirectoryOf(s.Root), "*-beschaedigt-*.db").Length); window.Close();
+    }
+    private static SqliteAdministrationStore OpenStore(TeacherWindow window) => (SqliteAdministrationStore)typeof(TeacherWindow).GetField("store", Hidden)!.GetValue(window)!;
+
+    [AvaloniaFact]
+    public void LostStockWithoutABackupAndStockInUseNeverOfferAReplacement()
+    {
+        using var s = new Setup(null);
+        var second = new TeacherWindow(s.Root); second.Show(); second.UpdateLayout(); // the first window still holds the stock
+        Assert.DoesNotContain(second.GetLogicalDescendants().OfType<Border>(), b => b.Name == "RestoreCard"); second.Close();
+        s.Window.Close(); Directory.Delete(TransferBackups.DirectoryOf(s.Root), true); File.Delete(new TeacherWorkspace(s.Root).Active!.DatabasePath);
+        var window = new TeacherWindow(s.Root); window.Show(); window.UpdateLayout();
+        Assert.Contains(window.GetLogicalDescendants().OfType<Border>(), b => b.Name == "RestoreCard"); Assert.DoesNotContain(window.GetLogicalDescendants().OfType<Button>(), b => b.Name == "RestoreBackup"); window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task FailedBackupStaysVisibleButTheYearOpens()
+    {
+        using var s = new Setup(null); s.Window.Close(); var folder = TransferBackups.DirectoryOf(s.Root);
+        Directory.Delete(folder, true); File.WriteAllText(folder, "Datei statt Ordner"); // writing a backup is impossible now
+        var window = new TeacherWindow(s.Root); window.Show(); window.UpdateLayout();
+        IEnumerable<Border> Problems() => window.GetLogicalDescendants().OfType<Border>().Where(b => b.Name == "BackupProblem");
+        Assert.Single(Problems()); Assert.Contains(window.GetLogicalDescendants().OfType<Button>(), b => b.Classes.Contains("nav") && b.Content?.ToString() == "Kursplanung");
+        File.Delete(folder); await Press(window, "Erneut sichern");
+        Assert.Empty(Problems()); Assert.Single(TransferBackups.Find(s.Root)); window.Close();
     }
 
     [AvaloniaFact]
@@ -201,7 +269,7 @@ public sealed class TeacherGuidanceTests
         Preview(); Assert.Contains(s.All<Border>(), b => b.Name == "TransferLossWarning");
         await TakeOver(); Assert.Single(Store().History("demo-001"));
         s.Named<CheckBox>("TransferReplaceAnyway").IsChecked = true; await TakeOver();
-        Assert.Single(Directory.GetFiles(TransferBackups.DirectoryOf(s.Root)));
+        Assert.Single(TransferBackups.Find(s.Root), b => !b.Daily);
     }
 
     [AvaloniaFact]

@@ -148,7 +148,10 @@ public static class WorkspaceTransfer
         if (workspace.Active?.Catalog.GraduationYear == existing.Catalog.GraduationYear)
             releaseOpenStore?.Invoke();
 
-        if (File.Exists(targetDb))
+        // A broken stock cannot be exported any more, and exactly then the backup is needed: keep the file as it is.
+        if (!File.Exists(targetDb) || SqliteAdministrationStore.IsDamaged(targetDb))
+            TransferBackups.KeepDamaged(workspace.Root, targetDb, existing.Catalog.GraduationYear, DateTime.Now);
+        else
         {
             Directory.CreateDirectory(TransferBackups.DirectoryOf(workspace.Root));
             var backupPath = TransferBackups.NewPath(workspace.Root, existing.Catalog.GraduationYear, DateTime.Now);
@@ -196,5 +199,27 @@ public sealed partial class SqliteAdministrationStore
         using (new FileStream(newPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
         using var target = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = newPath, Pooling = false }.ToString());
         target.Open(); db.BackupDatabase(target);
+        // The copy takes over damaged pages silently; a broken copy must never pass for a backup.
+        if (!Intact(target)) throw new InvalidDataException("Der Lehrerbestand ist beschädigt und lässt sich nicht sichern. Bitte nicht weiterarbeiten und die letzte Sicherung öffnen.");
+    }
+
+    /// <summary>The file itself is broken or empty, as opposed to locked, unreachable or written by another program version.</summary>
+    public static bool IsDamaged(string path)
+    {
+        // Not read-only: after a crash SQLite has to finish its own recovery from the journal before the file can be judged.
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString());
+        connection.Open();
+        return !Intact(connection);
+    }
+    private static bool Intact(SqliteConnection connection)
+    {
+        const int corrupt = 11, notADatabase = 26;
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT count(*) FROM sqlite_master"; if (Convert.ToInt64(command.ExecuteScalar()) == 0) return false;
+            command.CommandText = "PRAGMA integrity_check(1)"; return command.ExecuteScalar() as string == "ok";
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode is corrupt or notADatabase) { return false; }
     }
 }

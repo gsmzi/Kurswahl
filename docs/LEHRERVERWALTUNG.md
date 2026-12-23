@@ -142,7 +142,7 @@ Die nächste Aufgabe steht in der Übersicht vor den Kennzahlen, damit sie auch 
 - **Abgabetermin** (Fächer auswählen, seit 22.12.2026 auch auf der Einsammelseite, jederzeit änderbar): reiner Hinweis. Er wird mit der nächsten Verteilung in die Kopie `fachangebot.json` des Wahlordners geschrieben und im Schülerprogramm angezeigt; nach dem Termin erscheint ein Hinweis, gesperrt wird nichts. Der geschützte Katalog bleibt unverändert.
 - **Schülerprogramm mitverteilen** (optional, Fächer auswählen): vollständiger Pfad des veröffentlichten Schülerprogramms. Bei jeder Verteilung wird es nach `Kurswahl\Programm` kopiert; jede Datei wird mit Prüfsumme in der Lehrerdatenbank vermerkt. Daneben entsteht die Startdatei `Kurswahl\Kurswahl starten oder weiterführen.bat`, die das Programm mit `--wahlordner` auf `Kurswahl\Daten` startet; `appsettings.json` muss nicht angepasst werden. Fremde oder veränderte Dateien (auch eine veränderte Startdatei) werden nicht überschrieben (`Programm_abweichend`). Ob Programme aus Home-Ordnern starten dürfen (AppLocker/SmartScreen), ist im Schulnetz-Pilot zu prüfen.
 - **Abschließend einsammeln und Schülerordner räumen** (Kurswahlen einsammeln, ausdrückliche Bestätigung): liest zuerst alle neuen Wahlen ein. Ordner von Personen ohne Wahl bleiben seit 22.12.2026 stehen, bis sie mit einem eigenen Haken einbezogen werden; Personen im Auslandsjahr werden nicht mitgezählt. Je Person werden danach `aktuell.json`, `aktuell.json.bak`, `profil.json` und `fachangebot.json` byte-genau archiviert (`collected_files`); erst nach bestätigter Archivierung werden sie gelöscht, außerdem leere Sperrdateien, die unveränderten eigenen Programmdateien und die unveränderte Startdatei; danach werden die leeren Ordner `Daten` und `Kurswahl` entfernt. Nicht geräumt wird bei nicht eingesammelter Wahl oder offenem Konflikt (vorher übernehmen oder verwerfen), bei nicht erreichbarem Ordner oder fehlendem Schreibrecht. Eigene Dateien der Schüler bleiben liegen und werden gemeldet. Einmal archivierte und geräumte Personen werden beim späteren automatischen Einsammeln übersprungen; nachträgliche Änderungen erfolgen ausschließlich im Lehrerprogramm.
-- **Person löschen** (Personenbereich, Löschgrund und Bestätigung): entfernt die Person vollständig aus dem Lehrerbestand des Jahrgangs, einschließlich Wahlhistorie, Profile, Zustellberichte, Nachwahlvermerke, Archiv- und Programmeinträge sowie aus gespeicherten Planungsständen. Es bleibt nur ein Protokolleintrag ohne Name und Schüler-ID. Wahlordner werden nicht verändert. Zuvor erstellte Sicherungen (`.gsm-transfer`) enthalten die Person weiterhin und müssen gemäß Löschkonzept behandelt werden.
+- **Person löschen** (Personenbereich, Löschgrund und Bestätigung): entfernt die Person vollständig aus dem Lehrerbestand des Jahrgangs, einschließlich Wahlhistorie, Profile, Zustellberichte, Nachwahlvermerke, Archiv- und Programmeinträge sowie aus gespeicherten Planungsständen. Es bleibt nur ein Protokolleintrag ohne Name und Schüler-ID. Wahlordner werden nicht verändert. Zuvor erstellte Sicherungen (`.gsm-transfer`), auch die täglichen automatischen, enthalten die Person weiterhin und müssen gemäß Löschkonzept behandelt werden.
 
 ## Ordneraufbau im persönlichen Ordner (02.11.2026)
 
@@ -202,12 +202,23 @@ Der Ablauf soll ohne gesonderte Dokumentation verständlich sein. Die Hinweise s
 
 ## Automatische Sicherungen (Nutzerauftrag 23.12.2026)
 
-Bevor eine Transportdatei einen vorhandenen Jahrgang ersetzt, legt das Programm den bisherigen Stand unter `Sicherungen` im Verwaltungsverzeichnis ab. Beim Öffnen des Jahrgangs dünnt es diese Dateien aus (`TransferBackups`):
+Das Programm sichert den Jahrgang von selbst unter `Sicherungen` im Verwaltungsverzeichnis (`TransferBackups`):
+
+- **Täglich:** einmal an jedem Tag, an dem der Jahrgang geöffnet ist, meist direkt beim ersten Öffnen. Bleibt das Programm über Nacht offen, prüft es alle 30 Minuten, ob die Sicherung des neuen Tages fehlt. Ein Bestand ohne Personen wird nicht gesichert.
+- **Vor dem Ersetzen:** bevor eine Transportdatei oder eine ältere Sicherung den Jahrgang ersetzt.
+
+Jede Sicherung wird vor dem Ablegen geprüft (Prüfsumme und SQLite-Integritätsprüfung). Ein beschädigter Bestand wird nie als Sicherung gespeichert, sondern gemeldet. Klappt die Sicherung nicht, öffnet sich der Jahrgang trotzdem; Übersicht und Einstellungen zeigen den Grund und **Erneut sichern**.
+
+**Zurückholen:** Unter **Einstellungen → Netzwechsel & Sicherung → Früheren Stand … zurückholen** stehen alle automatischen Sicherungen des Jahrgangs mit Datum. **Ansehen …** zeigt zuerst, was durch das Zurückholen verloren ginge. Ist `verwaltung.db` beschädigt oder weg, bietet das Programm beim Öffnen die letzte lesbare Sicherung an. Die beschädigte Datei bleibt als `Abitur-<Jahr>-beschaedigt-<Zeit>-<Kennung>.db` unter `Sicherungen` liegen; auch ein übrig gebliebenes SQLite-Journal wandert dorthin, damit es nicht auf die zurückgeholte Datenbank angewendet wird. Ist der Bestand nur gesperrt, nicht erreichbar oder neuer als das Programm, wird nichts angeboten.
+
+**Grenze:** Verloren gehen kann, was seit der letzten Sicherung geändert wurde, also höchstens die Arbeit seit der Sicherung dieses Tages. Die Sicherungen liegen auf demselben Laufwerk wie der Bestand. Gegen den Ausfall des Laufwerks hilft nur eine Kopie an einem anderen Ort („Jahrgang sichern …“) oder die Serversicherung der Schule.
+
+Beim ersten Öffnen am Tag dünnt das Programm die Sicherungen aus:
 
 - Alle Sicherungen der letzten 30 Tage bleiben, danach je Abiturjahrgang und Monat nur die letzte.
 - Gelöscht wird erst, wenn der aktuelle Bestand geöffnet ist und die verbleibende Sicherung des Monats nachweislich lesbar ist. Ist keine lesbar, bleibt alles liegen.
 - Eine Sicherung bleibt immer, wenn sie etwas enthält, das im aktuellen Bestand fehlt (z. B. nach dem versehentlichen Übernehmen einer alten Datei). Bewusst gelöschte Personen zählen dabei nicht.
-- Betroffen sind nur Dateien mit dem automatischen Namen `Abitur-<Jahr>-vor-Netzwechsel-<Zeit>-<Kennung>.gsm-transfer`. „Jahrgang sichern“ und andere selbst gespeicherte Dateien bleiben unberührt.
+- Betroffen sind nur Dateien mit dem automatischen Namen `Abitur-<Jahr>-taeglich-<Zeit>-<Kennung>.gsm-transfer` oder `Abitur-<Jahr>-vor-Netzwechsel-<Zeit>-<Kennung>.gsm-transfer`. „Jahrgang sichern“ und andere selbst gespeicherte Dateien bleiben unberührt.
 - Anzahl und Größe stehen unter **Einstellungen → Netzwechsel & Sicherung**. Gemessen mit 80 synthetischen Personen: rund 0,15 MB je Sicherung.
 
 ## Gelbe Hinweise als geklärt markieren (Nutzerauftrag 23.12.2026)
@@ -224,4 +235,6 @@ Eine Klärung gilt genau für den gespeicherten Stand. Ändern sich Wahl oder Vo
 - **Ältere Transportdatei:** Vor dem Ersetzen vergleicht das Programm beide Stände. Fehlen in der Datei Änderungen des jetzigen Bestands, erscheint eine rote Warnung mit Anzahl und Datum; übernommen wird erst nach einem eigenen Haken.
 - **Neue Dateien nach dem Räumen:** Wer nach dem abschließenden Einsammeln einzeln neue Dateien bekommt, zählt wieder als wählend. Liegt in einem geräumten Ordner doch noch eine geänderte Wahl, erscheint sie als Konflikt zur Entscheidung und wird nicht mehr übergangen.
 - **Fehlende Wahldatei:** Bricht das Netz genau beim Ersetzen der Wahldatei ab, bringt das Schülerprogramm den Vorgang zu Ende. Ist nur noch die Sicherung `aktuell.json.bak` da, lädt es diese mit Hinweis. Auch das Lehrerprogramm liest sie und meldet die Person. Ein Ordner wird nicht geräumt, solange diese Sicherung nicht im Bestand ist.
+- **Austausch von Dateien:** Lehrer- und Schülerprogramm kopieren den alten Stand nach `.bak` und benennen die fertig geschriebene neue Datei in einem Schritt um. Bis 1.0.33 nutzten sie das Windows-Verfahren mit zwei Schritten; ein Abbruch genau dazwischen ließ die Datei ganz fehlen.
+- **Beschädigter oder fehlender Bestand:** Das Programm bietet beim Öffnen die letzte automatische Sicherung an (siehe „Automatische Sicherungen“).
 - **Fehlende Jahrgangsverwaltung:** Fehlt `workspace.json`, obwohl daneben Datenbank oder Sicherung liegen, bietet das Programm die Wiederherstellung an statt eines leeren Neuanfangs.

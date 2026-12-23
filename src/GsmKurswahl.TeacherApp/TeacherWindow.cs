@@ -105,6 +105,8 @@ public sealed partial class TeacherWindow : Window
             "Revision – jeder gespeicherte Stand einer Wahl. Nichts wird überschrieben; Wiederherstellen legt einen neuen Stand an."));
         panel.Children.Add(Help("Warum zwei Netze?",
             "Die Schülerliste und ASV liegen im Verwaltungsnetz, die Schülerordner im pädagogischen Netz. Keines der beiden Programme erreicht beides. Deshalb wandert der ganze Jahrgang einmal als Paket hinüber und nach dem Einsammeln als Transportdatei zurück.\n\nEs darf immer nur eine Seite die aktuelle sein: Solange das Paket im pädagogischen Netz in Arbeit ist, im Verwaltungsnetz nichts ändern. Beim Öffnen einer Transportdatei ersetzt der mitgebrachte Stand den vorhandenen Stand dieses Jahrgangs; der alte wird vorher im Unterordner „Sicherungen“ abgelegt.\n\nDie Wahlen sind in beiden Netzen vollständig zu sehen. Zum Nachschauen genügt „Stand der Wahlen“ auf der Einsammelseite."));
+        panel.Children.Add(Help("Was ist, wenn etwas schiefgeht?",
+            "Jede bestätigte Änderung ist sofort gespeichert. Auch nach einem Absturz ist beim nächsten Öffnen alles da, was bestätigt war.\n\n" + BackupRule + "\n\nFrüheren Stand zurückholen: „Einstellungen“ → „Früheren Stand … zurückholen“. Eine einzelne Kurswahl holen Sie bei der Person unter „Änderungshistorie“ zurück; dafür braucht es keine Sicherung.\n\nIst die Datei mit dem Bestand beschädigt oder weg, sagt das Programm das beim Öffnen und bietet die letzte Sicherung an."));
         panel.Children.Add(Help("Welche Dateien gibt es?",
             "Schülerliste (.xlsx oder .csv) – Export aus ASV-BW, wird in Schritt 2 eingelesen.\n\nPaket (.zip) – Lehrerprogramm, Schülerprogramm und Jahrgang für den Wechsel ins pädagogische Netz.\n\nTransportdatei (.gsm-transfer) – nur der Jahrgang mit allen Wahlen, für den Weg zurück oder als Sicherung.\n\nOrdner „" + StudentFolderLayout.RootFolder + "“ bei jeder Person – Startdatei, Schülerprogramm und die Wahl. Diese Dateien legt das Programm selbst an und räumt sie wieder weg; Sie müssen keine davon öffnen.\n\nASV-Export „zz Kursstufe Fächerwahl“ (.xlsx oder .csv) – wird in Schritt 8 zum Vergleich eingelesen."));
         return panel;
@@ -529,7 +531,7 @@ public sealed partial class TeacherWindow : Window
 
         // ---- Section 5: Deletion (deliberate and irreversible, collapsed danger zone)
         var deletion = new StackPanel { Spacing = 8 };
-        deletion.Children.Add(Text("Entfernt diese Person vollständig aus dem Lehrerbestand dieses Jahrgangs: Stammdaten, Vorbildung, alle Kurswahlstände, Nachwahlvermerke, Profile, Zustellberichte, archivierte Schülerdateien und die Person in gespeicherten Planungsständen. Zurück bleibt nur ein Protokolleintrag ohne Name und Schüler-ID. Dateien im Wahlordner werden nicht verändert. Vorher ggf. „Jahrgang sichern“."));
+        deletion.Children.Add(Text("Entfernt diese Person vollständig aus dem Lehrerbestand dieses Jahrgangs: Stammdaten, Vorbildung, alle Kurswahlstände, Nachwahlvermerke, Profile, Zustellberichte, archivierte Schülerdateien und die Person in gespeicherten Planungsständen. Zurück bleibt nur ein Protokolleintrag ohne Name und Schüler-ID. Dateien im Wahlordner werden nicht verändert. Bereits vorhandene Sicherungen enthalten die Person weiterhin, auch die automatischen im Unterordner „Sicherungen“."));
         var deleteReason = new TextBox { Name = "DeleteStudentReason", Watermark = "Löschgrund (z. B. Schulwechsel, Löschfrist erreicht)" };
         var deleteConfirm = new CheckBox { Name = "DeleteStudentConfirm", Content = $"Ich möchte {record.Student.DisplayName} ({id}) endgültig löschen" };
         var deleteErrorBox = InlineErrorBox("StudentDeleteError", out var deleteErrorText);
@@ -547,7 +549,7 @@ public sealed partial class TeacherWindow : Window
                 SetStatus($"Person gelöscht ({log.RemovedRows} Datensätze, {log.UpdatedPlanningSnapshots} Planungsstände bereinigt).", FeedbackKind.Success);
             }
             catch (Exception ex) { SetInlineError(deleteErrorBox, deleteErrorText, ex.Message); throw; }
-        }, "Nicht umkehrbar. Eine zuvor erstellte Jahrgangssicherung enthält die Person weiterhin."));
+        }, "Nicht umkehrbar. Zuvor erstellte Sicherungen enthalten die Person weiterhin."));
         deleteButton.Name = "DeleteStudent"; deletion.Children.Add(deleteButton);
         detail.Children.Add(new Expander
         {

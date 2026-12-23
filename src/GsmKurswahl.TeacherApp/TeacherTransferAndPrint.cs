@@ -140,6 +140,7 @@ public sealed partial class TeacherWindow
     private StockGap? ReplacedStockGap(string path, int graduationYear)
     {
         if (workspace?.Document.Years.FirstOrDefault(y => y.Catalog.GraduationYear == graduationYear) is not { } replaced || !File.Exists(replaced.DatabasePath)) return null;
+        if (SqliteAdministrationStore.IsDamaged(replaced.DatabasePath)) return null; // nothing left to compare with
         if (store is SqliteAdministrationStore open && workspace.Active?.Catalog.GraduationYear == graduationYear) return WorkspaceTransfer.MissingInFile(open, path);
         using var other = new SqliteAdministrationStore(replaced.DatabasePath);
         return WorkspaceTransfer.MissingInFile(other, path);
@@ -156,27 +157,31 @@ public sealed partial class TeacherWindow
             UpdateWorkflowProgress();
             UpdateVisualNavigation();
         }
+        var backup = targetWorkspaceRoot is not null || workspace is null ? null : TransferBackups.Find(workspace.Root).FirstOrDefault(b => string.Equals(b.Path, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase));
         var panel = new StackPanel { Spacing = 12 };
-        Intro(panel, "Transportstand prüfen", $"Abitur {manifest.Year.Catalog.GraduationYear} · gesichert {manifest.CreatedAt.LocalDateTime:g} · Angebot {manifest.Year.Catalog.Version}");
-        panel.Children.Add(Text(targetWorkspaceRoot is not null
+        Intro(panel, backup is null ? "Transportstand prüfen" : "Sicherung prüfen", $"Abitur {manifest.Year.Catalog.GraduationYear} · gesichert {manifest.CreatedAt.LocalDateTime:g} · Angebot {manifest.Year.Catalog.Version}");
+        var gap = targetWorkspaceRoot is null ? ReplacedStockGap(path, manifest.Year.Catalog.GraduationYear) : null;
+        panel.Children.Add(Text(backup is not null
+            ? $"Abitur {backup.Year} bekommt wieder genau den Stand vom {Moment(backup.At)}. Andere Jahrgänge bleiben unverändert. Was jetzt da ist, wird vorher im Unterordner „Sicherungen“ aufgehoben." + (gap is { IsEmpty: true } ? " Der Vergleich zeigt: Ihr jetziger Stand enthält nichts, was in dieser Sicherung fehlt." : "")
+            : targetWorkspaceRoot is not null
             ? $"Dieser Stand stammt aus dem mitgelieferten Paket und wird lokal im Unterordner „{Path.GetFileName(targetWorkspaceRoot)}“ geöffnet. Er enthält den ganzen Jahrgang mit allen bisherigen Wahlen."
             : workspace is not null
                 ? $"Dieser Stand wird für Abitur {manifest.Year.Catalog.GraduationYear} direkt in die aktuelle Arbeitsmappe übernommen. Alle übrigen Abiturjahrgänge bleiben unverändert erhalten. Ein bereits vorhandener Stand dieses Jahrgangs wird zuvor automatisch als .gsm-transfer im Unterordner „Sicherungen“ gesichert."
                 : "Dieser Stand wird als neuer lokaler Verwaltungsbestand geöffnet. Der bisherige Bestand bleibt erhalten."));
         // A wrong or older file is the easiest way to lose work: compare before anything is replaced.
         CheckBox? replaceAnyway = null;
-        if (targetWorkspaceRoot is null && ReplacedStockGap(path, manifest.Year.Catalog.GraduationYear) is { IsEmpty: false } gap)
+        if (gap is { IsEmpty: false })
         {
             var parts = new[] { (gap.Choices, "Kurswahlen"), (gap.MasterData, "Stammdaten"), (gap.Other, "Nachwahl, Klärungen, Planung und Archiv") }.Where(x => x.Item1 > 0).Select(x => $"{x.Item2}: {x.Item1}");
             replaceAnyway = new CheckBox { Name = "TransferReplaceAnyway", Content = "Trotzdem ersetzen; ich weiß, dass diese Änderungen danach nur noch in der Sicherung stehen" };
             var warning = new StackPanel { Spacing = 8 };
-            warning.Children.Add(new TextBlock { Text = "Achtung: Ihr jetziger Stand enthält Änderungen, die in dieser Datei fehlen", FontWeight = FontWeight.SemiBold, Foreground = Red, TextWrapping = TextWrapping.Wrap });
+            warning.Children.Add(new TextBlock { Text = "Achtung: Ihr jetziger Stand enthält Änderungen, die in " + (backup is null ? "dieser Datei" : "dieser Sicherung") + " fehlen", FontWeight = FontWeight.SemiBold, Foreground = Red, TextWrapping = TextWrapping.Wrap });
             warning.Children.Add(Text("Fehlende Änderungen – " + string.Join(" · ", parts) + (gap.LatestChoice is { } latest ? $". Letzte Kurswahl-Änderung: {latest.LocalDateTime:dd.MM.yyyy, HH:mm} Uhr." : ".")
-                + " Vielleicht ist es eine ältere Datei, oder in diesem Netz wurde inzwischen weitergearbeitet. Prüfen Sie Datum und Datei, bevor Sie fortfahren."));
+                + (backup is null ? " Vielleicht ist es eine ältere Datei, oder in diesem Netz wurde inzwischen weitergearbeitet. Prüfen Sie Datum und Datei, bevor Sie fortfahren." : " Holen Sie den früheren Stand nur zurück, wenn Sie auf diese Änderungen verzichten wollen.")));
             warning.Children.Add(replaceAnyway);
             panel.Children.Add(new Border { Name = "TransferLossWarning", Background = RedSoft, BorderBrush = Red, BorderThickness = new Thickness(4, 1, 1, 1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 10), Child = warning });
         }
-        panel.Children.Add(Primary(Button("Transportstand übernehmen und öffnen", () =>
+        panel.Children.Add(Primary(Button(backup is null ? "Transportstand übernehmen und öffnen" : "Diesen Stand zurückholen", () =>
         {
             if (replaceAnyway is { IsChecked: not true }) throw new InvalidOperationException("Ihr jetziger Stand enthält neuere Änderungen. Bitte erst die Warnung prüfen und das Häkchen setzen.");
             if (collecting) throw new InvalidOperationException("Einsammeln läuft noch. Bitte kurz warten.");
@@ -200,11 +205,12 @@ public sealed partial class TeacherWindow
                     throw;
                 }
                 OpenActiveYear();
-                if (workspace.Active?.Step == YearSetupStep.Complete && store is not null && session is not null)
+                if (backup is null && workspace.Active?.Step == YearSetupStep.Complete && store is not null && session is not null)
                 {
                     if (NextStep(BuildDashboard()).Target == TeacherTarget.Distribution) ShowPage("profiles");
                 }
-                SetStatus($"Transportstand für Abitur {manifest.Year.Catalog.GraduationYear} übernommen ({BuildDashboard().Choices} Kurswahlen); der bisherige Stand wurde gesichert. Kommt die Datei aus dem pädagogischen Netz, vergleichen Sie diese Zahl mit der Anzeige dort und löschen Sie danach dort den Paketordner.", FeedbackKind.Success);
+                SetStatus(backup is not null ? $"Sicherung vom {Moment(backup.At)} geöffnet ({BuildDashboard().Choices} Kurswahlen). Bitte prüfen, was seitdem geändert wurde. Der vorherige Stand liegt im Unterordner „Sicherungen“."
+                    : $"Transportstand für Abitur {manifest.Year.Catalog.GraduationYear} übernommen ({BuildDashboard().Choices} Kurswahlen); der bisherige Stand wurde gesichert. Kommt die Datei aus dem pädagogischen Netz, vergleichen Sie diese Zahl mit der Anzeige dort und löschen Sie danach dort den Paketordner.", FeedbackKind.Success);
                 return;
             }
             var root = targetWorkspaceRoot ?? Path.Combine(TeacherWorkspace.DefaultRoot, "Netzwechsel", $"Abitur-{manifest.Year.Catalog.GraduationYear}-" + Guid.NewGuid().ToString("N"));
@@ -225,7 +231,7 @@ public sealed partial class TeacherWindow
                     + (explicitWorkspaceRoot is null ? "Dieser Stand wird beim nächsten Start wieder geöffnet." : "Teststarter öffnet erneut seinen Demo-Bestand; diesen Transportstand bei Bedarf über Einstellungen öffnen."),
                 FeedbackKind.Success);
         })));
-        panel.Children.Add(Button("Abbrechen", () => { if (workspace?.Active is null) ShowNewYear(); else ShowPage("start"); }));
+        panel.Children.Add(Button("Abbrechen", () => { if (workspace?.Active is not null && store is null) LoadWorkspace(); else ShowCurrentStep(); }));
         pageHost.Content = Scroll(panel);
     }
 

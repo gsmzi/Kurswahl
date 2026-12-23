@@ -90,9 +90,51 @@ public sealed class TransferBackupsTests : IDisposable
     }
 
     [Fact]
+    public void DailyBackupIsWrittenOncePerDayAndOnlyForAStockWithPersons()
+    {
+        var workspace = new TeacherWorkspace(Path.Combine(root, "daily")); workspace.Create(TestData.Catalog, "demo-beratung"); using var store = workspace.OpenActive();
+        string? Write(DateTime at) => TransferBackups.WriteDaily(workspace.Root, at, workspace.Active!, store);
+        Assert.Null(Write(Now)); // an empty stock must not use up the only backup of the day
+        void Pupil(string id) => store.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), id, "Demo " + id, "10a", 2029, DepartureStatus.Active, PriorEducation.Unknown), "", "", false, 1, "demo-beratung", Now, null), null);
+        Pupil("demo-001"); Directory.CreateDirectory(TransferBackups.DirectoryOf(workspace.Root)); File.Copy(valid, TransferBackups.NewPath(workspace.Root, 2029, Now.AddHours(-1))); // before a transfer: another occasion
+        var first = Write(Now); Assert.NotNull(first); Pupil("demo-002");
+        Assert.Null(Write(Now.AddHours(11))); var next = Write(Now.AddHours(13)); Assert.NotNull(next);
+        Assert.Equal(1, WorkspaceTransfer.MissingInFile(store, first).MasterData); Assert.True(WorkspaceTransfer.MissingInFile(store, next).IsEmpty);
+        Assert.Equal((next, true), (TransferBackups.Latest(workspace.Root, 2029)!.Path, TransferBackups.Latest(workspace.Root, 2029)!.Daily)); Assert.Null(TransferBackups.Latest(workspace.Root, 2030));
+        File.WriteAllText(next, "defekt"); Assert.Equal(first, TransferBackups.Latest(workspace.Root, 2029)!.Path);
+        Assert.Equal(3, TransferBackups.Summary(workspace.Root).Count);
+    }
+
+    [Fact]
+    public void DailyBackupsAreThinnedTogetherWithTheOthers()
+    {
+        string Daily(DateTime at) { var path = TransferBackups.NewPath(root, 2029, at, daily: true); File.Copy(valid, path); return path; }
+        for (var day = 1; day < 28; day++) Daily(new(2027, 3, day, 7, 45, 0));
+        var last = Daily(new(2027, 3, 31, 7, 45, 0)); Add(new(2027, 3, 30, 9, 0, 0)); var recent = new[] { Daily(Now.AddDays(-2)), Daily(Now.AddDays(-1)) };
+        Assert.Equal(28, Thin()); Assert.Equal(recent.Append(last).Order(StringComparer.Ordinal), Left());
+    }
+
+    [Fact]
+    public void DamagedStockIsNeverStoredAsABackup()
+    {
+        var workspace = new TeacherWorkspace(Path.Combine(root, "damaged")); workspace.Create(TestData.Catalog, "demo-beratung"); var database = workspace.Active!.DatabasePath;
+        using (var store = workspace.OpenActive())
+            for (var i = 0; i < 40; i++)
+                store.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), $"demo-{i:000}", "Demo " + i, "10a", 2029, DepartureStatus.Active, PriorEducation.Unknown), "", "", false, 1, "demo-beratung", Now, null), null);
+        Assert.False(SqliteAdministrationStore.IsDamaged(database));
+        // An index page the program does not need for reading: everything looks fine, only the check notices it.
+        var bytes = File.ReadAllBytes(database); using (var raw = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={database};Pooling=False"))
+        { raw.Open(); using var command = raw.CreateCommand(); command.CommandText = "SELECT rootpage FROM sqlite_master WHERE name='collected_files_student'"; var page = Convert.ToInt32(command.ExecuteScalar()); Array.Fill<byte>(bytes, 0xAB, (page - 1) * 4096, 4096); }
+        File.WriteAllBytes(database, bytes); Assert.True(SqliteAdministrationStore.IsDamaged(database));
+        using var opened = workspace.OpenActive(); Assert.Equal(40, opened.Students().Length);
+        Assert.Throws<InvalidDataException>(() => TransferBackups.WriteDaily(workspace.Root, Now, workspace.Active!, opened));
+        Assert.Empty(Directory.GetFileSystemEntries(TransferBackups.DirectoryOf(workspace.Root)));
+    }
+
+    [Fact]
     public void MissingFolderIsFine()
     {
         var empty = Path.Combine(root, "leer");
-        Assert.Equal(0, TransferBackups.Thin(empty, Now, stock, 2029)); Assert.Equal(new TransferBackupSummary(0, 0), TransferBackups.Summary(empty));
+        Assert.Null(TransferBackups.Latest(empty, 2029)); Assert.Equal(0, TransferBackups.Thin(empty, Now, stock, 2029)); Assert.Equal(new TransferBackupSummary(0, 0), TransferBackups.Summary(empty));
     }
 }

@@ -29,7 +29,7 @@ public static class PedagogicalTransferPackage
 
     private static readonly HashSet<string> ExcludedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".db", ".db-wal", ".db-shm", ".gsm-transfer", ".lock", ".tmp", ".bak"
+        ".db", ".db-journal", ".db-wal", ".db-shm", ".gsm-transfer", ".lock", ".tmp", ".bak"
     };
 
     private static readonly HashSet<string> ExcludedFileNames = new(StringComparer.OrdinalIgnoreCase)

@@ -18,17 +18,15 @@ public sealed class AtomicFileCommitter : IFileCommitter
             try
             {
                 // A first save must remain create-only, even on a retry.
-                // Windows replaces in two steps (target -> .bak, new file -> target). If the network drops in between, the
-                // target is missing: finish the second step instead of giving up and losing the new file.
+                // If an interrupted replacement of an earlier version left no target, the new file simply takes its place.
                 if (!exists || !File.Exists(targetPath) && File.Exists(temporaryPath)) File.Move(temporaryPath, targetPath, overwrite: false);
                 else
-                    try { File.Replace(temporaryPath, targetPath, targetPath + ".bak"); }
-                    catch (UnauthorizedAccessException) when (File.Exists(temporaryPath) && File.Exists(targetPath))
-                    {
-                        // Shares that grant only "Modify" may refuse ReplaceFile (see AdministrationFile): backup copy, then one atomic rename.
-                        File.Copy(targetPath, targetPath + ".bak", overwrite: true);
-                        File.Move(temporaryPath, targetPath, overwrite: true);
-                    }
+                {
+                    // Not File.Replace: it works in two steps, and a program or network breaking off in between leaves no
+                    // choice file at all. A backup copy and one rename never do. Shares that grant only "Modify" allow it, too.
+                    File.Copy(targetPath, targetPath + ".bak", overwrite: true);
+                    File.Move(temporaryPath, targetPath, overwrite: true);
+                }
                 return;
             }
             catch (IOException) when (!exists && File.Exists(targetPath))

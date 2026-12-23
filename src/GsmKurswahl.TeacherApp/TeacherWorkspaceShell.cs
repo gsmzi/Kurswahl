@@ -70,7 +70,7 @@ public sealed partial class TeacherWindow
         peopleView = people; importView = Scroll(importPanel); profileView = Scroll(profilePanel); collectionView = Scroll(collectionPanel); dashboardView = Scroll(dashboardPanel);
         settingsView = Scroll(settingsPanel); manageView = Scroll(managePanel); catalogView = Scroll(catalogPanel);
         BuildImport(); BuildProfiles(); BuildCollection();
-        collectionTimer.Tick += async (_, _) => await CollectAutomatically();
+        collectionTimer.Tick += async (_, _) => { CheckBackupWhileOpen(); await CollectAutomatically(); };
         filter.TextChanged += (_, _) => Refresh(); followupFilter.IsCheckedChanged += (_, _) => Refresh(); statusFilter.SelectionChanged += (_, _) => Refresh();
         Opened += async (_, _) => { LoadWorkspace(); collectionTimer.Start(); await CollectAutomatically(); };
         // Closing would dispose the store under running explicit distribution.
@@ -120,7 +120,9 @@ public sealed partial class TeacherWindow
         heading.Text = "Verwaltungsstand konnte nicht geöffnet werden";
         navigation.Children.Clear(); setupNavigationHint.IsVisible = false;
         var panel = new StackPanel { Spacing = 14 };
-        Intro(panel, "Gespeicherte Daten bleiben erhalten", ex.Message);
+        var loss = indexRoot is null ? StockLoss(ex) : null;
+        Intro(panel, loss is null ? "Gespeicherte Daten bleiben erhalten" : "Der Lehrerbestand lässt sich nicht öffnen", loss ?? ex.Message);
+        if (loss is not null) panel.Children.Add(RestoreCard());
         panel.Children.Add(Text("Prüfen Sie Speicherort und Zugriffsrechte. Ein fehlender oder beschädigter Bestand wird nicht automatisch neu angelegt."));
         if (transferPackageDirectory is not null)
             panel.Children.Add(Text("Hinweis für das pädagogische Netz: Entpacken Sie das ZIP-Paket vollständig in einen eigenen Ordner im persönlichen Laufwerk (U:) (nicht direkt im ZIP öffnen). Lokale Ordner der Stationen werden durch die Selbstheilung zurückgesetzt."));
@@ -131,7 +133,7 @@ public sealed partial class TeacherWindow
             var restore = Primary(Button("Letzte Sicherung wiederherstellen und öffnen", () => { TeacherWorkspace.RestoreIndex(indexRoot); LoadWorkspace(); }));
             restore.Name = "RestoreIndex"; restore.Margin = new Thickness(0, 0, 8, 6); actions.Children.Add(restore);
         }
-        var retry = Primary(Button("Erneut versuchen", LoadWorkspace)); retry.Margin = new Thickness(0, 0, 8, 6);
+        var retry = Button("Erneut versuchen", LoadWorkspace); if (loss is null) Primary(retry); retry.Margin = new Thickness(0, 0, 8, 6);
         actions.Children.Add(retry);
         actions.Children.Add(Button("Speicherort und Einstellungen", ShowSettings));
         panel.Children.Add(actions);
@@ -173,12 +175,16 @@ public sealed partial class TeacherWindow
         actor.Text = year.Actor;
         session = new TeacherSession(store, year.Catalog, year.Actor);
         heading.Text = "Abitur " + year.Catalog.GraduationYear;
-        // Only here: the current database has just been opened and checked, so the old backups are no longer the only copy.
+        nextBackupCheck = default; var saved = SaveDailyBackup();
+        // A stock that opens but has broken parts is only noticed by the backup. Do not go on working on it if there is a way back.
+        if (backupProblem is { } problem && StockLoss(new InvalidDataException(problem)) is not null && TransferBackups.Latest(workspace.Root, year.Catalog.GraduationYear) is not null)
+        { ShowStartupError(new InvalidDataException(problem)); return; }
+        // Only here and once per day: the stock has just been checked and saved, so the old backups are no longer the only copy.
         var thinned = 0;
-        try { thinned = store is SqliteAdministrationStore stock ? TransferBackups.Thin(workspace.Root, DateTime.Now, stock, year.Catalog.GraduationYear) : 0; }
+        try { thinned = saved && store is SqliteAdministrationStore stock ? TransferBackups.Thin(workspace.Root, DateTime.Now, stock, year.Catalog.GraduationYear) : 0; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // housekeeping must not block the start
-        SetStatus("Aktueller Stand geladen. Bestätigte Änderungen werden automatisch gespeichert."
-            + (thinned == 0 ? "" : $" {(thinned == 1 ? "Eine ältere automatische Sicherung wurde" : thinned + " ältere automatische Sicherungen wurden")} entfernt; je Monat bleibt die letzte."), FeedbackKind.Info);
+        SetStatus(backupProblem is not null ? BackupProblemStatus : "Aktueller Stand geladen. Bestätigte Änderungen werden automatisch gespeichert."
+            + (saved ? " Die Sicherung von heute ist angelegt." : "") + (thinned == 0 ? "" : $" {(thinned == 1 ? "Eine ältere automatische Sicherung wurde" : thinned + " ältere automatische Sicherungen wurden")} entfernt; je Monat bleibt die letzte."), backupProblem is not null ? FeedbackKind.Warning : FeedbackKind.Info);
         var roots = CurrentStudents().Where(s => s.MappingConfirmed && Path.IsPathFullyQualified(s.HomeDirectory))
             .Select(s => Path.GetDirectoryName(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(s.HomeDirectory))))
             .Where(p => p is not null).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -459,6 +465,7 @@ public sealed partial class TeacherWindow
         var summary = BuildDashboard(); var step = NextStep(summary);
         dashboardPanel.Children.Clear(); UpdateWorkflowProgress();
         dashboardPanel.Children.Add(new TextBlock { Text = "Ihr aktueller Jahrgang", FontSize = 23, FontWeight = FontWeight.SemiBold, Foreground = Ink });
+        if (backupProblem is not null) dashboardPanel.Children.Add(BackupProblemCard());
         var primary = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         var guidance = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 20, 0), VerticalAlignment = VerticalAlignment.Center };
         guidance.Children.Add(new TextBlock { Text = $"Als Nächstes · Schritt {step.Step} von {TeacherWorkflow.Steps}: {GuideSteps[step.Step - 1].Title}", FontSize = 17, FontWeight = FontWeight.SemiBold, Foreground = Accent, TextWrapping = TextWrapping.Wrap });
@@ -579,6 +586,8 @@ public sealed partial class TeacherWindow
         transferButtons.Children.Add(openTransfer);
         transferStack.Children.Add(transferButtons);
         if (workspace is not null) transferStack.Children.Add(new TextBlock { Name = "BackupSummary", Text = BackupSummary(), Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 13 });
+        if (backupProblem is not null) transferStack.Children.Add(BackupProblemCard());
+        if (BackupHistory() is { } history) transferStack.Children.Add(history);
         settingsPanel.Children.Add(SubtleCard(transferStack, 14));
 
         var storageStack = new StackPanel { Spacing = 8 };
@@ -608,18 +617,6 @@ public sealed partial class TeacherWindow
             Content = storageStack
         });
         pageHost.Content = settingsView; UpdateVisualNavigation();
-    }
-    private string BackupSummary()
-    {
-        const string rule = "Bevor ein Stand aus dem anderen Netz den Jahrgang ersetzt, sichert das Programm den bisherigen im Unterordner „Sicherungen“. Nach 30 Tagen bleibt davon je Monat nur die letzte. Selbst gespeicherte Dateien löscht das Programm nie.";
-        try
-        {
-            var summary = TransferBackups.Summary(workspace!.Root);
-            // German text, so a comma on every computer, whatever its language is.
-            var size = Math.Max(0.1, summary.Bytes / 1048576d).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
-            return (summary.Count == 0 ? "Automatische Sicherungen: noch keine. " : $"Automatische Sicherungen: {summary.Count} · zusammen {size} MB. ") + rule;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "Automatische Sicherungen: Ordner gerade nicht lesbar. " + rule; }
     }
     private async Task AttachExisting()
     {

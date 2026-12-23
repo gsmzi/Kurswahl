@@ -170,7 +170,7 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 - Offen (Pilot): SQLite auf U: bei Verbindungsabbruch, Abmeldung und Neustart der Station; Dauer von Verteilung/Einsammeln mit Datenbank auf U:; Kontingent auf U: (Paket inkl. Schülerprogramm ca. 200 MB).
 - Umgesetzt: Versionsnummer 1.0.x (seit 12.12.2026 je Programmpaket um eins weitergezählt, vorher Commitzahl), Programmpaket `GSM-Kurswahl-<Version>.zip` mit `Aktualisieren.cmd` (siehe [BETRIEB.md](BETRIEB.md)).
 - Offen (Pilot): Start des Lehrerprogramms über die Freigabe auf `vrwapp01` (AppLocker, SmartScreen, Geschwindigkeit, Startsperre von zwei Rechnern aus).
-- Offen (Pilot): Speichern in `\\vrwapp01\GSM-Kurswahl\daten` mit Recht „Ändern“ nach der Korrektur vom 14.12.2026 bestätigen. Der Fehler war „Access to the path is denied“, die Korrektur ist der Rückfallweg ohne ReplaceFile. Zu prüfen: Programmordner übernehmen, Abgabetermin und Fachauswahl ändern, danach Neustart.
+- Offen (Pilot): Speichern in `\\vrwapp01\GSM-Kurswahl\daten` mit Recht „Ändern“ nach der Korrektur vom 14.12.2026 bestätigen. Der Fehler war „Access to the path is denied“, die Korrektur war ein Rückfallweg ohne ReplaceFile; seit 23.12.2026 ist er der einzige Weg. Zu prüfen: Programmordner übernehmen, Abgabetermin und Fachauswahl ändern, danach Neustart.
 - Offen: Die Browser-Testversion zeigt keine Programmversion (eigenständige Webseite, unverändert).
 
 
@@ -229,7 +229,7 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 
 - **Schulnetz:** Nach Angabe des Nutzers getestet, es klappt. Die oben als „Pilot“ offenen Punkte zu Start, Verteilung und Einsammeln gelten damit als erprobt. Ein eigenes Protokoll mit Version und Umfang (z. B. Verbindungsabbruch, zwei Rechner gleichzeitig) liegt hier nicht vor.
 - **Regeln und Termin:** Wahltermin für Abitur 2029 ist der 05.03.2027. Für Regelstand und Freigabe ist die Oberstufenberatung verantwortlich. Der Termin gilt nur für diesen Jahrgang und wird im Lehrerprogramm eingetragen, nicht im Code.
-- **Aufbewahrung:** Ein Jahrgang bleibt gespeichert, bis er das Abitur abgeschlossen hat (Abitur 2029: bis Sommer 2029). Das Programm löscht keinen Jahrgang von selbst. Vor jeder Rückübernahme aus dem pädagogischen Netz entsteht eine Sicherung unter `Sicherungen`. Seit 23.12.2026 (Nutzerauftrag) bleiben davon alle der letzten 30 Tage und danach je Monat die letzte lesbare. Selbst gespeicherte Dateien löscht das Programm nie. Das Update-Skript hebt drei Programmstände ohne Schülerdaten auf.
+- **Aufbewahrung:** Ein Jahrgang bleibt gespeichert, bis er das Abitur abgeschlossen hat (Abitur 2029: bis Sommer 2029). Das Programm löscht keinen Jahrgang von selbst. Täglich und vor jeder Rückübernahme aus dem pädagogischen Netz entsteht eine Sicherung unter `Sicherungen`. Seit 23.12.2026 (Nutzerauftrag) bleiben davon alle der letzten 30 Tage und danach je Monat die letzte lesbare. Selbst gespeicherte Dateien löscht das Programm nie. Das Update-Skript hebt drei Programmstände ohne Schülerdaten auf.
 - Offen: Nach dem Abitur gibt es keine Funktion, die einen ganzen Jahrgang samt Sicherungen löscht, nur „Person löschen“. Von Hand gespeicherte Transportdateien, Pakete und PDF kennt das Programm nicht; sie müssen getrennt gelöscht werden. Spätestens Sommer 2029 nötig.
 - **ASV-Kürzel:** Anhand des vom Nutzer bereitgestellten Exports „zz Kursstufe Fächerwahl“ vom 23.12.2026 geprüft (76 Zeilen, Namen und ASV-IDs leer, nicht eingecheckt; ersetzt eine zuerst irrtümlich ausgewertete andere Datei). Alle Zeilen sind lesbar. Enthalten sind BIO, BK, CH, D, E, ETH, F, G, GEO, GK, INF, L, M, MUS, PH, PSYCH, REV, RRK, SEMK, SPO und WI.
 - **Seminarkurs erledigt:** ASV schreibt `SEMK` (3 Stunden, HJ 1 und 2). Der Abgleich ordnet es dem Seminarkurs des Fachangebots zu, solange es genau einen gibt (derzeit SIA). Bei mehreren bleibt es eine sichtbare Abweichung.
@@ -245,5 +245,6 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 ## Schutz vor Datenverlust (23.12.2026)
 
 - Umgesetzt: fünf bei der Prüfung gefundene Lücken (siehe `LEHRERVERWALTUNG.md` und `TESTPROTOKOLL.md`).
-- Offen (Vorschlag): Es gibt keine regelmäßige automatische Sicherung des Lehrerbestands. Automatisch gesichert wird nur vor dem Übernehmen einer Transportdatei. Geht `verwaltung.db` auf dem Server verloren, helfen nur eine von Hand gespeicherte Sicherung oder die Serversicherung der Schule. Eine tägliche Sicherung beim Öffnen wäre klein (rund 0,15 MB bei 80 Personen) und würde vom vorhandenen Ausdünnen mit erfasst.
-- Offen (Schule): Wird `\\vrwapp01\GSM-Kurswahl\daten` von der Serversicherung erfasst?
+- Umgesetzt (Nutzerauftrag 23.12.2026): tägliche automatische Sicherung des Lehrerbestands und Zurückholen im Programm, auch bei beschädigter oder fehlender `verwaltung.db`.
+- Offen (Schule): Gelöschte Personen bleiben in den täglichen Sicherungen, danach in einer je Monat, bis der Jahrgang endgültig gelöscht wird. Reicht das für das Löschkonzept, oder sollen Sicherungen beim Löschen einer Person ebenfalls bereinigt werden?
+- Offen (Schule): Wird `\\vrwapp01\GSM-Kurswahl\daten` von der Serversicherung erfasst? Die automatischen Sicherungen liegen im selben Ordner und helfen nicht, wenn das Laufwerk ausfällt.
