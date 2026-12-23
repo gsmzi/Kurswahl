@@ -246,4 +246,25 @@ public sealed class AsvCourseChoiceImportTests
         Assert.Equal(["G", "BIO"], row.PlannedOralSubjects.ToArray());
         Assert.True(row.CompareOralSubjects);
     }
+
+    // Nutzerangabe 23.12.2026: current export of the course level; the row itself is synthetic.
+    [Fact]
+    public void SeminarCodeMeansTheOnlySeminarOfTheOffer()
+    {
+        var catalog = FullCatalog();
+        const string csv = "ASV-ID,Fächer Kursstufe\ndemo-001,\"D [5];1-L-X-X-X-X;SEMK [3];a-p-X-X----;PSYCH [2];a-p-X-X----\"";
+        var choice = Assert.Single(AsvCourseChoiceImport.Read(Encoding.UTF8.GetBytes(csv), "export.csv", catalog).Choices);
+        Assert.Empty(choice.Warnings);
+        var seminar = Assert.Single(choice.Selections, s => s.Type == CourseType.Seminar);
+        Assert.Equal("SIA-SK", seminar.OfferId); Assert.Equal(new[] { 1, 2 }, seminar.Semesters.ToArray());
+
+        var second = catalog with
+        {
+            Subjects = catalog.Subjects.Add(new("SK2", "Zweiter Seminarkurs")),
+            Offers = catalog.Offers.Add(catalog.Offers.Single(o => o.Id == "SIA-SK") with { Id = "SK2-SK", SubjectId = "SK2" })
+        };
+        var unclear = Assert.Single(AsvCourseChoiceImport.Read(Encoding.UTF8.GetBytes(csv), "export.csv", second).Choices);
+        Assert.Contains("SEMK [3]", Assert.Single(unclear.Warnings));
+        Assert.DoesNotContain(unclear.Selections, s => s.Type == CourseType.Seminar);
+    }
 }

@@ -113,6 +113,23 @@ public sealed class TeacherGuidanceTests
     }
 
     [AvaloniaFact]
+    public void OpeningTheYearThinsOldAutomaticBackupsAndSettingsExplainTheRule()
+    {
+        using var s = new Setup(null);
+        var workspace = new TeacherWorkspace(s.Root);
+        Directory.CreateDirectory(TransferBackups.DirectoryOf(s.Root));
+        var old = new DateTime(DateTime.Today.Year - 1, 5, 20);
+        var keep = TransferBackups.NewPath(s.Root, 2029, old); var drop = TransferBackups.NewPath(s.Root, 2029, old.AddDays(-3));
+        var store = (SqliteAdministrationStore)typeof(TeacherWindow).GetField("store", Hidden)!.GetValue(s.Window)!;
+        WorkspaceTransfer.Export(workspace.Active!, store, keep); File.Copy(keep, drop);
+        typeof(TeacherWindow).GetMethod("OpenActiveYear", Hidden)!.Invoke(s.Window, null); s.Window.UpdateLayout();
+        Assert.True(File.Exists(keep)); Assert.False(File.Exists(drop));
+        Assert.Contains(s.All<TextBlock>(), t => t.Text?.Contains("Eine ältere automatische Sicherung wurde entfernt") == true);
+        typeof(TeacherWindow).GetMethod("ShowSettings", Hidden)!.Invoke(s.Window, null); s.Window.UpdateLayout();
+        Assert.StartsWith("Automatische Sicherungen: 1 · zusammen 0,1 MB.", s.Named<TextBlock>("BackupSummary").Text);
+    }
+
+    [AvaloniaFact]
     public void PupilLeafletWithDemoCatalogAndLongPathStaysOnOnePage()
     {
         var catalog = JsonDocuments.ReadCatalog(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "samples", "fachangebot-demo.json")));

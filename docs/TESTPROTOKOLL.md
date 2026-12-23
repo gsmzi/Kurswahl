@@ -1391,3 +1391,12 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
 - Vorher `Test.ps1 -LockedMode` durch das Skript: Release-Build 0 Warnungen, 0 Fehler; **529 von 529 Tests bestanden** (Domain 8, Rules 120, Application 81, ImportExport 45, Storage 164, StudentApp 111); alle Update-Tests bestanden. Schemaprüfung lokal ausgelassen (PowerShell 7 fehlt).
 - Paket nachgerechnet: 489 Prüfsummen stimmen; keine Datenbanken, Profile, Wahlen oder Schlüssel enthalten.
 - **Nicht geprüft:** Installation auf `vrwapp01` und Start der Programme aus dem Paket.
+
+## 23.12.2026 – Sicherungen ausdünnen, Seminarkurs im ASV-Abgleich
+
+- **Sicherungen (Nutzerauftrag):** Automatische Sicherungen vor einem Netzwechsel: alle der letzten 30 Tage bleiben, danach je Abiturjahrgang und Monat die letzte lesbare (`TransferBackups`). Selbst gespeicherte Dateien bleiben unberührt. Anzahl und Größe stehen in den Einstellungen.
+- Gemessen mit 80 synthetischen Personen: Bestand nach dem Einsammeln rund 3 MB, eine Sicherung rund 0,15 MB.
+- **ASV-Abgleich:** Der vom Nutzer bereitgestellte Export (76 Zeilen, Namen und ASV-IDs leer, nicht eingecheckt) wurde nur im Arbeitsspeicher und mit erfundenen IDs eingelesen. Vorher: 76 Zeilen lesbar, 12-mal `SEMK` unbekannt. Nachher: 76 Zeilen lesbar, keine Hinweise.
+- Neue Tests: `TransferBackupsTests` (5), `OpeningTheYearThinsOldAutomaticBackupsAndSettingsExplainTheRule`, `SeminarCodeMeansTheOnlySeminarOfTheOffer`. Ein Fehlschlag unterwegs lag am Vergleich im Test selbst, nicht am Programm.
+- Abschlusslauf auf GSM03 (Windows): `scripts/Test.ps1 -LockedMode` erfolgreich, Release-Build 0 Warnungen, 0 Fehler. **536 von 536 Tests bestanden** (Domain 8, Rules 120, Application 81, ImportExport 46, Storage 169, StudentApp 112); Update-Tests bestanden. Schemaprüfung lokal ausgelassen (PowerShell 7 fehlt), sie läuft bei GitHub. Einstellungsseite headless gerendert und angesehen.
+- **Nicht geprüft:** Ausdünnen auf dem Server-Laufwerk, ASV-Abgleich mit echten ASV-IDs. Kein neues Programmpaket gebaut.

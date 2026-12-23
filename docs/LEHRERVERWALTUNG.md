@@ -198,3 +198,12 @@ Der Ablauf soll ohne gesonderte Dokumentation verständlich sein. Die Hinweise s
 - **Einsammeln:** Die Karte **Stand der Wahlen** zeigt je Klasse gewählt, unvollständig und fehlend und führt zu den Personen. Sie aktualisiert sich mit dem minütlichen Einlesen, also auch im pädagogischen Netz. Vor dem Abgabetermin schlägt das Programm kein Räumen vor.
 - **Termin verlängern:** neues Datum wählen, dann „Erneut verteilen“. Angefangene Wahlen bleiben erhalten; bereits abschließend eingesammelte Personen und Auslandsschüler werden dabei ausgelassen, damit kein geräumter Ordner ohne seine Wahl neu entsteht.
 - **Zwischenstand mitnehmen:** Die Transportdatei lässt sich jederzeit speichern und im Verwaltungsnetz öffnen. Sie ersetzt dort den Jahrgang (mit automatischer Sicherung). Solange die Wahl läuft, im Verwaltungsnetz deshalb nichts ändern.
+
+## Automatische Sicherungen (Nutzerauftrag 23.12.2026)
+
+Bevor eine Transportdatei einen vorhandenen Jahrgang ersetzt, legt das Programm den bisherigen Stand unter `Sicherungen` im Verwaltungsverzeichnis ab. Beim Öffnen des Jahrgangs dünnt es diese Dateien aus (`TransferBackups`):
+
+- Alle Sicherungen der letzten 30 Tage bleiben, danach je Abiturjahrgang und Monat nur die letzte.
+- Gelöscht wird erst, wenn der aktuelle Bestand geöffnet ist und die verbleibende Sicherung des Monats nachweislich lesbar ist. Ist keine lesbar, bleibt alles liegen.
+- Betroffen sind nur Dateien mit dem automatischen Namen `Abitur-<Jahr>-vor-Netzwechsel-<Zeit>-<Kennung>.gsm-transfer`. „Jahrgang sichern“ und andere selbst gespeicherte Dateien bleiben unberührt.
+- Anzahl und Größe stehen unter **Einstellungen → Netzwechsel & Sicherung**. Gemessen mit 80 synthetischen Personen: rund 0,15 MB je Sicherung.

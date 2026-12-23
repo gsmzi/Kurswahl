@@ -148,6 +148,9 @@ public static partial class AsvCourseChoiceImport
             if (semesters.IsEmpty) continue;
 
             var subjectId = SubjectMap.GetValueOrDefault(asvSubject, asvSubject);
+            // SEMK only says "Seminarkurs" (confirmed by the export of 23.12.2026). It is clear as long as the offer has one.
+            var seminars = catalog.Offers.Where(o => o.Type == CourseType.Seminar).Select(o => o.SubjectId).Distinct(StringComparer.Ordinal).ToArray();
+            if (asvSubject == "SEMK" && seminars.Length == 1) subjectId = seminars[0];
             // Die interne Kennung ist erst nach Bestätigung anhand eines ASV-Exports zuordenbar.
             if (subjectId == "VKM")
             {
@@ -159,7 +162,7 @@ public static partial class AsvCourseChoiceImport
                 ? CourseType.Lf
                 : subjectId == "PSY"
                     ? CourseType.Elective
-                    : subjectId == "SIA"
+                    : subjectId == "SIA" || asvSubject == "SEMK"
                         ? CourseType.Seminar
                         : CourseType.Bf;
 

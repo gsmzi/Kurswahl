@@ -157,7 +157,12 @@ public sealed partial class TeacherWindow
         actor.Text = year.Actor;
         session = new TeacherSession(store, year.Catalog, year.Actor);
         heading.Text = "Abitur " + year.Catalog.GraduationYear;
-        SetStatus("Aktueller Stand geladen. Bestätigte Änderungen werden automatisch gespeichert.", FeedbackKind.Info);
+        // Only here: the current database has just been opened and checked, so the old backups are no longer the only copy.
+        var thinned = 0;
+        try { thinned = TransferBackups.Thin(workspace.Root, DateTime.Now); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // housekeeping must not block the start
+        SetStatus("Aktueller Stand geladen. Bestätigte Änderungen werden automatisch gespeichert."
+            + (thinned == 0 ? "" : $" {(thinned == 1 ? "Eine ältere automatische Sicherung wurde" : thinned + " ältere automatische Sicherungen wurden")} entfernt; je Monat bleibt die letzte."), FeedbackKind.Info);
         var roots = CurrentStudents().Where(s => s.MappingConfirmed && Path.IsPathFullyQualified(s.HomeDirectory))
             .Select(s => Path.GetDirectoryName(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(s.HomeDirectory))))
             .Where(p => p is not null).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -539,6 +544,7 @@ public sealed partial class TeacherWindow
         var openTransfer = Button("Transportdatei öffnen …", ImportTransfer); openTransfer.Margin = new Thickness(0, 0, 0, 6);
         transferButtons.Children.Add(openTransfer);
         transferStack.Children.Add(transferButtons);
+        if (workspace is not null) transferStack.Children.Add(new TextBlock { Name = "BackupSummary", Text = BackupSummary(), Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 13 });
         settingsPanel.Children.Add(SubtleCard(transferStack, 14));
 
         var storageStack = new StackPanel { Spacing = 8 };
@@ -568,6 +574,16 @@ public sealed partial class TeacherWindow
             Content = storageStack
         });
         pageHost.Content = settingsView; UpdateVisualNavigation();
+    }
+    private string BackupSummary()
+    {
+        const string rule = "Bevor ein Stand aus dem anderen Netz den Jahrgang ersetzt, sichert das Programm den bisherigen im Unterordner „Sicherungen“. Nach 30 Tagen bleibt davon je Monat nur die letzte. Selbst gespeicherte Dateien löscht das Programm nie.";
+        try
+        {
+            var summary = TransferBackups.Summary(workspace!.Root);
+            return (summary.Count == 0 ? "Automatische Sicherungen: noch keine. " : $"Automatische Sicherungen: {summary.Count} · zusammen {Math.Max(0.1, summary.Bytes / 1048576d):0.0} MB. ") + rule;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "Automatische Sicherungen: Ordner gerade nicht lesbar. " + rule; }
     }
     private async Task AttachExisting()
     {

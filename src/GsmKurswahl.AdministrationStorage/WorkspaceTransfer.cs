@@ -130,9 +130,8 @@ public static class WorkspaceTransfer
 
         if (File.Exists(targetDb))
         {
-            var backupDir = Path.Combine(workspace.Root, "Sicherungen");
-            Directory.CreateDirectory(backupDir);
-            var backupPath = Path.Combine(backupDir, $"Abitur-{existing.Catalog.GraduationYear}-vor-Netzwechsel-{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}.gsm-transfer");
+            Directory.CreateDirectory(TransferBackups.DirectoryOf(workspace.Root));
+            var backupPath = TransferBackups.NewPath(workspace.Root, existing.Catalog.GraduationYear, DateTime.Now);
             using var currentStore = new SqliteAdministrationStore(targetDb);
             Export(existing, currentStore, backupPath);
         }
