@@ -1483,3 +1483,11 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
 - **Weitere bestätigte Fälle:** 80 Wahlen mit nur einem Fach → Übersicht „Alle Kurswahlen sind da“, nach dem Räumen kein Ordner mehr vorhanden; eine Wahl mit fehlendem Pflichtfach → „Schritt 7: Eine Person muss nachwählen“; verworfener Konflikt nach Neustart wieder offen; Schülerprogramm speichert nach einem Fehler nicht von selbst erneut.
 - **Ohne Befund:** Tempo mit 40 Zwischenständen je Person (12 MB Datenbank, 0,3–0,7 s je Aktion, auch über den Netzwerkpfad); sechs Ausdrucke gerendert und angesehen; NuGet-Prüfung ohne bekannte Lücken.
 - **Nicht geprüft:** echte ASV-Datei, Schulnetz, Browser-Testversion im Einzelnen, Richtigkeit der Rechtsregeln.
+
+## 26.12.2026 – Sportbefreiung, angefangene Wahlen, Nachwahl
+
+- Umgesetzt: ohne Eintrag gilt „keine Sportbefreiung“; nicht fertige Wahlen zählen nicht als fertig und behalten ihren Ordner; eine Regelverletzung allein ist keine Nachwahl. Browserversion nachgezogen.
+- Erster Lauf nach dem Umbau: fünf Tests schlugen an, weil sie das alte Verhalten festhielten (Regelverletzung = Nachwahl, unvollständige Wahl wird geräumt). Angepasst und erweitert.
+- Neu: Sportstandard in den Regeln, Ablaufhinweise bei nicht fertigen Wahlen, Vergleich von „fertig“ in Schüler- und Lehrerprogramm an 600 zufälligen Wahlen.
+- Alle Testprojekte einzeln ausgeführt (Release): **583 von 583 bestanden**, darunter der Vergleich Browserversion gegen C#. GitHub-Lauf zu 0b44ee1 (Speichern) erfolgreich.
+- **Nicht ausgeführt:** `scripts/Test.ps1 -LockedMode`, Schemaprüfung, erneutes Durchspielen des ganzen Ablaufs mit nachgebauter ASV-Liste, Sichtprüfung der geänderten Seiten. Kein neues Programmpaket.

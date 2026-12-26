@@ -470,7 +470,7 @@ public sealed partial class TeacherWindow
         var guidance = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 20, 0), VerticalAlignment = VerticalAlignment.Center };
         guidance.Children.Add(new TextBlock { Text = $"Als Nächstes · Schritt {step.Step} von {TeacherWorkflow.Steps}: {GuideSteps[step.Step - 1].Title}", FontSize = 17, FontWeight = FontWeight.SemiBold, Foreground = Accent, TextWrapping = TextWrapping.Wrap });
         var nextText = Text(step.Text); nextText.Name = "NextTaskText"; guidance.Children.Add(nextText);
-        if (summary.StillChoosing > 0 || workspace.Active.SubmissionDeadline is not null && summary.Collected == 0)
+        if (summary.AnyoneChoosing || workspace.Active.SubmissionDeadline is not null && summary.Collected == 0)
         {
             var deadlineRow = new WrapPanel { Orientation = Orientation.Horizontal };
             deadlineRow.Children.Add(new TextBlock { Name = "DashboardDeadline", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),

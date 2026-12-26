@@ -63,8 +63,8 @@ public sealed class StudentSession
     {
         get
         {
-            var p = Profile.Prerequisites;
             var verified = Profile.Status == ProfileStatus.Verified;
+            var p = verified ? AcademicRules.WithSportDefault(Profile.Prerequisites) : Profile.Prerequisites;
             string Value(Knowledge k) => !verified ? "ungeprüft" : k switch { Knowledge.Yes => "ja", Knowledge.No => "nein", _ => "ungeprüft" };
             string Offers(Requirement requirement, string fallback)
             {
@@ -90,6 +90,14 @@ public sealed class StudentSession
             ];
         }
     }
+
+    /// <summary>
+    /// Nobody counts as exempt from sports without an entry. Whoever is exempt has to say so before going on, because
+    /// replacement courses are needed then. Empty with an entered exemption and in the test version, which asks for it.
+    /// </summary>
+    public string SportExemptionNote => !AllowSelfServicePrerequisites && Profile.Status == ProfileStatus.Verified
+        && AcademicRules.WithSportDefault(Profile.Prerequisites) is { PermanentSportExemption: Knowledge.No, SportExemptSemesters: { Length: 0 } }
+            ? "Bist du vom Sport befreit? Dann melde dich bitte bei der Oberstufenberatung, bevor du weiterwählst. Du brauchst dann andere Kurse als Ersatz." : "";
 
     public string SubjectName(string subjectId) => Catalog.Subjects.FirstOrDefault(s => s.Id == subjectId)?.Name ?? subjectId;
 

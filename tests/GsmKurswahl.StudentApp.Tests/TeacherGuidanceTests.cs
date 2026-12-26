@@ -62,16 +62,23 @@ public sealed class TeacherGuidanceTests
     }
 
     [AvaloniaFact]
-    public async Task FinalCollectionLeavesFoldersWithoutChoiceUntilExplicitlyIncluded()
+    public async Task FinalCollectionLeavesUnfinishedAndMissingChoicesUntilExplicitlyIncluded()
     {
         using var s = new Setup(DateOnly.FromDateTime(DateTime.Today).AddDays(-1));
         s.Page("collection"); await s.Collect();
-        Assert.StartsWith("1 von 2 Kurswahlen eingelesen · 1 fehlen", s.Named<TextBlock>("CollectionProgressSummary").Text);
-        Assert.Contains("Demo Zwei (10a)", ((TextBlock)s.Named<Border>("FinalCollectionState").Child!).Text);
+        // demo-001 saved a single course: started, but not finished.
+        Assert.StartsWith("1 von 2 Kurswahlen eingelesen · 1 fehlen · 1 noch nicht fertig", s.Named<TextBlock>("CollectionProgressSummary").Text);
+        var state = ((TextBlock)s.Named<Border>("FinalCollectionState").Child!).Text;
+        Assert.Contains("Demo Zwei (10a)", state); Assert.Contains("mit der Wahl noch nicht fertig: Demo Eins (10a)", state);
         var include = s.Named<CheckBox>("FinalCollectionIncludeMissing");
         Assert.True(include.IsVisible); Assert.NotEqual(true, include.IsChecked);
+        var unfinished = s.Named<CheckBox>("FinalCollectionIncludeUnfinished");
+        Assert.True(unfinished.IsVisible); Assert.NotEqual(true, unfinished.IsChecked);
 
         s.Named<CheckBox>("FinalCollectionConfirm").IsChecked = true;
+        await s.Click("FinalCollection");
+        Assert.True(File.Exists(Path.Combine(StudentFolderLayout.Data(s.Home("demo-001")), "aktuell.json"))); // the pupil can still finish it
+        s.Named<CheckBox>("FinalCollectionConfirm").IsChecked = true; s.Named<CheckBox>("FinalCollectionIncludeUnfinished").IsChecked = true;
         await s.Click("FinalCollection");
         Assert.False(Directory.Exists(StudentFolderLayout.Root(s.Home("demo-001"))));
         Assert.True(File.Exists(Path.Combine(StudentFolderLayout.Data(s.Home("demo-002")), "profil.json")));
@@ -235,7 +242,7 @@ public sealed class TeacherGuidanceTests
     public async Task ChoiceAfterANewDeliveryToAClearedPupilIsShownInsteadOfIgnored()
     {
         using var s = new Setup(DateOnly.FromDateTime(DateTime.Today).AddDays(-1));
-        s.Page("collection"); await s.Collect(); s.Named<CheckBox>("FinalCollectionConfirm").IsChecked = true; await s.Click("FinalCollection");
+        s.Page("collection"); await s.Collect(); s.Named<CheckBox>("FinalCollectionIncludeUnfinished").IsChecked = true; s.Named<CheckBox>("FinalCollectionConfirm").IsChecked = true; await s.Click("FinalCollection");
         var store = (SqliteAdministrationStore)typeof(TeacherWindow).GetField("store", Hidden)!.GetValue(s.Window)!;
         Assert.Contains("demo-001", store.CollectedStudentIds());
         var record = store.Students().Single(r => r.Student.ExternalStudentId == "demo-001"); var service = new ProfileDistribution(store);

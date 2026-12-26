@@ -47,6 +47,13 @@ public sealed partial class TeacherWindow
         Knowledge.No => "Nein",
         _ => "Unbekannt"
     };
+    /// <summary>Sport exemption as the program treats it: without an entry nobody is exempt (school default).</summary>
+    internal static string FormatSport(PriorEducation prior)
+    {
+        var p = GsmKurswahl.Rules.AcademicRules.WithSportDefault(prior); var permanent = p.PermanentSportExemption == Knowledge.Yes;
+        if (p.SportExemptSemesters is not { } h) return "dauerhaft, Halbjahre fehlen";
+        return h.Length == 0 ? permanent ? "dauerhaft, kein Halbjahr" : "keine" : "HJ " + string.Join(", ", h.Order()) + (permanent ? " (dauerhaft)" : "");
+    }
     internal static string FormatDeparture(DepartureStatus status) => status switch
     {
         DepartureStatus.ExpectedDeparture => "Voraussichtlich",
@@ -340,8 +347,8 @@ public sealed partial class TeacherWindow
         {
             var stepIndex = i; var guide = GuideSteps[i];
             var complete = active is not null && (i == 0 ? setup != YearSetupStep.Offer : i == 1 ? stage > 1 || setup == YearSetupStep.Complete && summary?.Students > 0 : i == 2 ? distributed
-                : i == 3 ? summary is { Students: > 0, StillChoosing: 0 } && distributed && collections.IsEmpty : !InPedagogicalPackage && summary is { Collected: > 0 });
-            var current = stage == i || setup == YearSetupStep.Complete && (i == 2 && !distributed || i == 3 && distributed && !complete || i == 4 && InPedagogicalPackage && distributed && collections.IsEmpty && summary is { StillChoosing: 0 });
+                : i == 3 ? summary is { Students: > 0, AnyoneChoosing: false } && distributed && collections.IsEmpty : !InPedagogicalPackage && summary is { Collected: > 0 });
+            var current = stage == i || setup == YearSetupStep.Complete && (i == 2 && !distributed || i == 3 && distributed && !complete || i == 4 && InPedagogicalPackage && distributed && collections.IsEmpty && summary is { AnyoneChoosing: false });
             var viewing = i switch
             {
                 0 => visiblePage is "offer" or "catalog",
@@ -382,10 +389,10 @@ public sealed partial class TeacherWindow
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*") };
         (string Value, string Label, string Tip, Action Open)[] values = [
             (summary.Students.ToString(), "Schüler im Jahrgang", "Gesamtzahl der für diesen Abiturjahrgang im Lehrerbestand gespeicherten Personen.", () => ShowPage("people")),
-            ($"{(summary.StillChoosing > 0 ? summary.Delivered : summary.DeliveredOnce)} / {summary.Students - summary.Abroad}", "Schülerdateien verteilt",
-                summary.StillChoosing > 0 ? "So viele Personen haben Programm, Profil und Fachangebot auf dem aktuellen Stand in ihrem Ordner. Auslandsschüler zählen nicht mit."
+            ($"{(summary.AnyoneChoosing ? summary.Delivered : summary.DeliveredOnce)} / {summary.Students - summary.Abroad}", "Schülerdateien verteilt",
+                summary.AnyoneChoosing ? "So viele Personen haben Programm, Profil und Fachangebot auf dem aktuellen Stand in ihrem Ordner. Auslandsschüler zählen nicht mit."
                     : "So viele Personen haben Schülerdateien erhalten. Da niemand mehr selbst wählt, müssen spätere Änderungen am Angebot nicht mehr verteilt werden.", () => ShowPage("profiles")),
-            ($"{summary.Choices} / {summary.Students}", "Wahlen eingelesen", "Anzahl der Personen, für die bereits eine Kurswahl im Lehrerbestand vorliegt.", () => { choiceFilter = new(); ShowResults(); })];
+            ($"{summary.Choices} / {summary.Students}", "Wahlen eingelesen" + (summary.Violations > 0 ? $" · davon {summary.Violations} noch nicht fertig" : ""), "Anzahl der Personen, für die bereits eine Kurswahl im Lehrerbestand vorliegt. Noch nicht fertig: Es fehlt noch etwas, oder die Wahl verletzt eine Regel.", () => { choiceFilter = new(); ShowResults(); })];
         for (var i = 0; i < values.Length; i++)
         {
             var entry = values[i];
@@ -412,9 +419,9 @@ public sealed partial class TeacherWindow
             .Count(s => ReviewLine(s).Gaps.Any(g => g != "Wahlordner"));
         (string Name, int Count, string Label, string Tip, Action Open)[] items = [
             ("WorkMissingChoices", summary.Students - summary.Choices, "Fehlende Kurswahlen", "Personen ohne erfasste Kurswahl.", () => { choiceFilter = new(State: ChoiceStateFilter.WithoutChoice); ShowResults(); }),
-            ("WorkViolations", summary.Violations, "Regelverletzungen", "Kurswahlen mit mindestens einer Regelverletzung (rot).", () => { choiceFilter = new(State: ChoiceStateFilter.Violation); ShowResults(); }),
+            ("WorkViolations", summary.Violations, "Regelverletzungen und nicht fertige Wahlen", "Kurswahlen, die eine Regel verletzen oder in denen noch etwas fehlt (rot). Solange die Schüler noch wählen, ist das normal.", () => { choiceFilter = new(State: ChoiceStateFilter.Violation); ShowResults(); }),
             ("WorkReviews", summary.Reviews, "Fachlich zu klären", "Wahlen mit offenen Vorbildungsfragen oder Sonderfällen (z. B. Sportersatz, Religion/Ethik).", () => { choiceFilter = new(State: ChoiceStateFilter.NeedsReview); ShowResults(); }),
-            ("WorkReselections", summary.Reselections, "Offene Nachwahlen", "Schüler, die nach einer Kursstreichung oder wegen einer Regelverletzung erneut wählen müssen.", () => { choiceFilter = new(State: ChoiceStateFilter.ReselectionOpen); ShowResults(); }),
+            ("WorkReselections", summary.Reselections, "Offene Nachwahlen", "Schüler, die nach einer Kursstreichung neu wählen müssen oder von der Beratung dafür vorgemerkt sind.", () => { choiceFilter = new(State: ChoiceStateFilter.ReselectionOpen); ShowResults(); }),
             ("WorkIncompleteRecords", incomplete, "Unvollständige Stammdaten", "Datensätze mit unbekannter Vorbildung (Profil, bilingual, Religion/Ethik, Sprachen, Brückenkurs).", OpenImportReviewIncomplete)];
         var list = new StackPanel { Name = "WorkList", Spacing = 0 };
         list.Children.Add(new TextBlock { Text = "Heute zu erledigen", FontSize = 17, FontWeight = FontWeight.SemiBold, Foreground = Accent, Margin = new Thickness(0, 0, 0, 6) });

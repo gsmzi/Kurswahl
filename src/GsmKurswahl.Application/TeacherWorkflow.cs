@@ -41,13 +41,32 @@ public static class TeacherWorkflow
         }
         if (s.StillChoosing > 0)
         {
-            var progress = $"{s.Choices} von {s.Students} Kurswahlen sind eingelesen, {s.StillChoosing} {(s.StillChoosing == 1 ? "Person hat" : "Personen haben")} noch nicht gewählt.";
+            var progress = $"{s.Choices} von {s.Students} Kurswahlen sind eingelesen" + (s.Unfinished > 0 ? $", davon {s.Unfinished} noch nicht fertig" : "")
+                + $". {s.StillChoosing} {(s.StillChoosing == 1 ? "Person hat" : "Personen haben")} noch nicht gewählt.";
             if (s.Collected > 0)
                 return new(4, progress + " Diese Ordner wurden nicht geräumt; neue Wahlen werden weiter eingelesen.", "Fehlende Wahlen ansehen", TeacherTarget.Collection,
                     inPedagogicalNetwork ? "Trotzdem zurück ins Verwaltungsnetz" : "Wahlen selbst eintragen", inPedagogicalNetwork ? TeacherTarget.BringBack : TeacherTarget.MissingChoices);
             return deadline is { } end && end < today
                 ? new(4, progress + $" Der Abgabetermin war am {end:dd.MM.yyyy}: Frist verlängern oder abschließend einsammeln.", "Kurswahlen einsammeln", TeacherTarget.Collection)
                 : new(4, progress + (deadline is { } until ? $" Der Abgabetermin ist am {until:dd.MM.yyyy}." : " Es ist kein Abgabetermin eingetragen."), "Kurswahlen einsammeln", TeacherTarget.Collection);
+        }
+        if (s.Unfinished > 0)
+        {
+            // Everybody saved something, but not everybody is finished. Never call that „alle Kurswahlen sind da“.
+            var one = s.Unfinished == 1;
+            var who = one ? "Alle haben etwas gespeichert, aber eine Person ist mit ihrer Wahl noch nicht fertig."
+                : $"Alle haben etwas gespeichert, aber {s.Unfinished} Personen sind mit ihrer Wahl noch nicht fertig.";
+            if (s.Collected > 0)
+            {
+                who += (one ? " Der Ordner wurde" : " Diese Ordner wurden") + " nicht geräumt; dort kann weiter gewählt werden.";
+                return inPedagogicalNetwork
+                    ? new(4, who, "Nicht fertige Wahlen ansehen", TeacherTarget.Violations, "Trotzdem zurück ins Verwaltungsnetz", TeacherTarget.BringBack)
+                    : new(4, who, "Wahlen selbst ergänzen", TeacherTarget.Violations, "Weiter zur Kursplanung", TeacherTarget.Planning);
+            }
+            var when = deadline is not { } day ? " Es ist kein Abgabetermin eingetragen."
+                : day < today ? $" Der Abgabetermin war am {day:dd.MM.yyyy}: Frist verlängern oder abschließend einsammeln. Ordner mit nicht fertigen Wahlen bleiben dabei stehen."
+                : $" Der Abgabetermin ist am {day:dd.MM.yyyy}.";
+            return new(4, who + when, "Nicht fertige Wahlen ansehen", TeacherTarget.Violations, "Kurswahlen einsammeln", TeacherTarget.Collection);
         }
         var foldersOpen = s.Collected == 0 && s.DeliveredOnce > 0;
         // Until the deadline pupils may still change a stored choice, so clearing the folders must not be suggested yet.

@@ -81,13 +81,21 @@ public sealed class ChoicePageTests
                 Named<CheckBox>("ChoiceForce").IsChecked = true;
                 ClickNamed("ChoiceSave");
                 Assert.Contains("Regelverletzung", Named<TextBlock>("ResultReview_demo-001").Text);
-                Assert.Contains("Nachwahl", Named<TextBlock>("ResultReview_demo-001").Text);
-                // The pupil now shows up under "Nachwahl offen" and "Unvollständige Kurswahl"; the re-election sheet can be printed.
+                // A violation is no re-election by itself; the sheet can be printed for it all the same.
+                Assert.DoesNotContain("Nachwahl", Named<TextBlock>("ResultReview_demo-001").Text);
                 Named<ComboBox>("ResultsStatusFilter").SelectedIndex = (int)ChoiceStateFilter.ReselectionOpen; window.UpdateLayout();
+                Assert.Equal(0, Rows());
+                Named<ComboBox>("ResultsStatusFilter").SelectedIndex = (int)ChoiceStateFilter.Violation; window.UpdateLayout();
                 Assert.Equal(1, Rows());
                 ClickPrint("PrintReselections"); Assert.DoesNotContain(All<TextBlock>(), t => t.Text?.Contains("keine Nachwahl offen") == true);
                 Named<ComboBox>("ResultsStatusFilter").SelectedIndex = (int)ChoiceStateFilter.Incomplete; window.UpdateLayout();
                 Assert.Equal(1, Rows());
+                // The adviser asks for a re-election: now the pupil shows up under "Nachwahl offen".
+                ((TeacherSession)typeof(TeacherWindow).GetField("session", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(window)!)
+                    .FollowUp("demo-001", true, null, "Synthetische Nachwahl");
+                Click("Kurswahlen bearbeiten");
+                Named<ComboBox>("ResultsStatusFilter").SelectedIndex = (int)ChoiceStateFilter.ReselectionOpen; window.UpdateLayout();
+                Assert.Equal(1, Rows()); Assert.Contains("Nachwahl", Named<TextBlock>("ResultReview_demo-001").Text);
                 // Enter the re-election directly: add history again, save, the re-election is closed.
                 var add = Named<ComboBox>("ChoiceAdd");
                 add.SelectedItem = add.Items.Cast<object>().Single(i => i.ToString()!.StartsWith("Geschichte BF")); window.UpdateLayout();

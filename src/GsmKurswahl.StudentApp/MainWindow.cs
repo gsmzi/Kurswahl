@@ -327,9 +327,12 @@ public sealed class MainWindow : Window
             || session.Message.StartsWith("Gespeichert", StringComparison.Ordinal));
         errorNotice.IsVisible = !string.IsNullOrEmpty(error.Text);
         var saved = !session.IsDirty && !session.LoadFailed && session.HasSavedFile;
+        // Saving happens after the first click already; green and „eingesammelt“ only when nothing is left to do.
+        var finished = saved && session.ReviewTodos.IsEmpty;
         ((TextBlock)stateBadge.Child!).Text = session.LoadFailed ? "Datei nicht lesbar · bitte melden"
-            : session.IsDirty ? "Noch nicht gespeichert" : saved ? "Gespeichert · wird von der Oberstufenberatung eingesammelt" : "Vorläufig · noch nichts gespeichert";
-        stateBadge.Background = saved ? DoneSoft : WarnSoft; ((TextBlock)stateBadge.Child!).Foreground = saved ? Done : Warn;
+            : session.IsDirty ? "Noch nicht gespeichert" : finished ? "Gespeichert · wird von der Oberstufenberatung eingesammelt"
+            : saved ? "Gespeichert · noch nicht fertig" : "Vorläufig · noch nichts gespeichert";
+        stateBadge.Background = finished ? DoneSoft : WarnSoft; ((TextBlock)stateBadge.Child!).Foreground = finished ? Done : Warn;
         if (focused is not null && content.GetLogicalDescendants().OfType<Control>()
             .Concat(plan.GetLogicalDescendants().OfType<Control>())
             .Concat(stepper.Children).FirstOrDefault(c => c.Name == focused) is { } target)
@@ -534,6 +537,10 @@ public sealed class MainWindow : Window
         var panel = Step("Pflichtbereiche", "Pflichtfächer sind eingetragen und im Plan mit „Pflicht“ markiert. Hier entscheidest du nur noch, wo es eine Auswahl gibt.");
         var automatic = session.Plan.Where(r => r.IsAutomatic && !r.IsOpen).Select(r => $"{r.Label} (HJ {Semesters(r.Semesters)})").ToArray();
         if (automatic.Length > 0) panel.Children.Add(Notice("✓ Eingetragen: " + string.Join(", ", automatic), DoneSoft, Done));
+        if (session.SportExemptionNote.Length > 0)
+        {
+            var sportNote = Text(session.SportExemptionNote, 13, color: Muted); sportNote.Name = "SportExemptionNote"; panel.Children.Add(sportNote);
+        }
         if (session.AutomaticMessage.Length > 0) panel.Children.Add(Notice(session.AutomaticMessage, WarnSoft, Warn));
         foreach (var message in session.Validation.Messages.Where(m => m.Rule.Id == "AGVO-RELIGION"))
             panel.Children.Add(Notice(message.Explanation, WarnSoft, Warn));

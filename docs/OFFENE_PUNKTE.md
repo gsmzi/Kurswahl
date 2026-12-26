@@ -249,11 +249,20 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 - Offen (Schule): Gelöschte Personen bleiben in den täglichen Sicherungen, danach in einer je Monat, bis der Jahrgang endgültig gelöscht wird. Reicht das für das Löschkonzept, oder sollen Sicherungen beim Löschen einer Person ebenfalls bereinigt werden?
 - Offen (Schule): Wird `\\vrwapp01\GSM-Kurswahl\daten` von der Serversicherung erfasst? Die automatischen Sicherungen liegen im selben Ordner und helfen nicht, wenn das Laufwerk ausfällt.
 
-## Durchsicht des ganzen Programms (26.12.2026) – Vorschläge, noch nicht umgesetzt
+## Durchsicht des ganzen Programms (26.12.2026) – Fehler behoben, übrige Vorschläge offen
 
 Alle Punkte unter „Fehler“ wurden mit erfundenen Personen nachgespielt, siehe `TESTPROTOKOLL.md`.
 
-**Fehler**
+**Fehler (Nutzerauftrag 26.12.2026: alle vier beheben)**
+
+Stand 26.12.2026: Alle vier sind im Programm behoben und durch Tests abgesichert. Noch offen: Ablauf mit nachgebauter ASV-Liste erneut durchspielen und Bilder ansehen, Teststände (`DemoStages`) auf das ASV-Format ohne Sportangabe umstellen, `LEHRERVERWALTUNG.md` nachziehen, `scripts/Test.ps1 -LockedMode`, Programmpaket.
+
+- Speichern: Ist die Datei woanders offen, folgt auf kurze Wiederholungen das frühere Verfahren.
+- Sport: Ohne Eintrag gilt „keine Befreiung“ (`AcademicRules.WithSportDefault`), auch für schon importierte Personen. Gespeicherte Angaben bleiben unverändert. „Dauerhaft“ ohne Halbjahre bleibt zu klären.
+- „Fertig“ heißt in beiden Programmen: keine rote Regelverletzung. Nicht fertige Wahlen behalten beim abschließenden Einsammeln ihren Ordner, außer sie werden ausdrücklich mitgeräumt.
+- Nachwahl entsteht nur durch Kursstreichung oder Vormerkung der Beratung.
+
+Ursprüngliche Befunde:
 
 - **Speichern in 1.0.34 zu empfindlich:** Hält ein anderes Programm die Datei gerade offen (Virenscanner, Einsammeln), lehnt der neue Dateiaustausch das Speichern nach rund 0,6 s ab. 1.0.33 speicherte dann sofort. Es geht nichts verloren. Erprobte Abhilfe: zuerst umbenennen; nur bei Ablehnung `File.Replace` als Rückfall (`AdministrationFile`, `AtomicFileCommitter`). Den Test `TargetIsThereAtEveryMomentOfAReplacement` entsprechend anpassen.
 - **Sportbefreiung fehlt nach dem ASV-Import bei allen:** Das Format liefert sie nicht. Folge: LF Sport ist für niemanden wählbar, und jede Wahl bleibt „fachlich zu klären“. Die Importkontrolle meldet trotzdem „bei allen angegeben“. Vorschlag: Sport in Importkontrolle und Übersicht aufnehmen, dazu ein Sammelbefehl „keine Sportbefreiung bei allen ohne Angabe“ und Ausnahmen einzeln. Teststände mit einer Liste wie aus ASV aufbauen; bisher steht dort „keine“ und verdeckt den Fehler.

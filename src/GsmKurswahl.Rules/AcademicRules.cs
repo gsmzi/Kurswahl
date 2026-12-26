@@ -19,7 +19,7 @@ public static class AcademicRules
         Rule("GSM-RELIGION-EXCLUSIVE", "Religion und Ethik nicht gleichzeitig", "Nutzerfestlegung 29.10.2026; Pflichtenheft §6 Nr.9"),
         new("GSM-GK-CONTINUITY", "GK ohne Unterbrechung bei LF Wirtschaft", "GSM-Nutzerfestlegung 29.10.2026", "GSM; GK-BF bei LF Wirtschaft", "gsm-2026-10-29.1", ReviewStatus.Invalid),
         new("GSM-VKM-CONTINUITY", "VKM im ersten Jahr oder in beiden Jahren", "GSM-Nutzerentscheidung 13.12.2026; Pflichtenheft §4", "GSM; VKM-Belegung", ChoiceValidator.Version, ReviewStatus.Invalid),
-        Rule("AGVO-SPORT", "Befreiung, LF-Eignung und Ersatzbedarf", "AGVO §13 Abs.5; Pflichtenheft §6 Nr.10", ReviewStatus.NeedsReview),
+        Rule("AGVO-SPORT", "Befreiung, LF-Eignung und Ersatzbedarf", "AGVO §13 Abs.5; Pflichtenheft §6 Nr.10; Nutzerentscheidung 26.12.2026: ohne Angabe keine Befreiung", ReviewStatus.NeedsReview),
         Rule("AGVO-SPORT-REPLACEMENT", "Zusätzliche Kurse statt Sport; kein Seminarkurs", "AGVO §13 Abs.5; ZSL Ratgeber Schulsport"),
         Rule("AGVO-EXAM", "Mindestens eine mögliche Prüfungskombination", "AGVO §21; Pflichtenheft §6 Nr.11"),
         Rule("PLAN-HOURS", "32 Wochenstunden als Planungshinweis", "Pflichtenheft §6 letzter Absatz", ReviewStatus.NeedsReview),
@@ -44,6 +44,14 @@ public static class AcademicRules
     public static bool LanguageExcluded(string subject, ProfileContext profile, OfferCatalog? catalog = null) =>
         subject is not ("E" or "I") && IsLanguageSubject(subject, catalog) && LanguageCareerKnown(profile)
         && !Languages(profile, catalog).Contains(subject);
+
+    /// <summary>
+    /// Nutzerentscheidung 26.12.2026: the ASV list carries no sport exemption, so without an entry nobody counts as exempt;
+    /// only the few exemptions are entered by hand. This is the one deliberate exception from „unknown stays to be
+    /// clarified“. An entered permanent exemption without its semesters is contradictory and therefore stays open.
+    /// </summary>
+    public static PriorEducation WithSportDefault(PriorEducation prior) => prior.PermanentSportExemption == Knowledge.Yes ? prior
+        : prior with { SportExemptSemesters = prior.SportExemptSemesters ?? [], PermanentSportExemption = Knowledge.No };
 
     // Religion/ethics subject planned for the oral exam although another subject was attended in class 10:
     // AGVO §21 Abs.2 Nr.4/5 requires an assessment at the start of HJ 1 unless the teacher stock already decided it.
@@ -167,7 +175,7 @@ public static class AcademicRules
             if (oddPairs > 0)
                 Add("AGVO-SEMESTERS", "HJ 1+2 bzw. HJ 3+4 zusammen wählen. Bei LF Wirtschaft sind GK HJ 1/2 und GEO HJ 3/4 einzeln möglich; zusätzliche GK-Kurse HJ 3+4 bleiben zusammen. Auch bei Sportbefreiung werden Ersatzkurse bei der Kurswahl als ganze Schuljahre gewählt.", [s.SubjectId], [.. s.Semesters]);
         }
-        var p = profile.Status == ProfileStatus.Verified ? profile.Prerequisites : PriorEducation.Unknown;
+        var p = profile.Status == ProfileStatus.Verified ? WithSportDefault(profile.Prerequisites) : PriorEducation.Unknown;
         var chosenRelEthics = choice.Selections.Where(s => s.SubjectId is "ETH" or "ER" or "KR").Select(s => s.SubjectId).Distinct().ToArray();
         var conflictingSemesters = Enumerable.Range(1, 4).Where(h => choice.Selections
             .Where(s => s.Semesters.Contains(h) && s.SubjectId is "ETH" or "ER" or "KR")
@@ -207,7 +215,8 @@ public static class AcademicRules
                 && !(p.ReligionEthicsGrade10 is "KR" or "ER" or "ETH" && chosenRelEthics.All(s => s == p.ReligionEthicsGrade10)))))
             Add("AGVO-RELIGION", "Konfession, Zustimmung oder Wechsel ist offen (für eine mündliche Prüfung ohne Vorbildung in Klasse 10 ist eine Überprüfung/Feststellungsprüfung erforderlich). BF Ethik bleibt grundsätzlich wählbar.", ["ER", "KR", "ETH"]);
         if (p.SportExemptSemesters is not { } exemptions)
-            Add("AGVO-SPORT", "Sportbefreiung und Ersatzbedarf sind unbekannt.", ["SP"]);
+            Add("AGVO-SPORT", p.PermanentSportExemption == Knowledge.Yes ? "Dauerhafte Sportbefreiung ohne Angabe der befreiten Halbjahre; der Ersatzbedarf ist unbekannt."
+                : "Sportbefreiung und Ersatzbedarf sind unbekannt.", ["SP"]);
         else
         {
             var requiredSport = Enumerable.Range(1, 4).Except(exemptions).ToArray();

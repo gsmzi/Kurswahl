@@ -66,6 +66,24 @@ public class AcademicRulesTests
         Assert.DoesNotContain(AcademicRules.ExamOptions(c, catalog, Profile), o => AcademicRules.MutuallyExclusiveSubjects(o.First, o.Second));
     }
 
+    // Nutzerentscheidung 26.12.2026: the ASV list carries no sport exemption; without an entry nobody counts as exempt.
+    [Fact]
+    public void WithoutAnEntryNobodyIsExemptFromSport()
+    {
+        ProfileContext With(System.Collections.Immutable.ImmutableArray<int>? semesters, Knowledge permanent, ProfileStatus status = ProfileStatus.Verified) =>
+            new(status, Profile.Prerequisites with { SportExemptSemesters = semesters, PermanentSportExemption = permanent });
+        var lf = TestData.Offer("SP-LF", "SP") with { Type = CourseType.Lf };
+        bool Selectable(ProfileContext p) => new ChoiceValidator().GetAvailability(lf, p, TestData.WorkflowCatalog).CanSelect;
+        var missing = With(null, Knowledge.Unknown);
+        Assert.DoesNotContain(Check(Complete, missing).Messages, m => m.Rule.Id == "AGVO-SPORT"); Assert.True(Selectable(missing));
+        // Entered as permanent, but without semesters: this stays open, and LF Sport stays blocked.
+        var open = With(null, Knowledge.Yes);
+        Assert.Contains("ohne Angabe der befreiten Halbjahre", Check(Complete, open).Messages.Single(m => m.Rule.Id == "AGVO-SPORT").Explanation); Assert.False(Selectable(open));
+        // An entered exemption works as before, and without a trusted profile nothing is assumed.
+        Assert.Contains(Check(Complete, With([3, 4], Knowledge.Unknown)).Messages, m => m.Rule.Id == "AGVO-SPORT-REPLACEMENT"); Assert.False(Selectable(With([3, 4], Knowledge.Unknown)));
+        Assert.Contains(Check(Complete, ProfileContext.Missing).Messages, m => m.Rule.Id == "AGVO-SPORT"); Assert.False(Selectable(ProfileContext.Missing));
+    }
+
     private static ProfileContext Profile => new(ProfileStatus.Verified, PriorEducation.Unknown with
     {
         InformaticsImp = Knowledge.Yes, SportExemptSemesters = [], PermanentSportExemption = Knowledge.No,

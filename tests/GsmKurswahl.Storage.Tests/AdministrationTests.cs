@@ -202,7 +202,9 @@ public sealed class AdministrationTests : IDisposable
         var updated = session.Preview(choice, "demo-001", origin);
         Assert.Contains(updated.Validation.Messages, m => m.Rule.Id == "PREREQUISITE-NO");
         session.Confirm(updated, true, false, "Mit Prüffehler übernommen");
-        Assert.True(session.Overview().Single().RequiresReselection);
+        // Nutzerentscheidung 26.12.2026: a violation is corrected in step 6, it is no re-election by itself.
+        var stored = session.Overview().Single();
+        Assert.Equal(ReviewStatus.Invalid, stored.Validation!.Status); Assert.False(stored.RequiresReselection);
         Assert.Throws<InvalidOperationException>(() => store.SaveStudent(corrected, 1));
         Assert.Throws<InvalidOperationException>(() => store.SaveStudent(Record(2) with { WindowsUsername = record.WindowsUsername }, null));
     }

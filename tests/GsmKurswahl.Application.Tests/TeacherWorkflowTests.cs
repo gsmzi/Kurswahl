@@ -5,9 +5,9 @@ namespace GsmKurswahl.Application.Tests;
 public class TeacherWorkflowTests
 {
     private static readonly DateOnly Today = new(2027, 3, 10);
-    private static TeacherDashboard State(int students = 10, int choices = 0, int pending = 0, int once = 0, int choosing = 0, int collected = 0, int reselections = 0, int reviews = 0, int violations = 0, int abroad = 0) =>
+    private static TeacherDashboard State(int students = 10, int choices = 0, int pending = 0, int once = 0, int choosing = 0, int collected = 0, int reselections = 0, int reviews = 0, int violations = 0, int abroad = 0, int unfinished = 0) =>
         new(students, 0, 0, 0, once, choices, reselections, reviews, violations)
-        { DeliveryPending = pending, DeliveredOnce = once, StillChoosing = choosing, Collected = collected, Abroad = abroad };
+        { DeliveryPending = pending, DeliveredOnce = once, StillChoosing = choosing, Collected = collected, Abroad = abroad, Unfinished = unfinished };
     private static TeacherNextStep Next(TeacherDashboard s, bool pupilNetwork = false, DateOnly? deadline = null, int conflicts = 0) =>
         TeacherWorkflow.Next(s, conflicts, pupilNetwork, deadline, Today);
 
@@ -34,6 +34,19 @@ public class TeacherWorkflowTests
         Assert.Equal(TeacherTarget.Collection, Next(all, true, Today).Target);
         Assert.Equal(TeacherTarget.FinalCollection, Next(all, true, Today.AddDays(-1)).Target);
         Assert.Equal(TeacherTarget.FinalCollection, Next(all, true).Target);
+    }
+
+    [Fact] public void StartedChoicesAreNotCalledComplete()
+    {
+        var all = State(choices: 10, once: 10, unfinished: 3, violations: 3);
+        foreach (var next in new[] { Next(all, true, Today.AddDays(-1)), Next(all, true, Today.AddDays(5)), Next(all, true), Next(all) })
+        {
+            Assert.Equal((4, TeacherTarget.Violations), Pair(next)); Assert.Equal(TeacherTarget.Collection, next.SecondTarget);
+            Assert.Contains("3 Personen sind mit ihrer Wahl noch nicht fertig", next.Text); Assert.DoesNotContain("Alle Kurswahlen", next.Text);
+        }
+        var rest = State(choices: 10, once: 10, collected: 9, unfinished: 1, violations: 1);
+        Assert.Equal(TeacherTarget.BringBack, Next(rest, true).SecondTarget); Assert.Equal(TeacherTarget.Planning, Next(rest).SecondTarget);
+        Assert.Contains("davon 2 noch nicht fertig", Next(State(choices: 4, once: 10, choosing: 6, unfinished: 2), true).Text);
     }
 
     [Fact] public void PupilsAbroadDoNotBlockTheWorkflow()

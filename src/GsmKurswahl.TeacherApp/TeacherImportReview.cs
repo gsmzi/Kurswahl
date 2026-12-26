@@ -36,7 +36,12 @@ public sealed partial class TeacherWindow
 
     /// <summary>One displayed record: the cell texts and which cells carry no information.</summary>
     public sealed record ImportReviewLine(string StudentId, string Name, string ClassName, string Profile, string Bilingual,
-        string Religion, string Languages, string Bridge, string Folder, IReadOnlySet<string> Gaps);
+        string Religion, string Languages, string Bridge, string Folder, IReadOnlySet<string> Gaps)
+    {
+        /// <summary>Never a gap: without an entry nobody is exempt.</summary>
+        public string Sport { get; init; } = "keine";
+        public bool IsSportExempt => Sport != "keine";
+    }
 
     public static ImportReviewLine ReviewLine(StudentRecord record)
     {
@@ -63,12 +68,12 @@ public sealed partial class TeacherWindow
         var abroad = AbroadStudents.IsAbroad(record);
         var folder = record.HomeDirectory.Length > 0 ? record.HomeDirectory : abroad ? "– (Ausland, kein Ordner)" : "–";
         if (record.HomeDirectory.Length == 0 && !abroad) gaps.Add("Wahlordner");
-        return new(record.Student.ExternalStudentId, record.Student.DisplayName, record.Student.ClassName, profile, bilingual, religion, languages, bridge, folder, gaps);
+        return new(record.Student.ExternalStudentId, record.Student.DisplayName, record.Student.ClassName, profile, bilingual, religion, languages, bridge, folder, gaps) { Sport = FormatSport(p) };
     }
 
     private static Grid ReviewGrid(params Control[] cells)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,60,1.3*,70,1.1*,80,80,2*,90"), Margin = new Thickness(8, 6) };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,60,1.2*,70,1.1*,80,80,80,1.8*,90"), Margin = new Thickness(8, 6) };
         for (var i = 0; i < cells.Length; i++) { Grid.SetColumn(cells[i], i); grid.Children.Add(cells[i]); }
         return grid;
     }
@@ -78,7 +83,7 @@ public sealed partial class TeacherWindow
         var content = new StackPanel { Spacing = 8 };
         content.Children.Add(new TextBlock
         {
-            Text = "Hier sehen Sie alle übernommenen Datensätze dieses Jahrgangs so, wie sie gespeichert sind. Orange markierte Angaben sind unbekannt und werden später als „fachlich zu klären“ gewertet. Über „Öffnen“ können Sie Vorbildung, Ordner und Abgängerstatus korrigieren; zurück geht es über „Zur Einrichtung“.",
+            Text = "Hier sehen Sie alle übernommenen Datensätze dieses Jahrgangs so, wie sie gespeichert sind. Orange markierte Angaben sind unbekannt und werden später als „fachlich zu klären“ gewertet. Über „Öffnen“ können Sie Vorbildung, Sportbefreiung, Ordner und Abgängerstatus eintragen; zurück geht es über „Zur Einrichtung“.",
             Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 13
         });
         content.Children.Add(importReviewSummary);
@@ -96,7 +101,7 @@ public sealed partial class TeacherWindow
         content.Children.Add(new Border
         {
             Background = SoftAccent,
-            Child = ReviewGrid(Text("Name"), Text("Klasse"), Text("Profil"), Text("Bilingual"), Text("Religion/Ethik Kl. 10"), Text("Sprachen"), Text("Brückenkurs"), Text("Wahlordner"), Text(""))
+            Child = ReviewGrid(Text("Name"), Text("Klasse"), Text("Profil"), Text("Bilingual"), Text("Religion/Ethik Kl. 10"), Text("Sprachen"), Text("Brückenkurs"), Text("Sport befreit"), Text("Wahlordner"), Text(""))
         });
         // Header above, rows in their own scroll area: the column titles stay visible while scrolling.
         importReviewScroll.Content = importReviewRows;
@@ -136,6 +141,8 @@ public sealed partial class TeacherWindow
                 : "Unbekannte Vorbildung: " + string.Join(" · ", gapCounts.Select(x => $"{x.Field} {x.Count}×")) + $" (in {lines.Count(l => l.Gaps.Any(educationFields.Contains))} Datensätzen)",
             withoutFolder == 0 ? "✓ Wahlordner bei allen zu verteilenden Personen" : $"Ohne Wahlordner: {withoutFolder}"
         };
+        var exempt = lines.Where(l => l.IsSportExempt).ToArray();
+        parts.Add("Sportbefreiung: ohne Eintrag gilt „keine“ · eingetragen: " + (exempt.Length == 0 ? "niemand" : string.Join("; ", exempt.Take(6).Select(l => $"{l.Name} ({l.Sport})")) + (exempt.Length > 6 ? $" und {exempt.Length - 6} weitere" : "")));
         if (abroadWithoutFolder > 0) parts.Add($"Auslandsschüler ohne Wahlordner: {abroadWithoutFolder} (werden nicht verteilt, kein Handlungsbedarf)");
         importReviewGaps.Text = string.Join("\n", parts);
         importReviewGaps.Foreground = gapCounts.Length == 0 && withoutFolder == 0 ? SuccessInk : GapInk;
@@ -158,7 +165,7 @@ public sealed partial class TeacherWindow
             var open = Compact(Button("Öffnen", () => OpenFromImportReview(id), "Schülerdetails öffnen, um Vorbildung, Wahlordner oder Abgängerstatus zu korrigieren. Von dort geht es zurück an dieselbe Stelle."));
             open.Name = "ImportReviewOpen_" + id;
             var row = ReviewGrid(Cell(line.Name), Cell(line.ClassName), Cell(line.Profile, "Profil"), Cell(line.Bilingual, "bilingual"), Cell(line.Religion, "Religion/Ethik"),
-                Cell(line.Languages, "Sprachen"), Cell(line.Bridge, "Brückenkurs"), Cell(line.Folder, "Wahlordner"), open);
+                Cell(line.Languages, "Sprachen"), Cell(line.Bridge, "Brückenkurs"), Cell(line.Sport), Cell(line.Folder, "Wahlordner"), open);
             row.Name = "ImportReviewRow_" + id;
             ToolTip.SetTip(row, $"Schüler-ID {id}\n" + Describe(records.First(r => r.Student.ExternalStudentId == id)));
             importReviewRows.Children.Add(new Border { BorderBrush = Brush.Parse("#E4E6EE"), BorderThickness = new Thickness(0, 0, 0, 1), Child = row,

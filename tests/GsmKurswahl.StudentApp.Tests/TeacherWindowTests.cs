@@ -1081,8 +1081,8 @@ public class TeacherWindowTests
 
             Assert.Equal("1", Named<TextBlock>("WorkMissingChoicesCount").Text);
             Assert.Equal("1", Named<TextBlock>("WorkViolationsCount").Text);
-            // A rule violation opens a re-election, so it shows up there as well.
-            Assert.Equal("1", Named<TextBlock>("WorkReselectionsCount").Text);
+            // A rule violation is corrected; it is no re-election by itself.
+            Assert.Equal("✓ 0", Named<TextBlock>("WorkReselectionsCount").Text);
             // Nothing to do: shown as done, nothing to open.
             Assert.Equal("✓ 0", Named<TextBlock>("WorkReviewsCount").Text);
             Assert.False(Named<Button>("WorkReviews").IsEnabled);

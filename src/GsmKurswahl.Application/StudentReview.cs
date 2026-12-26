@@ -49,6 +49,8 @@ public static class StudentReview
                 return $"Du hast im Durchschnitt {hours} Wochenstunden; üblich sind etwa 32. Das ist kein Fehler.";
             case "AGVO-SPORT" when message.Explanation.StartsWith("Sportbefreiung und Ersatzbedarf", StringComparison.Ordinal):
                 return "In den Schuldaten steht noch nicht, ob du vom Sport befreit bist.";
+            case "AGVO-SPORT" when message.Explanation.StartsWith("Dauerhafte Sportbefreiung ohne Angabe", StringComparison.Ordinal):
+                return "In den Schuldaten steht noch nicht, in welchen Halbjahren du vom Sport befreit bist.";
             case "AGVO-LANGUAGE-REVIEW" when !message.SubjectIds.IsEmpty:
                 return $"In den Schuldaten steht noch nicht, seit wann du {Names(message.SubjectIds, catalog)} lernst. Für die Kursstufe brauchst du Unterricht spätestens ab Klasse 8.";
             case "AGVO-LANGUAGE-REVIEW":

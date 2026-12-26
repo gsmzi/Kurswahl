@@ -109,6 +109,8 @@ public sealed partial class TeacherWindow
             if (CurrentStudents().Any())
             {
                 doneStack.Children.Add(new TextBlock { Text = "Bitte prüfen Sie die übernommenen Datensätze, bevor Sie verteilen.", TextWrapping = TextWrapping.Wrap });
+                doneStack.Children.Add(new TextBlock { Name = "ImportSportNote", TextWrapping = TextWrapping.Wrap,
+                    Text = "Ist jemand vom Sport befreit? Die Liste enthält das nicht, das Programm nimmt „keine Befreiung“ an. Tragen Sie Befreite jetzt ein: Datensätze kontrollieren → „Öffnen“ → „Sportbefreiung“." });
                 var actions = new WrapPanel { Orientation = Orientation.Horizontal };
                 var reviewBtn = Button("Datensätze kontrollieren ↓", OpenImportReview, "Zeigt alle übernommenen Schüler mit Klasse, Profil, Religion/Ethik, Sprachen, Brückenkurs und Wahlordner.");
                 reviewBtn.Name = "ImportOpenReview"; reviewBtn.Margin = new Thickness(0, 0, 10, 6);

@@ -241,12 +241,17 @@
       academicRule("GSM-RELIGION-EXCLUSIVE", "Religion und Ethik nicht gleichzeitig", "Nutzerfestlegung 29.10.2026; Pflichtenheft §6 Nr.9"),
       makeRule("GSM-GK-CONTINUITY", "GK ohne Unterbrechung bei LF Wirtschaft", "GSM-Nutzerfestlegung 29.10.2026", "GSM; GK-BF bei LF Wirtschaft", "gsm-2026-10-29.1", "invalid"),
       makeRule("GSM-VKM-CONTINUITY", "VKM im ersten Jahr oder in beiden Jahren", "GSM-Nutzerentscheidung 13.12.2026; Pflichtenheft §4", "GSM; VKM-Belegung", RULE_VERSION, "invalid"),
-      academicRule("AGVO-SPORT", "Befreiung, LF-Eignung und Ersatzbedarf", "AGVO §13 Abs.5; Pflichtenheft §6 Nr.10", "needs_review"),
+      academicRule("AGVO-SPORT", "Befreiung, LF-Eignung und Ersatzbedarf", "AGVO §13 Abs.5; Pflichtenheft §6 Nr.10; Nutzerentscheidung 26.12.2026: ohne Angabe keine Befreiung", "needs_review"),
       academicRule("AGVO-SPORT-REPLACEMENT", "Zusätzliche Kurse statt Sport; kein Seminarkurs", "AGVO §13 Abs.5; ZSL Ratgeber Schulsport"),
       academicRule("AGVO-EXAM", "Mindestens eine mögliche Prüfungskombination", "AGVO §21; Pflichtenheft §6 Nr.11"),
       academicRule("PLAN-HOURS", "32 Wochenstunden als Planungshinweis", "Pflichtenheft §6 letzter Absatz", "needs_review"),
       academicRule("GSM-HOURS-UPPER", "Mehr als 37 Wochenstunden je Halbjahr", "Nutzerfestlegung 29.10.2026", "needs_review")
     ],
+    // Nutzerentscheidung 26.12.2026: ohne Angabe gilt „keine Befreiung“ (wie AcademicRules.WithSportDefault in C#).
+    withSportDefault(prior) {
+      return prior.permanentSportExemption === "yes" ? prior
+        : { ...prior, sportExemptSemesters: Array.isArray(prior.sportExemptSemesters) ? prior.sportExemptSemesters : [], permanentSportExemption: "no" };
+    },
     isLanguageSubject(subject, catalog = null) {
       if (KNOWN_LANGUAGE_SUBJECTS.includes(subject)) return true;
       const found = catalog && catalog.subjects.find((x) => x.id === subject);
@@ -420,7 +425,7 @@
         }
       }
 
-      const p = profile.status === "verified" ? profile.prerequisites : createMissingProfile().prerequisites;
+      const p = profile.status === "verified" ? AcademicRules.withSportDefault(profile.prerequisites) : createMissingProfile().prerequisites;
       const chosenRelEthics = distinct(choice.selections.filter((s) => s.subjectId === "ETH" || s.subjectId === "ER" || s.subjectId === "KR").map((s) => s.subjectId));
       const conflictingSemesters = [1, 2, 3, 4].filter((h) => distinct(
         choice.selections.filter((s) => s.semesters.includes(h) && (s.subjectId === "ETH" || s.subjectId === "ER" || s.subjectId === "KR"))
@@ -477,7 +482,8 @@
       }
 
       if (!Array.isArray(p.sportExemptSemesters)) {
-        add("AGVO-SPORT", "Sportbefreiung und Ersatzbedarf sind unbekannt.", ["SP"]);
+        add("AGVO-SPORT", p.permanentSportExemption === "yes" ? "Dauerhafte Sportbefreiung ohne Angabe der befreiten Halbjahre; der Ersatzbedarf ist unbekannt."
+          : "Sportbefreiung und Ersatzbedarf sind unbekannt.", ["SP"]);
       } else {
         const exemptions = p.sportExemptSemesters;
         const requiredSport = [1, 2, 3, 4].filter((h) => !exemptions.includes(h));
@@ -677,10 +683,12 @@
       if (offer.status !== "offered" && offer.status !== "established") {
         return { canSelect: false, status: "invalid", explanation: "Dieses Angebot ist geplant oder nicht zustande gekommen und nicht freigegeben." };
       }
-      if (offer.subjectId === "SP" && offer.type === "lf"
-        && (profile.status !== "verified" || profile.prerequisites.permanentSportExemption !== "no"
-          || !Array.isArray(profile.prerequisites.sportExemptSemesters) || profile.prerequisites.sportExemptSemesters.length !== 0)) {
-        return { canSelect: false, status: "needs_review", explanation: "LF Sport erfordert bestätigte Auskunft ohne dauerhafte oder teilweise Befreiung; Sonderfall mit Oberstufenberatung klären." };
+      if (offer.subjectId === "SP" && offer.type === "lf") {
+        const sport = AcademicRules.withSportDefault(profile.prerequisites);
+        if (profile.status !== "verified" || sport.permanentSportExemption !== "no"
+          || !Array.isArray(sport.sportExemptSemesters) || sport.sportExemptSemesters.length !== 0) {
+          return { canSelect: false, status: "needs_review", explanation: "LF Sport ist mit einer dauerhaften oder teilweisen Sportbefreiung nicht wählbar; Sonderfall mit Oberstufenberatung klären." };
+        }
       }
       if (AcademicRules.languageExcluded(offer.subjectId, profile, catalog)) {
         return {
@@ -1288,7 +1296,7 @@
         return "Kein geprüftes persönliches Profil – alle Angaben ungeprüft (needs_review). " + profile.detail;
       },
       get prerequisites() {
-        const p = profile.prerequisites;
+        const p = profile.status === "verified" ? AcademicRules.withSportDefault(profile.prerequisites) : profile.prerequisites;
         const verified = profile.status === "verified";
         const val = (k) => !verified ? "ungeprüft" : k === "yes" ? "ja" : k === "no" ? "nein" : "ungeprüft";
         const offersText = (req, fallback) => {
@@ -1881,6 +1889,9 @@
       }
       if (message.rule.id === "AGVO-SPORT" && message.explanation.startsWith("Sportbefreiung und Ersatzbedarf")) {
         return "In den Schuldaten steht noch nicht, ob du vom Sport befreit bist.";
+      }
+      if (message.rule.id === "AGVO-SPORT" && message.explanation.startsWith("Dauerhafte Sportbefreiung ohne Angabe")) {
+        return "In den Schuldaten steht noch nicht, in welchen Halbjahren du vom Sport befreit bist.";
       }
       if (message.rule.id === "AGVO-LANGUAGE-REVIEW") {
         return ids.length > 0
@@ -3067,10 +3078,13 @@
       }
 
       const saved = !session.isDirty && session.hasSavedFile;
+      // Green only when nothing is left to do, like in the pupil program.
+      const finished = saved && session.reviewTodos.length === 0;
       stateBadgeEl.textContent = session.isDirty
         ? "Noch nicht gespeichert"
-        : saved ? "Im Browser gespeichert · unverbindlicher Probelauf" : "Vorläufig · Testversion für zu Hause";
-      stateBadgeEl.className = `pill ${saved ? "pill-done" : "pill-warn"}`;
+        : finished ? "Im Browser gespeichert · unverbindlicher Probelauf"
+          : saved ? "Im Browser gespeichert · noch nicht fertig" : "Vorläufig · Testversion für zu Hause";
+      stateBadgeEl.className = `pill ${finished ? "pill-done" : "pill-warn"}`;
 
       const hideStatus = session.message.startsWith("Ungespeicherte Änderungen") || session.message.startsWith("Im Browser gespeichert") || session.message.startsWith("Neue Wahl");
       fileStatusEl.textContent = session.message;

@@ -99,7 +99,7 @@ public sealed partial class TeacherWindow : Window
             "LF – Leistungsfach (5-stündig, alle vier Halbjahre).\nBF – Basisfach (meist 2- oder 3-stündig).\nHJ 1–4 – die vier Halbjahre der Kursstufe; KS1 = HJ 1+2, KS2 = HJ 3+4.\n\n" +
             "Prüfstand einer Wahl:\n• Formal gültig – keine offenen Punkte.\n• Fachlich zu klären – z. B. Vorbildung unbekannt, Sportersatz, Religion/Ethik-Wechsel. Kein Fehler, aber eine Entscheidung der Oberstufenberatung ist nötig. Fehlende Angaben bei der Person eintragen; Besprochenes unter „Kurswahlen bearbeiten“ mit kurzer Begründung als geklärt markieren. Ändert sich die Wahl oder die Vorbildung, geht der Hinweis wieder auf.\n• Regelverletzung – die Belegung widerspricht einer Regel (z. B. fehlendes Pflichtfach).\n\n" +
             "Vorbildung „Unbekannt“ bedeutet: Es liegt keine Angabe vor. Das Programm behandelt das weder als erfüllt noch als nicht erfüllt, sondern als zu klären.\n\n" +
-            "Nachwahl – Eine Person muss nach einer Kursstreichung oder wegen einer Regelverletzung erneut wählen.\n" +
+            "Nachwahl – Eine Person muss neu wählen, weil ein Kurs gestrichen wurde oder die Beratung sie dafür vorgemerkt hat.\n" +
             "Abgänger – Voraussichtliche Abgänger können in der Kursplanung ausgeblendet werden; bestätigte Abgänger zählen nie zur Planung. Ihre Wahl bleibt gespeichert.\n" +
             "Profil – kleine Datei mit den bestätigten Voraussetzungen einer Person (z. B. IMP, bilingual). Das Schülerprogramm zeigt damit die passenden Fächer an.\n" +
             "Revision – jeder gespeicherte Stand einer Wahl. Nichts wird überschrieben; Wiederherstellen legt einen neuen Stand an."));
@@ -118,7 +118,7 @@ public sealed partial class TeacherWindow : Window
             $"Konto: {(r.WindowsUsername.Length == 0 ? "–" : r.WindowsUsername)}; Wahlordner: {(r.HomeDirectory.Length == 0 ? "–" : r.HomeDirectory)}\n" +
             $"Italienisch-Profil: {FormatKnowledge(p.ItalianProfile)}; Informatik-Brückenkurs: {FormatKnowledge(p.InformaticsBridge)}; IMP: {FormatKnowledge(p.InformaticsImp)}; durchgängig bilingual: {FormatKnowledge(p.ContinuousBilingual)}\n" +
             $"Religion/Ethik Klasse 10: {p.ReligionEthicsGrade10 ?? "unbekannt"}; Belegung freigegeben: {FormatKnowledge(p.ReligionEthicsPermission)}; Prüfung freigegeben: {FormatKnowledge(p.ReligionEthicsExamPermission)}\n" +
-            $"Sportbefreiung: {(p.SportExemptSemesters is { } h ? (h.Length == 0 ? "keine" : "HJ " + string.Join(',', h)) : "unbekannt")}; dauerhaft: {FormatKnowledge(p.PermanentSportExemption)}; fortgeführte Sprachen: {(p.ContinuedLanguages.IsEmpty ? "–" : string.Join(',', p.ContinuedLanguages))}";
+            $"Sportbefreiung: {FormatSport(p)}; fortgeführte Sprachen: {(p.ContinuedLanguages.IsEmpty ? "–" : string.Join(',', p.ContinuedLanguages))}";
     }
     private async Task<string?> Pick(string title, string typeName, params string[] patterns)
     {
@@ -241,7 +241,7 @@ public sealed partial class TeacherWindow : Window
         // ---- Section 1: Prerequisites and departure
         var prereqTab = new StackPanel { Spacing = 8, Margin = new Thickness(0, 4) };
         var p = record.Student.Prerequisites;
-        prereqTab.Children.Add(new TextBlock { Text = "„Unbekannt“ heißt: keine Angabe. Das Programm wertet das als „fachlich zu klären“, nicht als erfüllt oder nicht erfüllt. Fahren Sie mit der Maus über ⓘ für Erklärungen.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+        prereqTab.Children.Add(new TextBlock { Text = "„Unbekannt“ heißt: keine Angabe. Das Programm wertet das als „fachlich zu klären“, nicht als erfüllt oder nicht erfüllt. Nur beim Sport gilt ohne Eintrag „keine Befreiung“. Fahren Sie mit der Maus über ⓘ für Erklärungen.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
         ComboBox KnowledgeBox(string name, Knowledge value) => EnumBox(name, value, FormatKnowledge, 160);
         var departureBox = EnumBox("StudentDeparture", record.Student.Departure, FormatDeparture, 220);
         var italianBox = KnowledgeBox("PrereqItalian", p.ItalianProfile);
@@ -252,9 +252,18 @@ public sealed partial class TeacherWindow : Window
         var relGrade10Box = new ComboBox { Name = "PrereqReligionGrade10", ItemsSource = relItems, SelectedItem = relItems.FirstOrDefault(i => i.Id == p.ReligionEthicsGrade10) ?? relItems[0], Width = 160 };
         var relPermBox = KnowledgeBox("PrereqReligionPerm", p.ReligionEthicsPermission);
         var relExamPermBox = KnowledgeBox("PrereqReligionExamPerm", p.ReligionEthicsExamPermission);
-        var sportBox = new TextBox { Name = "PrereqSportSemesters", Text = p.SportExemptSemesters is { } h ? (h.Length == 0 ? "keine" : string.Join(", ", h)) : "", Watermark = "leer = unbekannt, „keine“, oder z. B. 1, 2", Width = 260 };
-        ToolTip.SetTip(sportBox, "Halbjahre mit Sportbefreiung (1 bis 4). „keine“ bedeutet bestätigt ohne Befreiung. Leer bedeutet unbekannt. Für jedes befreite Halbjahr ist ein zusätzlicher Kurs nötig.");
-        var permSportBox = KnowledgeBox("PrereqPermanentSport", p.PermanentSportExemption);
+        var sport = GsmKurswahl.Rules.AcademicRules.WithSportDefault(p);
+        var sportBox = new TextBox { Name = "PrereqSportSemesters", Text = sport.SportExemptSemesters is { } h ? (h.Length == 0 ? "keine" : string.Join(", ", h)) : "", Watermark = "„keine“ oder befreite Halbjahre, z. B. 3, 4", Width = 260 };
+        ToolTip.SetTip(sportBox, "Halbjahre mit Sportbefreiung (1 bis 4), z. B. 3, 4. Ohne Eintrag gilt „keine“. Für jedes befreite Halbjahr ist ein zusätzlicher Kurs nötig.");
+        var permSportBox = KnowledgeBox("PrereqPermanentSport", sport.PermanentSportExemption);
+        permSportBox.ItemsSource = new[] { Knowledge.No, Knowledge.Yes }; permSportBox.SelectedItem = sport.PermanentSportExemption;
+        // With „Ja“ the pre-filled „keine“ would mean: exempt, but in no semester. Whoever means that has to write it.
+        permSportBox.SelectionChanged += (_, _) =>
+        {
+            var text = (sportBox.Text ?? "").Trim();
+            if (permSportBox.SelectedItem is Knowledge.Yes && text == "keine") sportBox.Text = "";
+            else if (permSportBox.SelectedItem is Knowledge.No && text == "") sportBox.Text = "keine";
+        };
         var langBox = new TextBox { Name = "PrereqLanguages", Text = string.Join(", ", p.ContinuedLanguages), Watermark = "Fachkürzel z. B. E, F, L", Width = 260 };
         ToolTip.SetTip(langBox, "Fachkürzel der fortgeführten Fremdsprachen, getrennt durch Komma (z. B. E, F, L). Bestätigt die Sprachlaufbahn.");
         var prereqErrorBox = InlineErrorBox("StudentPrereqError", out var prereqErrorText);
@@ -268,8 +277,8 @@ public sealed partial class TeacherWindow : Window
         prereqTab.Children.Add(Labeled("Religion/Ethik in Klasse 10", relGrade10Box, "Bestimmt die angebotene Religion: ER erlaubt evangelische, KR katholische Religion; bei ETH sind beide Religionsfächer wählbar (mit Hinweis auf Ummeldung und Feststellungsprüfung). Bei unbekanntem Fach bleiben beide Religionsfächer vorläufig wählbar und werden als Klärfall gemeldet. Ethik bleibt wählbar. Wechsel können die mündliche Prüfung einschränken."));
         prereqTab.Children.Add(Labeled("Religion/Ethik: Belegung freigegeben", relPermBox, "Dokumentiert eine ggf. nötige Zustimmung. Gibt keine Religion außerhalb des bestätigten Klasse-10-Fachs frei."));
         prereqTab.Children.Add(Labeled("Religion/Ethik: Prüfung freigegeben", relExamPermBox, "Ist die mündliche Prüfung im gewählten Fach trotz Wechsel zugelassen, z. B. nach bestandener Feststellungsprüfung?"));
-        prereqTab.Children.Add(Labeled("Sportbefreiung", sportBox, "Halbjahre mit Sportbefreiung. Für jedes befreite Halbjahr ist ein zusätzlicher Basis- oder Wahlfachkurs nötig; der Seminarkurs zählt nicht. Keine Diagnosen eintragen."));
-        prereqTab.Children.Add(Labeled("Dauerhafte Sportbefreiung", permSportBox, "Dauerhafte, auch teilweise Befreiung zum Wahlzeitpunkt. Schließt LF Sport als normale Wahl aus."));
+        prereqTab.Children.Add(Labeled("Sportbefreiung", sportBox, "Halbjahre mit Sportbefreiung. Die ASV-Liste enthält sie nicht; ohne Eintrag gilt „keine“. Für jedes befreite Halbjahr ist ein zusätzlicher Basis- oder Wahlfachkurs nötig; der Seminarkurs zählt nicht. Keine Diagnosen eintragen."));
+        prereqTab.Children.Add(Labeled("Dauerhafte Sportbefreiung", permSportBox, "Dauerhafte, auch teilweise Befreiung zum Wahlzeitpunkt. Schließt LF Sport als normale Wahl aus. Bei „Ja“ darüber auch die befreiten Halbjahre eintragen. Ohne Eintrag gilt „Nein“."));
         prereqTab.Children.Add(Labeled("Fortgeführte Fremdsprachen", langBox, "Sprachen mit bestätigter Sprachlaufbahn (z. B. E, F, L). Englisch zählt immer. Bei einer Eintragung alle bestätigten Sprachen aufführen. Ohne Eintrag bleiben Französisch und Latein mit Prüfhinweis wählbar."));
         prereqTab.Children.Add(prereqErrorBox);
         var savePrereq = Button("Vorbildung und Abgängerstatus speichern", () =>
@@ -278,8 +287,9 @@ public sealed partial class TeacherWindow : Window
             {
                 var sportText = (sportBox.Text ?? "").Trim().ToLowerInvariant();
                 ImmutableArray<int>? semesters;
+                // Left empty means no exemption; with a permanent exemption the semesters are still missing then.
                 if (sportText is "" or "unknown" or "unbekannt")
-                    semesters = null;
+                    semesters = permSportBox.SelectedItem is Knowledge.Yes ? null : [];
                 else if (sportText is "keine" or "none")
                     semesters = [];
                 else
@@ -301,12 +311,18 @@ public sealed partial class TeacherWindow : Window
                     }
                     semesters = [.. parsed.Order()];
                 }
+                // Untouched fields keep what is stored. Writing „keine“ for „no entry“ with every save would make delivered
+                // pupil files and settled hints outdated although nothing has changed.
+                var permanentSport = (Knowledge)permSportBox.SelectedItem!;
+                if (permanentSport == sport.PermanentSportExemption && semesters is null == sport.SportExemptSemesters is null
+                    && (semesters ?? []).SequenceEqual((sport.SportExemptSemesters ?? []).Order()))
+                    (semesters, permanentSport) = (p.SportExemptSemesters, p.PermanentSportExemption);
                 var updatedPrior = new PriorEducation((Knowledge)italianBox.SelectedItem!, (Knowledge)bridgeBox.SelectedItem!, (Knowledge)impBox.SelectedItem!, (Knowledge)biliBox.SelectedItem!, ((SubjectItem)relGrade10Box.SelectedItem!).Id, semesters)
                 {
                     ContinuedLanguages = [.. (langBox.Text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(s => s.ToUpperInvariant()).Distinct()],
                     ReligionEthicsPermission = (Knowledge)relPermBox.SelectedItem!,
                     ReligionEthicsExamPermission = (Knowledge)relExamPermBox.SelectedItem!,
-                    PermanentSportExemption = (Knowledge)permSportBox.SelectedItem!
+                    PermanentSportExemption = permanentSport
                 };
                 store!.SaveStudent(record with
                 {
@@ -572,11 +588,11 @@ public sealed partial class TeacherWindow : Window
             "• Klassengruppe: „bili“ = durchgängig bilingual, „reg“ = nicht bilingual.\n" +
             "• Profil: „I“ = Italienisch-Profil, „IMP“ = IMP, „NWT“ = keins von beiden.\n" +
             $"• Unterrichtsfächer: REV → ER, RRK → KR, ETH → ETH; Fremdsprachen E, F, L, I, GR als Sprachlaufbahn; „{AsvStudentImport.BridgeCourseCode}“ = Informatik-Brückenkurs besucht, fehlt das Kürzel, gilt „nein“.\n\n" +
-            "Leere Felder bleiben „unbekannt“. Mehrere Religions-/Ethikkürzel bei einer Person werden nicht geraten, sondern als Fehler in der Vorschau gezeigt. Sportbefreiungen und Freigaben führt dieses Format nicht; sie bleiben unbekannt und lassen sich in den Schülerdetails nachtragen.\n\n" +
+            "Leere Felder bleiben „unbekannt“. Mehrere Religions-/Ethikkürzel bei einer Person werden nicht geraten, sondern als Fehler in der Vorschau gezeigt. Sportbefreiungen führt dieses Format nicht: Ohne Eintrag gilt „keine Befreiung“. Tragen Sie Befreite vor dem Verteilen bei der Person ein. Auch Freigaben für Religion/Ethik fehlen; sie bleiben unbekannt und lassen sich in den Schülerdetails nachtragen.\n\n" +
             "Andere Tabellen: Eine eigene Excel- oder CSV-Liste (Semikolon, UTF-8, genau ein Tabellenblatt, keine Formeln) kann über die Spaltenzuordnung unter 2 übernommen werden."));
         var mappingStack = new StackPanel { Spacing = 8 };
         mappingStack.Children.Add(Text("2 · Spalten zuordnen (nur nötig, wenn Überschriften nicht erkannt wurden): Wählen Sie rechts die passende Spalte Ihrer Tabelle. * = Pflichtfeld. Nicht zugeordnete Voraussetzungen bleiben „Unbekannt“; ein fehlender Abgängerstatus gilt als aktiv."));
-        mappingStack.Children.Add(Help("Was bedeuten die Angaben?", "Schüler-ID: eindeutige Kennung einer Person. Windows-Benutzername: ihr Schulkonto (optional). Persönlicher Wahlordner: enthält später Profil und Kurswahl; ohne Angabe wird Klasse/Nachname.Vorname verwendet.\n\nVoraussetzungen wie IMP oder bilingual: ja/nein; leer bedeutet unbekannt. Sportbefreiung: z. B. 1,2 für die betroffenen Halbjahre, „keine“ für bestätigte Nichtbefreiung. Sprachen: Fachkürzel wie E,F. Religion/Ethik: ETH, ER oder KR.\n\nWeitere Erläuterungen erscheinen, wenn Sie mit der Maus über ein Feld fahren. Unbekannte Angaben sind weder erfüllt noch falsch."));
+        mappingStack.Children.Add(Help("Was bedeuten die Angaben?", "Schüler-ID: eindeutige Kennung einer Person. Windows-Benutzername: ihr Schulkonto (optional). Persönlicher Wahlordner: enthält später Profil und Kurswahl; ohne Angabe wird Klasse/Nachname.Vorname verwendet.\n\nVoraussetzungen wie IMP oder bilingual: ja/nein; leer bedeutet unbekannt. Sportbefreiung: z. B. 1,2 für die betroffenen Halbjahre; leer bedeutet keine Befreiung. Sprachen: Fachkürzel wie E,F. Religion/Ethik: ETH, ER oder KR.\n\nWeitere Erläuterungen erscheinen, wenn Sie mit der Maus über ein Feld fahren. Unbekannte Angaben sind weder erfüllt noch falsch."));
         mappingStack.Children.Add(mapping);
         mappingStack.Children.Add(Button("3 · Vorschau aktualisieren", () =>
         {

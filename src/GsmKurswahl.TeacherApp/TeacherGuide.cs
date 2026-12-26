@@ -28,7 +28,8 @@ public sealed partial class TeacherWindow
         new(2, "Schülerliste importieren", AdminNetwork, "ASV-Liste der Klassen 10 einlesen und die Angaben zur Vorbildung kontrollieren.",
             ["In ASV-BW die Liste „GSM Export für Kurswahl“ der Klassen 10 als Excel-Datei speichern. Die genaue Anleitung steht auf der Importseite.",
              "Die Datei auswählen, die Vorschau prüfen und die Personen übernehmen.",
-             "Unbekannte Angaben zur Vorbildung ergänzen. Fehlen sie, zeigt das Schülerprogramm manche Fächer als ungeklärt."],
+             "Unbekannte Angaben zur Vorbildung ergänzen. Fehlen sie, zeigt das Schülerprogramm manche Fächer als ungeklärt.",
+             "Wer vom Sport befreit ist, bei der Person eintragen, am besten vor dem Verteilen. Ohne Eintrag geht das Programm von keiner Befreiung aus."],
             "Fertig, wenn alle Personen da sind und keine Angaben mehr fehlen."),
         new(3, "Schülerdateien verteilen", PupilNetwork, "Mit dem Paket ins pädagogische Netz wechseln und jedem Schülerordner Programm und Profil geben.",
             ["Noch im Verwaltungsnetz: das Paket als ZIP speichern und ins pädagogische Netz mitnehmen. Es enthält Programm und Daten.",
@@ -38,9 +39,9 @@ public sealed partial class TeacherWindow
             "Fertig, wenn alle Schülerdateien verteilt sind. Bis Schritt 5 im Verwaltungsnetz nichts mehr ändern."),
         new(4, "Wahlen einsammeln", PupilNetwork, "Die Schüler wählen; das Programm liest ihre Wahlen automatisch ein.",
             ["Ist das Lehrerprogramm geöffnet, liest es neue Wahlen jede Minute ein. Es muss nicht dauernd laufen: Die Wahlen warten in den Schülerordnern.",
-             "Der Stand der Wahlen zeigt je Klasse, wer schon gewählt hat und wer fehlt. Alle eingelesenen Wahlen lassen sich hier im pädagogischen Netz auch einzeln ansehen.",
+             "Der Stand der Wahlen zeigt je Klasse, wer fertig ist, wer erst angefangen hat und wer fehlt. Alle eingelesenen Wahlen lassen sich hier im pädagogischen Netz auch einzeln ansehen.",
              "Reicht die Zeit nicht: neuen Abgabetermin eintragen und erneut verteilen. Angefangene Wahlen bleiben erhalten.",
-             "Nach dem Abgabetermin abschließend einsammeln. Erst dabei werden die Schülerordner geräumt."],
+             "Nach dem Abgabetermin abschließend einsammeln. Erst dabei werden die Schülerordner geräumt. Wer noch nicht fertig ist, behält seinen Ordner."],
             "Fertig, wenn alle Wahlen eingesammelt und die Ordner geräumt sind."),
         new(5, "Stand zurückbringen", "Beide Netze", "Die Transportdatei aus dem pädagogischen Netz im Verwaltungsnetz öffnen.",
             ["Im pädagogischen Netz: den Stand für das Verwaltungsnetz als Transportdatei speichern und mitnehmen.",
@@ -206,7 +207,7 @@ public sealed partial class TeacherWindow
     private bool GuideStepDone(int number, int current, TeacherDashboard? summary) => number < current && (number, summary) switch
     {
         (3, { } s) => s.DeliveryPending == 0,
-        (4, { } s) => s.StillChoosing == 0,
+        (4, { } s) => !s.AnyoneChoosing,
         (5, { } s) => !InPedagogicalPackage && s.Collected > 0,
         (7, { } s) => s.Reselections == 0,
         _ => true

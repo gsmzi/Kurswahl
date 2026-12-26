@@ -58,13 +58,13 @@ public static class HintClearing
     public static bool NeedsInformation(RuleMessage message, CourseChoice choice, PriorEducation prior) => message.Rule.Id switch
     {
         "PROFILE-TRUST" or "AGVO-LANGUAGE-REVIEW" => true,
-        "PREREQUISITE-UNKNOWN" => !message.SubjectIds.Contains("SP") || SportUnknown(choice, prior),
-        "AGVO-SPORT" => SportUnknown(choice, prior),
+        "PREREQUISITE-UNKNOWN" => !message.SubjectIds.Contains("SP") || SportUnknown(prior),
+        "AGVO-SPORT" => SportUnknown(prior),
         "AGVO-RELIGION" => prior.ReligionEthicsGrade10 is not ("ER" or "KR" or "ETH"),
         _ => false
     };
-    private static bool SportUnknown(CourseChoice choice, PriorEducation prior) => prior.SportExemptSemesters is null
-        || prior.PermanentSportExemption == Knowledge.Unknown && choice.Selections.Any(s => s.SubjectId == "SP" && s.Type == CourseType.Lf);
+    // Only a permanent exemption without its semesters; no entry at all means no exemption.
+    private static bool SportUnknown(PriorEducation prior) => AcademicRules.WithSportDefault(prior).SportExemptSemesters is null;
 
     // Everything the check looks at, written out field by field: a new field elsewhere must not silently open or keep hints.
     private static Dictionary<RuleMessage, string> Bases(ValidationResult validation, CourseChoice choice, StudentRecord record, OfferCatalog catalog)

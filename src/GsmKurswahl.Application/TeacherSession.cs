@@ -24,7 +24,8 @@ public sealed class TeacherSession(IAdministrationStore store, OfferCatalog cata
         var judged = active is null ? null : HintClearing.Apply(Validate(active.Snapshot, record), active.Snapshot, record, Catalog, clearances[record.Student.ExternalStudentId]);
         var review = judged?.Validation;
         var followup = store.Reselection(record.Student.ExternalStudentId);
-        return new TeacherState(record, active, review, followup.Required || review?.Status == ReviewStatus.Invalid, followup.Deadline, followup.Note)
+        // A violation alone is no re-election: it is corrected in step 6. Only a cancelled course or an adviser asks for one.
+        return new TeacherState(record, active, review, followup.Required, followup.Deadline, followup.Note)
         { ClearedHints = judged?.Cleared ?? [] };
     })];
     }

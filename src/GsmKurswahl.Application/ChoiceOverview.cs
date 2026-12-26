@@ -23,6 +23,18 @@ public static class ChoiceOverview
         || state.Active.Snapshot.PlannedOralSubjects.Length != 2
         || (state.Validation?.Messages.Any(m => m.Rule.Severity == ReviewStatus.Invalid && MissingRuleIds.Contains(m.Rule.Id)) ?? true);
 
+    /// <summary>
+    /// Nothing is missing and no rule is violated. That is what the pupil program calls finished: nothing is left under „Das
+    /// musst du noch tun“ (compared by a test). A saved choice alone is not a finished one, the first click is saved already.
+    /// </summary>
+    public static bool IsFinished(TeacherState state) => state.Active is not null && state.Validation is { Status: not ReviewStatus.Invalid };
+
+    /// <summary>
+    /// Saved by the pupil and not finished: the pupil can and should go on. Once the advisers have changed the choice
+    /// themselves, completing it is up to them.
+    /// </summary>
+    public static bool IsUnfinishedByPupil(TeacherState state) => state.Active is { Source: RevisionSource.StudentSubmission } && !IsFinished(state);
+
     public static ImmutableArray<string> Violations(ValidationResult? validation) =>
         [.. (validation?.Messages ?? []).Where(m => m.Rule.Severity == ReviewStatus.Invalid).Select(m => m.Explanation).Distinct()];
     public static ImmutableArray<string> Hints(ValidationResult? validation) =>

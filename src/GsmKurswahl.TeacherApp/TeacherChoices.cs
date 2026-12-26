@@ -53,7 +53,7 @@ public sealed partial class TeacherWindow
         var offerBox = new ComboBox { Name = "ResultsCourseFilter", ItemsSource = offerItems, SelectedItem = offerItems.FirstOrDefault(i => i.Value == choiceFilter.OfferId) ?? offerItems[0], MinWidth = 210, Margin = new Thickness(0, 0, 8, 6) };
         var semesterBox = new ComboBox { Name = "ResultsSemesterFilter", ItemsSource = new[] { "Alle Halbjahre", "HJ 1", "HJ 2", "HJ 3", "HJ 4" }, SelectedIndex = choiceFilter.Semester ?? 0, MinWidth = 130, Margin = new Thickness(0, 0, 8, 6) };
         var resetFilters = Compact(new Button { Name = "ResultsResetFilters", Content = "Filter zurücksetzen", Margin = new Thickness(0, 0, 0, 6), VerticalAlignment = VerticalAlignment.Center });
-        ToolTip.SetTip(stateBox, "Unvollständig: keine Wahl, fehlende Pflichtbelegung, weniger als 42 Kurse oder keine zwei mündlichen Fächer geplant · Rot: Regelverletzung · Gelb: Besonderheit, die die Oberstufenberatung klärt und danach als geklärt markieren kann.");
+        ToolTip.SetTip(stateBox, "Unvollständig: keine Wahl, fehlende Pflichtbelegung, weniger als 42 Kurse oder keine zwei mündlichen Fächer geplant · Rot: Regelverletzung, auch wenn noch etwas fehlt · Gelb: Besonderheit, die die Oberstufenberatung klärt und danach als geklärt markieren kann.");
         ToolTip.SetTip(offerBox, "Zeigt nur Personen, die diesen Kurs belegen. Zusammen mit dem Halbjahr entsteht die Kursliste.");
         var filters = new WrapPanel { Orientation = Orientation.Horizontal };
         foreach (var control in new Control[] { search, classBox, stateBox, offerBox, semesterBox, resetFilters }) filters.Children.Add(control);
@@ -78,7 +78,7 @@ public sealed partial class TeacherWindow
         AddAction("Kurslisten (PDF) …", "PrintCourseLists", () => SavePdf(CourseListsPdf(shown), "Kurslisten"),
             "Mit gewähltem Kurs: die Liste dieses Kurses (ggf. nur das gewählte Halbjahr). Ohne Kursfilter: alle Kurslisten der angezeigten Personen, je Kurs eine Seite.");
         AddAction("Nachwahlbögen (PDF) …", "PrintReselections", () => SavePdf(ReselectionsPdf(shown), "Nachwahlboegen"),
-            "Ein Nachwahlbogen je angezeigter Person mit offener Nachwahl, alle in einer Datei.");
+            "Ein Nachwahlbogen je angezeigter Person mit offener Nachwahl oder Regelverletzung, alle in einer Datei.");
         top.Children.Add(PageGuide(6)); top.Children.Add(summary); top.Children.Add(filters); top.Children.Add(actions);
         var header = new ContentControl(); top.Children.Add(header);
         DockPanel.SetDock(top, Dock.Top); listPanel.Children.Add(top);
@@ -652,7 +652,7 @@ public sealed partial class TeacherWindow
     internal byte[] ReselectionsPdf(IReadOnlyCollection<TeacherState> states)
     {
         var catalog = session!.Catalog;
-        var items = states.Where(s => s.RequiresReselection && s.Active is not null).Select(s =>
+        var items = states.Where(s => s.Active is not null && (s.RequiresReselection || s.Validation?.Status == ReviewStatus.Invalid)).Select(s =>
         {
             var removed = s.Active!.Source == RevisionSource.OfferCancellation
                 ? s.Active.Changes.Where(c => c.Before.Length > 0 && c.After.Length == 0 && catalog.Offers.Any(o => o.Id == c.OfferId)).Select(c => c.OfferId).ToArray() : [];
@@ -664,7 +664,7 @@ public sealed partial class TeacherWindow
                 Deadline = s.ReselectionDeadline is { } due ? DateOnly.FromDateTime(due.LocalDateTime) : null
             };
         }).ToArray();
-        if (items.Length == 0) throw new InvalidOperationException("Unter den angezeigten Personen ist keine Nachwahl offen.");
+        if (items.Length == 0) throw new InvalidOperationException("Unter den angezeigten Personen ist keine Nachwahl offen, und keine Wahl verletzt eine Regel.");
         return PlanningPrint.Reselections(items, catalog);
     }
 

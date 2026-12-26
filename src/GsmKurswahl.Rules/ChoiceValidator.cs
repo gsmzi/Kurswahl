@@ -30,9 +30,9 @@ public sealed class ChoiceValidator
         if (offer.Status is not (OfferStatus.Offered or OfferStatus.Established))
             return new(false, ReviewStatus.Invalid, "Dieses Angebot ist geplant oder nicht zustande gekommen und nicht freigegeben.");
         if (offer.SubjectId == "SP" && offer.Type == CourseType.Lf
-            && (profile.Status != ProfileStatus.Verified || profile.Prerequisites.PermanentSportExemption != Knowledge.No
-                || profile.Prerequisites.SportExemptSemesters is not { Length: 0 }))
-            return new(false, ReviewStatus.NeedsReview, "LF Sport erfordert bestätigte Auskunft ohne dauerhafte oder teilweise Befreiung; Sonderfall mit Oberstufenberatung klären.");
+            && (profile.Status != ProfileStatus.Verified || AcademicRules.WithSportDefault(profile.Prerequisites)
+                is not { PermanentSportExemption: Knowledge.No, SportExemptSemesters: { Length: 0 } }))
+            return new(false, ReviewStatus.NeedsReview, "LF Sport ist mit einer dauerhaften oder teilweisen Sportbefreiung nicht wählbar; Sonderfall mit Oberstufenberatung klären.");
         if (AcademicRules.LanguageExcluded(offer.SubjectId, profile, catalog))
             return new(false, ReviewStatus.Invalid, $"Nicht in deiner bestätigten Sprachlaufbahn ({string.Join(", ", AcademicRules.Languages(profile, catalog))}). Kurse in einer Fremdsprache setzen Unterricht spätestens ab Klasse 8 voraus (AGVO § 13 Abs. 1 Nr. 3). Stimmt die Angabe nicht, bitte an die Oberstufenberatung wenden.");
         if (offer.SubjectId is "ER" or "KR")

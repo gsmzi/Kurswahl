@@ -19,6 +19,7 @@ public sealed partial class TeacherWindow
     private readonly StackPanel finalResults = new() { Name = "FinalCollectionResults", Spacing = 6 };
     private readonly Border finalStateBox = new() { Name = "FinalCollectionState", BorderThickness = new Thickness(4, 1, 1, 1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8) };
     private readonly CheckBox finalIncludeMissing = new() { Name = "FinalCollectionIncludeMissing" };
+    private readonly CheckBox finalIncludeUnfinished = new() { Name = "FinalCollectionIncludeUnfinished" };
     private Expander? finalCollectionExpander;
 
     private static bool HasReachableFolder(TeacherState state) => state.Record.MappingConfirmed;
@@ -29,23 +30,25 @@ public sealed partial class TeacherWindow
         if (store is null || session is null) return;
         var cleared = ClearedStudentIds();
         var missing = states.Where(s => s.Active is null).ToArray();
-        var incomplete = states.Where(s => s.Active is not null && ChoiceOverview.IsIncomplete(s)).ToArray();
+        var unfinished = states.Where(s => s.Active is not null && !ChoiceOverview.IsFinished(s)).ToArray();
         var card = new StackPanel { Spacing = 8 };
         card.Children.Add(Heading("Stand der Wahlen"));
         card.Children.Add(new TextBlock
         {
-            Name = "CollectionProgressSummary", FontSize = 16, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = missing.Length == 0 && states.Length > 0 ? SuccessInk : Accent,
+            Name = "CollectionProgressSummary", FontSize = 16, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = missing.Length + unfinished.Length == 0 && states.Length > 0 ? SuccessInk : Accent,
             Text = $"{states.Length - missing.Length} von {states.Length} Kurswahlen eingelesen"
-                + (missing.Length > 0 ? $" · {missing.Length} fehlen" : "") + (incomplete.Length > 0 ? $" · {incomplete.Length} noch unvollständig" : "")
+                + (missing.Length > 0 ? $" · {missing.Length} fehlen" : "") + (unfinished.Length > 0 ? $" · {unfinished.Length} noch nicht fertig" : "")
         });
         const string columns = "110,90,90,130,90,*";
-        card.Children.Add(new Border { Background = SoftAccent, Child = CompactLine(columns, [Text("Klasse"), Text("Personen"), Text("Gewählt"), Text("Unvollständig"), Text("Fehlen"), Text("")]) });
+        card.Children.Add(new Border { Background = SoftAccent, Child = CompactLine(columns, [Text("Klasse"), Text("Personen"), Text("Fertig"), Text("Noch nicht fertig"), Text("Fehlen"), Text("")]) });
         foreach (var name in ChoiceOverview.Classes(states))
         {
             var group = states.Where(s => s.Record.Student.ClassName == name).ToArray();
             var open = group.Count(s => s.Active is null);
-            var openText = Text(open == 0 ? "✓ 0" : open.ToString()); openText.Foreground = open == 0 ? SuccessInk : Yellow;
-            card.Children.Add(CompactLine(columns, [Text(name), Text(group.Length.ToString()), Text((group.Length - open).ToString()), Text(group.Count(s => s.Active is not null && ChoiceOverview.IsIncomplete(s)).ToString()), openText,
+            var started = group.Count(s => s.Active is not null && !ChoiceOverview.IsFinished(s));
+            TextBlock Count(int n) { var t = Text(n == 0 ? "✓ 0" : n.ToString()); t.Foreground = n == 0 ? SuccessInk : Yellow; return t; }
+            var openText = Count(open);
+            card.Children.Add(CompactLine(columns, [Text(name), Text(group.Length.ToString()), Text((group.Length - open - started).ToString()), Count(started), openText,
                 Text(open == 0 ? "" : string.Join("; ", group.Where(s => s.Active is null).Take(4).Select(s => s.Record.Student.DisplayName)) + (open > 4 ? " …" : ""))]));
         }
         var actions = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
@@ -55,34 +58,40 @@ public sealed partial class TeacherWindow
         }
         Add("ProgressAll", "Eingelesene Wahlen einzeln ansehen →", states.Length > missing.Length, ChoiceStateFilter.All, "Öffnet alle Wahlen mit Kursen und Prüfstand. Das geht in beiden Netzen und verändert nichts.");
         Add("ProgressMissing", $"Fehlende Personen zeigen ({missing.Length}) →", missing.Length > 0, ChoiceStateFilter.WithoutChoice, "Liste zum Erinnern; dort über „Drucken und exportieren“ auch als PDF.");
-        Add("ProgressIncomplete", $"Unvollständige Wahlen zeigen ({incomplete.Length}) →", incomplete.Length > 0, ChoiceStateFilter.Incomplete, "Diese Personen haben angefangen, aber es fehlen noch Kurse oder mündliche Prüfungsfächer.");
+        Add("ProgressUnfinished", $"Nicht fertige Wahlen zeigen ({unfinished.Length}) →", unfinished.Length > 0, ChoiceStateFilter.Violation, "Diese Personen haben gespeichert, aber es fehlt noch etwas, oder die Wahl verletzt eine Regel. Im Schülerprogramm steht, was noch zu tun ist.");
         card.Children.Add(actions);
         collectionProgress.Content = Surface(card, 14);
-        RenderFinalState(states, missing, incomplete, cleared);
+        RenderFinalState(states, missing, cleared);
     }
 
-    private void RenderFinalState(TeacherState[] states, TeacherState[] missing, TeacherState[] incomplete, IReadOnlySet<string> cleared)
+    private void RenderFinalState(TeacherState[] states, TeacherState[] missing, IReadOnlySet<string> cleared)
     {
         var waiting = missing.Where(s => HasReachableFolder(s) && !cleared.Contains(s.Record.Student.ExternalStudentId)).ToArray();
-        var ready = states.Count(s => s.Active is not null && HasReachableFolder(s) && !cleared.Contains(s.Record.Student.ExternalStudentId));
-        var unfinished = incomplete.Count(s => HasReachableFolder(s) && !cleared.Contains(s.Record.Student.ExternalStudentId));
-        var warn = waiting.Length > 0 || unfinished > 0;
+        var unfinished = states.Where(s => HasReachableFolder(s) && ChoiceOverview.IsUnfinishedByPupil(s) && !cleared.Contains(s.Record.Student.ExternalStudentId)).ToArray();
+        var ready = states.Count(s => s.Active is not null && HasReachableFolder(s) && !cleared.Contains(s.Record.Student.ExternalStudentId)) - unfinished.Length;
+        var warn = waiting.Length > 0 || unfinished.Length > 0;
+        static string Names(TeacherState[] group) => string.Join("; ", group.Take(6).Select(s => s.Record.Student.DisplayName + " (" + s.Record.Student.ClassName + ")")) + (group.Length > 6 ? $" und {group.Length - 6} weitere" : "");
         finalStateBox.Background = warn ? YellowSoft : SuccessSoft; finalStateBox.BorderBrush = warn ? Brush.Parse("#C48723") : SuccessBorder;
-        var lines = new List<string> { cleared.Count > 0 ? $"{cleared.Count} Schülerordner sind bereits geräumt, {ready} weitere können geräumt werden." : $"{ready} Schülerordner mit eingesammelter Wahl können geräumt werden." };
-        if (waiting.Length > 0) lines.Add($"{waiting.Length} {(waiting.Length == 1 ? "Person hat" : "Personen haben")} noch nicht gewählt: {string.Join("; ", waiting.Take(6).Select(s => s.Record.Student.DisplayName + " (" + s.Record.Student.ClassName + ")"))}{(waiting.Length > 6 ? $" und {waiting.Length - 6} weitere" : "")}. Diese Ordner bleiben stehen, damit die Wahl noch möglich ist.");
-        if (unfinished > 0) lines.Add($"{unfinished} eingesammelte {(unfinished == 1 ? "Wahl ist" : "Wahlen sind")} noch unvollständig. Nach dem Räumen kann nur noch die Oberstufenberatung daran weiterarbeiten.");
+        var lines = new List<string> { cleared.Count > 0 ? $"{cleared.Count} Schülerordner sind bereits geräumt, {ready} weitere können geräumt werden." : $"{ready} Schülerordner mit fertiger Wahl können geräumt werden." };
+        if (waiting.Length > 0) lines.Add($"{waiting.Length} {(waiting.Length == 1 ? "Person hat" : "Personen haben")} noch nicht gewählt: {Names(waiting)}. {(waiting.Length == 1 ? "Dieser Ordner bleibt" : "Diese Ordner bleiben")} stehen, damit die Wahl noch möglich ist.");
+        if (unfinished.Length > 0) lines.Add($"{unfinished.Length} {(unfinished.Length == 1 ? "Person ist" : "Personen sind")} mit der Wahl noch nicht fertig: {Names(unfinished)}. {(unfinished.Length == 1 ? "Dieser Ordner bleibt" : "Diese Ordner bleiben")} stehen, damit die Wahl fertig werden kann.");
         finalStateBox.Child = Text(string.Join("\n", lines));
         finalIncludeMissing.IsVisible = waiting.Length > 0;
         if (waiting.Length == 0) finalIncludeMissing.IsChecked = false;
-        finalIncludeMissing.Content = $"Auch {(waiting.Length == 1 ? "den Ordner" : $"die {waiting.Length} Ordner")} ohne Wahl räumen – diese Personen können danach nicht mehr selbst wählen";
+        finalIncludeMissing.Content = $"Auch {(waiting.Length == 1 ? "den Ordner" : $"die {waiting.Length} Ordner")} ohne Wahl räumen – {(waiting.Length == 1 ? "diese Person kann" : "diese Personen können")} danach nicht mehr selbst wählen";
+        finalIncludeUnfinished.IsVisible = unfinished.Length > 0;
+        if (unfinished.Length == 0) finalIncludeUnfinished.IsChecked = false;
+        finalIncludeUnfinished.Content = $"Auch {(unfinished.Length == 1 ? "den Ordner" : $"die {unfinished.Length} Ordner")} mit nicht fertiger Wahl räumen – danach kann nur noch die Oberstufenberatung daran weiterarbeiten";
     }
 
-    /// <summary>Who is cleared now: only pupils with a stored choice, unless the adviser explicitly includes the others.</summary>
-    private StudentRecord[] FinalCollectionTargets(bool includeMissing)
+    /// <summary>Who is cleared now: only pupils with a finished choice, unless the adviser explicitly includes the others.</summary>
+    private StudentRecord[] FinalCollectionTargets(bool includeMissing, bool includeUnfinished)
     {
         var cleared = ClearedStudentIds();
-        return [.. YearStates().Where(s => HasReachableFolder(s) && (s.Active is not null || includeMissing))
-            .Select(s => s.Record).Where(r => !cleared.Contains(r.Student.ExternalStudentId) || Directory.Exists(StudentFolderLayout.Root(r.HomeDirectory)))];
+        return [.. YearStates().Where(HasReachableFolder).Where(s =>
+            // Already cleared once: only what could not be removed then (e.g. a file in use). That was decided before.
+            cleared.Contains(s.Record.Student.ExternalStudentId) ? Directory.Exists(StudentFolderLayout.Root(s.Record.HomeDirectory))
+            : s.Active is null ? includeMissing : includeUnfinished || !ChoiceOverview.IsUnfinishedByPupil(s)).Select(s => s.Record)];
     }
 
     private void BuildCollection()
@@ -158,8 +167,8 @@ public sealed partial class TeacherWindow
                 if (finalConfirm.IsChecked != true) throw new InvalidOperationException("Bitte das Häkchen „Abgabetermin ist vorbei“ setzen.");
                 if (store is not SqliteAdministrationStore sql) throw new InvalidOperationException("Nur im lokalen Lehrerbestand möglich.");
                 await CollectAutomatically();
-                var records = FinalCollectionTargets(finalIncludeMissing.IsVisible && finalIncludeMissing.IsChecked == true);
-                if (records.Length == 0) throw new InvalidOperationException("Es gibt keinen Schülerordner mit eingesammelter Wahl, der geräumt werden könnte.");
+                var records = FinalCollectionTargets(finalIncludeMissing.IsVisible && finalIncludeMissing.IsChecked == true, finalIncludeUnfinished.IsVisible && finalIncludeUnfinished.IsChecked == true);
+                if (records.Length == 0) throw new InvalidOperationException("Es gibt keinen Schülerordner mit fertiger Wahl, der geräumt werden könnte.");
                 var results = new List<CleanupResult>();
                 var actorName = Actor;
                 await RunWithProgress(records.Length, async report =>
@@ -173,16 +182,16 @@ public sealed partial class TeacherWindow
                         results.Add(await Task.Run(() => StudentFolderCleanup.Clean(sql, record, actorName, accepted)));
                     }
                 });
-                finalConfirm.IsChecked = false; finalIncludeMissing.IsChecked = false;
+                finalConfirm.IsChecked = false; finalIncludeMissing.IsChecked = false; finalIncludeUnfinished.IsChecked = false;
                 Refresh();
                 RenderFinalResults(results);
             }
             catch (Exception ex) { SetInlineError(finalErrorBox, finalErrorText, ex.Message); throw; }
-        }, "Liest zuerst alle neuen Wahlen ein, archiviert dann jede Datei im Lehrerbestand und löscht erst danach Programm, Profil und Wahl aus dem Schülerordner. Ordner ohne Wahl oder mit offenem Konflikt bleiben unverändert."));
+        }, "Liest zuerst alle neuen Wahlen ein, archiviert dann jede Datei im Lehrerbestand und löscht erst danach Programm, Profil und Wahl aus dem Schülerordner. Ordner ohne fertige Wahl oder mit offenem Konflikt bleiben unverändert."));
         finalCollection.Name = "FinalCollection";
         finalStack.Children.Add(finalStateBox);
-        finalStack.Children.Add(finalConfirm); finalStack.Children.Add(finalIncludeMissing); finalStack.Children.Add(finalErrorBox); finalStack.Children.Add(finalCollection); finalStack.Children.Add(finalResults);
-        finalStack.Children.Add(Help("Was passiert beim abschließenden Einsammeln?", "Das Programm liest zuerst alle neuen Wahlen ein. Danach archiviert es je Person jede Datei vollständig im Lehrerbestand und löscht erst dann den Ordner „" + StudentFolderLayout.RootFolder + "“ mit Programm, Profil und Wahl.\n\n• Wer noch nicht gewählt hat, behält seinen Ordner und kann weiter wählen – außer Sie räumen diese Ordner ausdrücklich mit.\n• Bei einem offenen Konflikt bleibt der Ordner ebenfalls stehen.\n• Eigene Dateien, die Schüler dort abgelegt haben, werden nicht gelöscht.\n\nNach dem Räumen nimmt nur noch die Oberstufenberatung Änderungen vor. Sie können den Schritt wiederholen, sobald weitere Wahlen da sind."));
+        finalStack.Children.Add(finalConfirm); finalStack.Children.Add(finalIncludeMissing); finalStack.Children.Add(finalIncludeUnfinished); finalStack.Children.Add(finalErrorBox); finalStack.Children.Add(finalCollection); finalStack.Children.Add(finalResults);
+        finalStack.Children.Add(Help("Was passiert beim abschließenden Einsammeln?", "Das Programm liest zuerst alle neuen Wahlen ein. Danach archiviert es je Person jede Datei vollständig im Lehrerbestand und löscht erst dann den Ordner „" + StudentFolderLayout.RootFolder + "“ mit Programm, Profil und Wahl.\n\n• Wer noch nicht gewählt hat oder nicht fertig ist, behält seinen Ordner und kann weiter wählen – außer Sie räumen diese Ordner ausdrücklich mit.\n• Bei einem offenen Konflikt bleibt der Ordner ebenfalls stehen.\n• Eigene Dateien, die Schüler dort abgelegt haben, werden nicht gelöscht.\n\nNach dem Räumen nimmt nur noch die Oberstufenberatung Änderungen vor. Sie können den Schritt wiederholen, sobald weitere Wahlen da sind."));
         finalCollectionExpander = new Expander
         {
             Name = "FinalCollectionExpander",
@@ -206,7 +215,7 @@ public sealed partial class TeacherWindow
         var names = CurrentStudents().ToDictionary(s => s.Student.ExternalStudentId, s => s.Student);
         var done = results.Count(r => r.Status == "geräumt");
         var problems = results.Where(r => r.Status != "geräumt").ToArray();
-        var waiting = BuildDashboard().StillChoosing;
+        var after = BuildDashboard(); var waiting = after.StillChoosing + after.Unfinished;
         var summary = $"{done} von {results.Count} Schülerordnern geräumt." + (waiting > 0 ? $" {waiting} {(waiting == 1 ? "Person kann" : "Personen können")} noch wählen; ihre Ordner stehen weiter bereit." : "");
         var card = new StackPanel { Spacing = 8 };
         card.Children.Add(new TextBlock { Name = "FinalCollectionSummary", Text = summary, FontWeight = FontWeight.SemiBold, Foreground = problems.Length == 0 ? SuccessInk : Yellow, TextWrapping = TextWrapping.Wrap });
