@@ -9,6 +9,11 @@ public interface IFileCommitter
 {
     void Commit(string temporaryPath, string targetPath, bool exists);
 }
+/// <summary>
+/// First choice is a backup copy and one rename: the choice file never goes missing, even if the program or the network
+/// breaks off. Windows refuses that rename while somebody has the file open (virus scanner, the teacher program collecting);
+/// then File.Replace takes over, which accepts open readers but works in two steps. Same as AdministrationFile.
+/// </summary>
 public sealed class AtomicFileCommitter : IFileCommitter
 {
     public void Commit(string temporaryPath, string targetPath, bool exists)
@@ -21,12 +26,13 @@ public sealed class AtomicFileCommitter : IFileCommitter
                 // If an interrupted replacement of an earlier version left no target, the new file simply takes its place.
                 if (!exists || !File.Exists(targetPath) && File.Exists(temporaryPath)) File.Move(temporaryPath, targetPath, overwrite: false);
                 else
-                {
-                    // Not File.Replace: it works in two steps, and a program or network breaking off in between leaves no
-                    // choice file at all. A backup copy and one rename never do. Shares that grant only "Modify" allow it, too.
-                    File.Copy(targetPath, targetPath + ".bak", overwrite: true);
-                    File.Move(temporaryPath, targetPath, overwrite: true);
-                }
+                    try
+                    {
+                        File.Copy(targetPath, targetPath + ".bak", overwrite: true);
+                        RenameOver(temporaryPath, targetPath);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && File.Exists(temporaryPath) && File.Exists(targetPath))
+                    { File.Replace(temporaryPath, targetPath, targetPath + ".bak"); }
                 return;
             }
             catch (IOException) when (!exists && File.Exists(targetPath))
@@ -37,6 +43,16 @@ public sealed class AtomicFileCommitter : IFileCommitter
             {
                 Thread.Sleep(40 * (1 << attempt));
             }
+        }
+    }
+
+    // On network drives the copy just made may keep the file open for a few milliseconds: try again before the fallback.
+    private static void RenameOver(string temporaryPath, string targetPath)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { File.Move(temporaryPath, targetPath, overwrite: true); return; }
+            catch (UnauthorizedAccessException) when (attempt < 2) { Thread.Sleep(10 + 20 * attempt); }
         }
     }
 }

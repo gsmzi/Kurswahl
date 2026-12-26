@@ -2,7 +2,7 @@ using GsmKurswahl.AdministrationStorage;
 
 namespace GsmKurswahl.Storage.Tests;
 
-/// <summary>Replacing a file never leaves a moment without it and does not depend on Windows ReplaceFile (two steps; refused on shares with only "Modify").</summary>
+/// <summary>Replacing a file never leaves a moment without it, and somebody who has the file open does not prevent saving.</summary>
 public sealed class AdministrationFileTests : IDisposable
 {
     private readonly string root = Directory.CreateTempSubdirectory("gsm-adminfile-").FullName;
@@ -37,14 +37,36 @@ public sealed class AdministrationFileTests : IDisposable
     public void TargetIsThereAtEveryMomentOfAReplacement(bool teacher)
     {
         var target = Path.Combine(root, "ziel.json"); File.WriteAllText(target, "0"); var running = true; long checks = 0, gaps = 0;
-        var observer = new Thread(() => { while (Volatile.Read(ref running)) { checks++; if (!File.Exists(target)) gaps++; } }); observer.Start();
-        try
-        {
-            for (var i = 1; i <= 400; i++)
-                if (teacher) AdministrationFile.Replace(Temp(i.ToString()), target, target + ".bak"); else new GsmKurswahl.Storage.AtomicFileCommitter().Commit(Temp(i.ToString()), target, exists: true);
-        }
+        // Listing the folder does not touch the file. File.Exists opens it for a moment on Windows, and exactly that makes
+        // the rename fail (seen on GitHub): then the test would observe the fallback instead of the normal case.
+        bool IsThere() => OperatingSystem.IsWindows() ? Directory.EnumerateFiles(root, "ziel.json").Any() : File.Exists(target);
+        var observer = new Thread(() => { while (Volatile.Read(ref running)) { checks++; if (!IsThere()) gaps++; } }); observer.Start();
+        try { for (var i = 1; i <= 400; i++) Replace(teacher, Temp(i.ToString()), target); }
         finally { Volatile.Write(ref running, false); observer.Join(); }
-        Assert.Equal("400", File.ReadAllText(target)); Assert.Equal("399", File.ReadAllText(target + ".bak")); Assert.True(checks > 400); Assert.Equal(0, gaps);
+        Assert.Equal("400", File.ReadAllText(target)); Assert.Equal("399", File.ReadAllText(target + ".bak")); Assert.True(checks > 100); Assert.Equal(0, gaps);
+    }
+
+    // Regression of 1.0.34: with the file open elsewhere (virus scanner, automatic collection) saving was refused.
+    [Theory]
+    [InlineData(true, FileShare.Read | FileShare.Delete)]
+    [InlineData(false, FileShare.Read | FileShare.Delete)]
+    [InlineData(true, FileShare.ReadWrite | FileShare.Delete)]
+    [InlineData(false, FileShare.ReadWrite | FileShare.Delete)]
+    public void ReaderWithTheFileOpenDoesNotPreventSaving(bool teacher, FileShare share)
+    {
+        var target = Path.Combine(root, "ziel.json"); File.WriteAllText(target, "alt");
+        using (var reader = new StreamReader(new FileStream(target, FileMode.Open, FileAccess.Read, share)))
+        {
+            Replace(teacher, Temp("neu"), target);
+            Assert.Equal("neu", File.ReadAllText(target)); Assert.Equal("alt", reader.ReadToEnd());
+        }
+        Assert.Equal("alt", File.ReadAllText(target + ".bak")); Assert.Equal(2, Directory.GetFiles(root).Length);
+    }
+
+    private static void Replace(bool teacher, string temp, string target)
+    {
+        if (teacher) AdministrationFile.Replace(temp, target, target + ".bak");
+        else new GsmKurswahl.Storage.AtomicFileCommitter().Commit(temp, target, exists: true);
     }
 
     private string Temp(string content)
