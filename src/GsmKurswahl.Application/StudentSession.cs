@@ -272,7 +272,7 @@ public sealed class StudentSession
                         Order(s) switch { 0 => 1, 3 => 4, _ => 3 }, issue.Text);
                 }).ToList();
             if (Step >= 3)
-                rows.AddRange(required.Where(r => !Choice.Selections.Any(s => s.SubjectId == r.SubjectId))
+                rows.AddRange(required.Where(r => !Choice.Selections.Any(s => s.SubjectId == r.SubjectId) && !tasks.Any(t => t.Id == "PLAN-VARIANT-" + r.SubjectId))
                     .Select(r => new PlanRow(SubjectName(r.SubjectId) + " – Angebot klären", null, null, CourseVariant.Normal, r.Semesters, true, false, ReviewStatus.NeedsReview, true, 3,
                         $"PLAN-REQUIRED: {SubjectName(r.SubjectId)} benötigt HJ {string.Join(", ", r.Semesters)}; kein eindeutiges verfügbares BF im Angebot.")));
             rows.AddRange(tasks.Where(t => !t.IsSatisfied).Select(t => new PlanRow(t.Title, null, null, CourseVariant.Normal, t.Semesters, false, false, null, true, 3, t.Hint)));
@@ -333,6 +333,8 @@ public sealed class StudentSession
             var offers = Catalog.Offers.Where(o => o.SubjectId == required.SubjectId && o.Type == CourseType.Bf
                 && Availability(o).CanSelect && required.Semesters.All(h => o.Schedule.Any(s => s.Semester == h))).ToArray();
             var offer = existing is null ? (offers.Length == 1 ? offers[0] : null) : offers.FirstOrDefault(o => o.Id == existing.OfferId);
+            // Normal and bilingual are both available: the open decision „Kursvariante wählen“ asks for it, nothing to clarify.
+            if (existing is null && offers.Length > 1) continue;
             if (offer is null) { notes.Add($"{SubjectName(required.SubjectId)} ({required.SubjectId}): needs_review – kein eindeutiges verfügbares BF; vorhandene Wahl bleibt erhalten."); continue; }
             var semesters = (existing?.Semesters ?? []).Union(required.Semesters).Order().ToImmutableArray();
             var replaced = selections.Where(s => AcademicRules.MutuallyExclusiveSubjects(s.SubjectId, required.SubjectId)

@@ -126,6 +126,7 @@ public sealed partial class TeacherWindow
                 foreach (var failure in failures) failStack.Children.Add(new TextBlock { Text = "Nicht übernommen: " + failure, Foreground = Brush.Parse("#8C1D1D"), TextWrapping = TextWrapping.Wrap });
                 importResults.Children.Add(new Border { Background = Brush.Parse("#FCEBEB"), BorderBrush = Brush.Parse("#A32D2D"), BorderThickness = new Thickness(4, 1, 1, 1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10), Child = failStack });
             }
+            Reveal(importResults); // the result with the note about sport exemptions lies below the fold on small screens
             SetStatus($"{changed} Schüler übernommen/aktualisiert; {unchanged} unverändert; {failures.Count} nicht übernommen. Wahlen und Historien bleiben erhalten.",
                 failures.Count > 0 ? FeedbackKind.Warning : FeedbackKind.Success);
         });
@@ -150,6 +151,7 @@ public sealed partial class TeacherWindow
         importResults.Children.Add(SubtleCard(summaryBar, 12));
         importResults.Children.Add(new Border { Background = SoftAccent, Child = TableLine("Name / ID", "Klasse", "Status", "Abweichungen · Details als Tooltip", Text("Übernehmen")) });
         foreach (var r in rowsToRender) importResults.Children.Add(r);
+        Reveal(importResults);
     }
     private void BuildSimpleDistribution()
     {

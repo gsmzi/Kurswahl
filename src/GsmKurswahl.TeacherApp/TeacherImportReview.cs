@@ -73,7 +73,7 @@ public sealed partial class TeacherWindow
 
     private static Grid ReviewGrid(params Control[] cells)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,60,1.2*,70,1.1*,80,80,80,1.8*,90"), Margin = new Thickness(8, 6) };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,55,1.1*,75,1.2*,75,95,100,1.7*,90"), Margin = new Thickness(8, 6) };
         for (var i = 0; i < cells.Length; i++) { Grid.SetColumn(cells[i], i); grid.Children.Add(cells[i]); }
         return grid;
     }
@@ -256,7 +256,6 @@ public sealed partial class TeacherWindow
     {
         if (importReviewExpander is null) return;
         RenderImportReview();
-        importReviewExpander.IsExpanded = true;
-        importReviewExpander.BringIntoView();
+        Reveal(importReviewExpander);
     }
 }

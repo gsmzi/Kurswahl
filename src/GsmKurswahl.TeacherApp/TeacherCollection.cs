@@ -72,7 +72,8 @@ public sealed partial class TeacherWindow
         var warn = waiting.Length > 0 || unfinished.Length > 0;
         static string Names(TeacherState[] group) => string.Join("; ", group.Take(6).Select(s => s.Record.Student.DisplayName + " (" + s.Record.Student.ClassName + ")")) + (group.Length > 6 ? $" und {group.Length - 6} weitere" : "");
         finalStateBox.Background = warn ? YellowSoft : SuccessSoft; finalStateBox.BorderBrush = warn ? Brush.Parse("#C48723") : SuccessBorder;
-        var lines = new List<string> { cleared.Count > 0 ? $"{cleared.Count} Schülerordner sind bereits geräumt, {ready} weitere können geräumt werden." : $"{ready} Schülerordner mit fertiger Wahl können geräumt werden." };
+        var lines = new List<string> { cleared.Count == 0 ? $"{ready} Schülerordner mit fertiger Wahl {(ready == 1 ? "kann" : "können")} geräumt werden."
+            : $"{cleared.Count} Schülerordner {(cleared.Count == 1 ? "ist" : "sind")} bereits geräumt" + (ready == 0 ? "." : ready == 1 ? ", 1 weiterer kann geräumt werden." : $", {ready} weitere können geräumt werden.") };
         if (waiting.Length > 0) lines.Add($"{waiting.Length} {(waiting.Length == 1 ? "Person hat" : "Personen haben")} noch nicht gewählt: {Names(waiting)}. {(waiting.Length == 1 ? "Dieser Ordner bleibt" : "Diese Ordner bleiben")} stehen, damit die Wahl noch möglich ist.");
         if (unfinished.Length > 0) lines.Add($"{unfinished.Length} {(unfinished.Length == 1 ? "Person ist" : "Personen sind")} mit der Wahl noch nicht fertig: {Names(unfinished)}. {(unfinished.Length == 1 ? "Dieser Ordner bleibt" : "Diese Ordner bleiben")} stehen, damit die Wahl fertig werden kann.");
         finalStateBox.Child = Text(string.Join("\n", lines));
@@ -225,10 +226,16 @@ public sealed partial class TeacherWindow
             foreach (var r in problems)
                 card.Children.Add(Text($"• {(names.TryGetValue(r.StudentId, out var s) ? $"{s.DisplayName} ({s.ClassName})" : r.StudentId)}: {r.Detail}"));
         }
-        card.Children.Add(Text("Als Nächstes: Schritt 5 – den Stand zurück ins Verwaltungsnetz bringen."));
-        var next = Button("Stand zurückbringen ↓", () => Reveal(transferBackExpander)); next.Name = "FinalGoToTransfer"; card.Children.Add(next);
+        // The same order as on the overview: first the folders that are still open, then the way back. Pupils' own files
+        // always stay, repeating changes nothing there.
+        var retry = problems.Any(r => r.Status != "teilweise"); var open = retry || waiting > 0;
+        card.Children.Add(new TextBlock { Name = "FinalCollectionNext", TextWrapping = TextWrapping.Wrap, Text = retry
+            ? "Als Nächstes: Die Ursache oben klären und das abschließende Einsammeln wiederholen. Bereits geräumte Ordner bleiben davon unberührt."
+            : waiting > 0 ? "Als Nächstes: Warten, bis diese Wahlen fertig sind, und dann noch einmal abschließend einsammeln. Wollen Sie nicht warten, räumen Sie die Ordner mit dem Häkchen oben gleich mit."
+            : "Als Nächstes: Schritt 5 – den Stand zurück ins Verwaltungsnetz bringen." });
+        var next = Button(open ? "Trotzdem den Stand zurückbringen ↓" : "Stand zurückbringen ↓", () => Reveal(transferBackExpander)); next.Name = "FinalGoToTransfer"; card.Children.Add(next);
         finalResults.Children.Add(new Border { Background = problems.Length == 0 ? SuccessSoft : YellowSoft, BorderBrush = problems.Length == 0 ? SuccessBorder : Brush.Parse("#C48723"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Child = card });
-        SetStatus(summary + " Weiter mit Schritt 5: den Stand zurück ins Verwaltungsnetz bringen.", problems.Length == 0 ? FeedbackKind.Success : FeedbackKind.Warning);
+        SetStatus(summary + (open ? "" : " Weiter mit Schritt 5: den Stand zurück ins Verwaltungsnetz bringen."), problems.Length == 0 ? FeedbackKind.Success : FeedbackKind.Warning);
         Reveal(finalResults);
     }
 

@@ -55,6 +55,21 @@ public class WorkflowTests
         Assert.DoesNotContain(session.Validation.Messages, m => m.Rule.Id == "GSM-RELIGION-EXCLUSIVE");
     }
 
+    // Bilingual pupils have two offers for Biology: they decide themselves, the advisers have nothing to clarify.
+    [Fact]
+    public void SeveralVariantsOfARequiredSubjectAreAnOpenDecisionAndNoHint()
+    {
+        var bili = TestData.Offer("BIO-BF-BILI", "BIO") with { Variant = CourseVariant.Bilingual, Requirements = [Requirement.ContinuousBilingual] };
+        var catalog = TestData.WorkflowCatalog with { Offers = TestData.WorkflowCatalog.Offers.Add(bili) };
+        var session = new StudentSession(catalog, "demo-001", new MemoryStore(), new ProfileContext(ProfileStatus.Verified, PriorEducation.Unknown with { ContinuousBilingual = Knowledge.Yes }));
+        foreach (var subject in new[] { "D", "M", "E" }) session.SetSelection(subject + "-LF", [1, 2, 3, 4]);
+        session.NextStep(); session.SetOral("G", true); session.SetOral("BIO", true); session.NextStep();
+        Assert.False(session.Tasks.Single(t => t.Id == "PLAN-VARIANT-BIO").IsSatisfied);
+        Assert.DoesNotContain("BIO", session.AutomaticMessage); Assert.DoesNotContain(session.Plan, r => r.Label.Contains("Angebot klären"));
+        session.ChooseTaskOption("PLAN-VARIANT-BIO", "BIO-BF-BILI", true);
+        Assert.Contains(session.Choice.Selections, s => s.OfferId == "BIO-BF-BILI");
+    }
+
     private static StudentSession Create(params string[] subjects)
     {
         var session = new StudentSession(TestData.WorkflowCatalog, "demo-001", new MemoryStore());

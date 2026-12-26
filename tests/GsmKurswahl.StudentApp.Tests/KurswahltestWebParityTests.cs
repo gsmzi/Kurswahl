@@ -109,6 +109,8 @@ public class KurswahltestWebParityTests
             BuildEthicsToReligionScenario(demoCatalog),
             BuildAuditEdgeCasesScenario(demoCatalog),
             BuildOfficialModeTrustScenario(demoCatalog),
+            BuildBilingualOralVariantScenario(demoCatalog),
+            BuildSportWithoutEntryScenario(demoCatalog),
             BuildRandomWalkScenario(demoCatalog, seed: 20261116, steps: 45),
             BuildRandomWalkScenario(demoCatalog, seed: 20261117, steps: 45),
             BuildRandomWalkScenario(demoCatalog, seed: 20261118, steps: 45)
@@ -563,6 +565,33 @@ public class KurswahltestWebParityTests
             ActionItem.SetSelection("ETH-BF", [3, 4]),
             ActionItem.NextStep()
         ]);
+
+    // Two offers of the same required subject: the pupil decides on the variant, nobody has to clarify anything.
+    private static ScenarioRun BuildBilingualOralVariantScenario(OfferCatalog catalog) => new(
+        "BilingualOralVariant", catalog,
+        [
+            ActionItem.SetPrerequisites(new PriorEducation(Knowledge.No, Knowledge.No, Knowledge.No, Knowledge.Yes, "ETH", null) { ContinuedLanguages = ["E", "F"], ReligionEthicsPermission = Knowledge.Yes }),
+            ActionItem.NextStep(),
+            ActionItem.SetSelection("D-LF", [1, 2, 3, 4]), ActionItem.SetSelection("M-LF", [1, 2, 3, 4]), ActionItem.SetSelection("E-LF", [1, 2, 3, 4]),
+            ActionItem.NextStep(),
+            ActionItem.SetOral("G", true), ActionItem.SetOral("BIO", true),
+            ActionItem.NextStep(),
+            ActionItem.ChooseTask("PLAN-VARIANT-BIO", "BIO-BF-BILI", true),
+            ActionItem.ChooseTask("PLAN-AREA-ART", "BK-BF", true)
+        ]);
+
+    // Nutzerentscheidung 26.12.2026: no entry means no exemption; „permanent“ without semesters stays open.
+    private static ScenarioRun BuildSportWithoutEntryScenario(OfferCatalog catalog)
+    {
+        var none = new PriorEducation(Knowledge.No, Knowledge.No, Knowledge.No, Knowledge.No, "ETH", null) { ContinuedLanguages = ["E", "F"], ReligionEthicsPermission = Knowledge.Yes };
+        return new("SportWithoutEntry", catalog,
+        [
+            ActionItem.SetPrerequisites(none), ActionItem.NextStep(),
+            ActionItem.SetSelection("D-LF", [1, 2, 3, 4]), ActionItem.SetSelection("M-LF", [1, 2, 3, 4]), ActionItem.SetSelection("SP-LF", [1, 2, 3, 4]),
+            ActionItem.SetPrerequisites(none with { PermanentSportExemption = Knowledge.Yes }),
+            ActionItem.SetPrerequisites(none with { SportExemptSemesters = [3, 4] })
+        ]);
+    }
 
     private static ScenarioRun BuildOfficialModeTrustScenario(OfferCatalog catalog) => new(
         "OfficialModeTrust",

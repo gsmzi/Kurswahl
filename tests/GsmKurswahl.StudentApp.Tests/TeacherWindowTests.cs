@@ -1043,6 +1043,43 @@ public class TeacherWindowTests
         Assert.Contains("Ausland", abroad.Folder);
         Assert.Contains("Wahlordner", regular.Gaps);
         Assert.Contains("Religion/Ethik", abroad.Gaps);
+        // Without an entry nobody is exempt from sport: shown, but no gap.
+        Assert.Equal("keine", regular.Sport); Assert.False(regular.IsSportExempt); Assert.DoesNotContain(regular.Gaps, g => g.Contains("Sport"));
+        TeacherWindow.ImportReviewLine Exempt(System.Collections.Immutable.ImmutableArray<int>? semesters, Knowledge permanent) { var r = Record("demo-003", "10a", "x"); return TeacherWindow.ReviewLine(r with { Student = r.Student with { Prerequisites = r.Student.Prerequisites with { SportExemptSemesters = semesters, PermanentSportExemption = permanent } } }); }
+        Assert.Equal("HJ 3, 4", Exempt([4, 3], Knowledge.No).Sport); Assert.Equal("HJ 1–4 (dauerhaft)", Exempt([1, 2, 3, 4], Knowledge.Yes).Sport);
+        Assert.True(Exempt(null, Knowledge.Yes).IsSportExempt); Assert.Contains("fehlen", Exempt(null, Knowledge.Yes).Sport);
+    }
+
+    // Nutzerentscheidung 26.12.2026: „keine Sportbefreiung“ needs no click, only the exemptions are entered.
+    [AvaloniaFact]
+    public void SportExemptionIsPrefilledAndStaysUntouchedByOtherChanges()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gsm-sport-ui-" + Guid.NewGuid());
+        var workspace = new TeacherWorkspace(root); workspace.Create(TestData.WorkflowCatalog, "demo-beratung"); workspace.Update(workspace.Active! with { Step = YearSetupStep.Complete });
+        using (var db = workspace.OpenActive())
+            db.SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), "demo-001", "Demo Eins", "10a", 2029, DepartureStatus.Active, PriorEducation.Unknown), "", "10a/Eins.Demo", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
+        var window = new TeacherWindow(root) { Width = 1400, Height = 900 };
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            T Named<T>(string name) where T : Control => window.GetLogicalDescendants().OfType<T>().Distinct().Single(c => c.Name == name);
+            void Open() { typeof(TeacherWindow).GetMethod("OpenStudent", flags)!.Invoke(window, ["demo-001"]); window.UpdateLayout(); }
+            void Save() { Named<Button>("SavePrerequisites").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); window.UpdateLayout(); }
+            PriorEducation Stored() => ((IAdministrationStore)typeof(TeacherWindow).GetField("store", flags)!.GetValue(window)!).Students().Single().Student.Prerequisites;
+            Open(); Assert.Equal("keine", Named<TextBox>("PrereqSportSemesters").Text); Assert.Equal(Knowledge.No, Named<ComboBox>("PrereqPermanentSport").SelectedItem);
+            // Another change must not turn „no entry“ into an entry: delivered files and settled hints would become outdated.
+            Named<ComboBox>("PrereqImp").SelectedItem = Knowledge.Yes; Save();
+            Assert.Equal(Knowledge.Yes, Stored().InformaticsImp); Assert.Null(Stored().SportExemptSemesters); Assert.Equal(Knowledge.Unknown, Stored().PermanentSportExemption);
+            // „Ja“ empties the prefilled „keine“; without semesters the exemption stays open instead of counting as none.
+            Open(); Named<ComboBox>("PrereqPermanentSport").SelectedItem = Knowledge.Yes; Assert.Equal("", Named<TextBox>("PrereqSportSemesters").Text); Save();
+            Assert.Null(Stored().SportExemptSemesters); Assert.Equal(Knowledge.Yes, Stored().PermanentSportExemption);
+            Open(); Named<TextBox>("PrereqSportSemesters").Text = "1, 2, 3, 4"; Save(); Assert.Equal([1, 2, 3, 4], Stored().SportExemptSemesters!.Value.ToArray());
+            // Taken back: from now on it is an explicit entry.
+            Open(); Named<ComboBox>("PrereqPermanentSport").SelectedItem = Knowledge.No; Named<TextBox>("PrereqSportSemesters").Text = ""; Save();
+            Assert.Empty(Stored().SportExemptSemesters!.Value); Assert.Equal(Knowledge.No, Stored().PermanentSportExemption);
+        }
+        finally { window.Close(); Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
     [AvaloniaFact]

@@ -83,12 +83,15 @@ public sealed class TeacherGuidanceTests
         Assert.False(Directory.Exists(StudentFolderLayout.Root(s.Home("demo-001"))));
         Assert.True(File.Exists(Path.Combine(StudentFolderLayout.Data(s.Home("demo-002")), "profil.json")));
         Assert.StartsWith("1 von 1 Schülerordnern geräumt. 1 Person kann noch wählen", s.Named<TextBlock>("FinalCollectionSummary").Text);
+        // As long as somebody can still choose, the result does not send the advisers on to step 5 (the overview neither).
+        Assert.Contains("noch einmal abschließend einsammeln", s.Named<TextBlock>("FinalCollectionNext").Text);
         // A later delivery (longer deadline) must not refill the cleared folder without its choice.
         Assert.Equal("demo-002", Assert.Single(s.Distributable()).Student.ExternalStudentId);
 
         s.Named<CheckBox>("FinalCollectionConfirm").IsChecked = true; s.Named<CheckBox>("FinalCollectionIncludeMissing").IsChecked = true;
         await s.Click("FinalCollection");
         Assert.False(Directory.Exists(StudentFolderLayout.Root(s.Home("demo-002"))));
+        Assert.Contains("Schritt 5", s.Named<TextBlock>("FinalCollectionNext").Text);
         Assert.Empty(s.Distributable());
     }
 

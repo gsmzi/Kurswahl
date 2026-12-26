@@ -142,7 +142,8 @@ public class StudentMonkeyTests
         {
             foreach (var required in ChoiceWorkflow.Required(choice, session.Profile))
                 if (!choice.Selections.Any(x => x.SubjectId == required.SubjectId && required.Semesters.All(x.Semesters.Contains))
-                    && !session.AutomaticMessage.Contains($"({required.SubjectId})"))
+                    && !session.AutomaticMessage.Contains($"({required.SubjectId})")
+                    && !session.Tasks.Any(t => t.Id == "PLAN-VARIANT-" + required.SubjectId))
                     report("Pflichtbelegung fehlt ab Schritt 3: " + required.SubjectId, $"benötigt HJ {string.Join(",", required.Semesters)}. " + Describe(session));
         }
         if (session.LfChangeMessage.Length > 0)

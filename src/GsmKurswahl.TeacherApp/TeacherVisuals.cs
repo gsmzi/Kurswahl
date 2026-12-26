@@ -52,7 +52,7 @@ public sealed partial class TeacherWindow
     {
         var p = GsmKurswahl.Rules.AcademicRules.WithSportDefault(prior); var permanent = p.PermanentSportExemption == Knowledge.Yes;
         if (p.SportExemptSemesters is not { } h) return "dauerhaft, Halbjahre fehlen";
-        return h.Length == 0 ? permanent ? "dauerhaft, kein Halbjahr" : "keine" : "HJ " + string.Join(", ", h.Order()) + (permanent ? " (dauerhaft)" : "");
+        return h.Length == 0 ? permanent ? "dauerhaft, kein Halbjahr" : "keine" : (h.Length == 4 ? "HJ 1–4" : "HJ " + string.Join(", ", h.Order())) + (permanent ? " (dauerhaft)" : "");
     }
     internal static string FormatDeparture(DepartureStatus status) => status switch
     {

@@ -1163,6 +1163,8 @@
         const offers = catalog.offers.filter((o) => o.subjectId === req.subjectId && o.type === "bf"
           && availability(o).canSelect && req.semesters.every((h) => o.schedule.some((sh) => sh.semester === h)));
         const offer = existing === null ? (offers.length === 1 ? offers[0] : null) : (offers.find((o) => o.id === existing.offerId) || null);
+        // Normal and bilingual are both available: the open decision asks for it, nothing to clarify.
+        if (existing === null && offers.length > 1) continue;
         if (offer === null) {
           notes.push(`${subjectName(req.subjectId)} (${req.subjectId}): needs_review – kein eindeutiges verfügbares BF; vorhandene Wahl bleibt erhalten.`);
           continue;
@@ -1389,7 +1391,8 @@
           };
         });
         if (step >= 3) {
-          for (const r of required.filter((req) => !choice.selections.some((s) => s.subjectId === req.subjectId))) {
+          for (const r of required.filter((req) => !choice.selections.some((s) => s.subjectId === req.subjectId)
+            && !tasks.some((t) => t.id === "PLAN-VARIANT-" + req.subjectId))) {
             rows.push({
               label: subjectName(r.subjectId) + " – Angebot klären",
               offerId: null,
