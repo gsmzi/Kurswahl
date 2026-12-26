@@ -111,6 +111,8 @@ public class KurswahltestWebParityTests
             BuildOfficialModeTrustScenario(demoCatalog),
             BuildBilingualOralVariantScenario(demoCatalog),
             BuildSportWithoutEntryScenario(demoCatalog),
+            BuildPermanentExemptionWithoutSemestersScenario(demoCatalog),
+            BuildCoursesThatCannotStayScenario(demoCatalog),
             BuildRandomWalkScenario(demoCatalog, seed: 20261116, steps: 45),
             BuildRandomWalkScenario(demoCatalog, seed: 20261117, steps: 45),
             BuildRandomWalkScenario(demoCatalog, seed: 20261118, steps: 45)
@@ -590,6 +592,29 @@ public class KurswahltestWebParityTests
             ActionItem.SetSelection("D-LF", [1, 2, 3, 4]), ActionItem.SetSelection("M-LF", [1, 2, 3, 4]), ActionItem.SetSelection("SP-LF", [1, 2, 3, 4]),
             ActionItem.SetPrerequisites(none with { PermanentSportExemption = Knowledge.Yes }),
             ActionItem.SetPrerequisites(none with { SportExemptSemesters = [3, 4] })
+        ]);
+    }
+
+    // Exempt for good, semesters not entered: sport is neither entered nor locked, but can be added by hand.
+    private static ScenarioRun BuildPermanentExemptionWithoutSemestersScenario(OfferCatalog catalog) => new("PermanentExemptionWithoutSemesters", catalog,
+        [
+            ActionItem.SetPrerequisites(new PriorEducation(Knowledge.No, Knowledge.No, Knowledge.No, Knowledge.No, "ETH", null) { ContinuedLanguages = ["E", "F"], ReligionEthicsPermission = Knowledge.Yes, PermanentSportExemption = Knowledge.Yes }),
+            ActionItem.NextStep(),
+            ActionItem.SetSelection("D-LF", [1, 2, 3, 4]), ActionItem.SetSelection("M-LF", [1, 2, 3, 4]), ActionItem.SetSelection("E-LF", [1, 2, 3, 4]),
+            ActionItem.NextStep(), ActionItem.SetOral("G", true), ActionItem.SetOral("CH", true), ActionItem.NextStep(),
+            ActionItem.ChooseTask("PLAN-AREA-ART", "BK-BF", true), ActionItem.ChooseTask("PLAN-AREA-RELIGION", "ETH-BF", true), ActionItem.ChooseTask("PLAN-AREA-BREADTH", "PH-BF", true),
+            ActionItem.NextStep(), ActionItem.SetSelection("SP-BF", [1, 2]), ActionItem.SetSelection("SP-BF", []), ActionItem.NextStep()
+        ]);
+
+    // The school data change after the choice: every finding names its course and leads to the step where it can be changed.
+    private static ScenarioRun BuildCoursesThatCannotStayScenario(OfferCatalog catalog)
+    {
+        var all = new PriorEducation(Knowledge.No, Knowledge.No, Knowledge.Yes, Knowledge.Yes, "ETH", []) { ContinuedLanguages = ["E", "F"], ReligionEthicsPermission = Knowledge.Yes, PermanentSportExemption = Knowledge.No };
+        return new("CoursesThatCannotStay", catalog,
+        [
+            ActionItem.SetPrerequisites(all), ActionItem.NextStep(),
+            ActionItem.SetSelection("D-LF", [1, 2, 3, 4]), ActionItem.SetSelection("M-LF", [1, 2, 3, 4]), ActionItem.SetSelection("BIO-LF-BILI", [1, 2, 3, 4]), ActionItem.SetSelection("INF-BF", [1, 2, 3, 4]), ActionItem.SetSelection("F-BF", [1, 2, 3, 4]),
+            ActionItem.SetPrerequisites(all with { ContinuousBilingual = Knowledge.No, InformaticsImp = Knowledge.No, ContinuedLanguages = ["E"] })
         ]);
     }
 

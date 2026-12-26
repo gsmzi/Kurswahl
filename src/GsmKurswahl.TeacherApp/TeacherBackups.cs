@@ -25,8 +25,20 @@ public sealed partial class TeacherWindow
         if (store is not SqliteAdministrationStore stock || session is null || workspace?.Active is not { } year || DateTime.Now < nextBackupCheck) return false;
         nextBackupCheck = DateTime.Now + BackupCheckInterval;
         backupProblem = null;
-        try { return TransferBackups.WriteDaily(workspace.Root, DateTime.Now, year with { Catalog = session.Catalog }, stock) is not null; }
+        try
+        {
+            // Nobody there yet, nothing to save. On the first day the list is imported right afterwards: look again with the
+            // next tick, not only half an hour later.
+            if (stock.Students().IsEmpty) { nextBackupCheck = default; return false; }
+            return TransferBackups.WriteDaily(workspace.Root, DateTime.Now, year with { Catalog = session.Catalog }, stock) is not null;
+        }
         catch (Exception ex) { backupProblem = ex.Message; return false; }
+    }
+    /// <summary>A short session: whoever imported the list and closes at once still gets a backup for this day.</summary>
+    private void BackupOnClosing()
+    {
+        try { nextBackupCheck = default; SaveDailyBackup(); }
+        catch (Exception) { } // closing must always work; the next start tries again and reports a problem
     }
     private void CheckBackupWhileOpen()
     {

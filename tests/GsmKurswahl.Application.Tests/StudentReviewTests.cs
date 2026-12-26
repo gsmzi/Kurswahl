@@ -32,6 +32,20 @@ public class StudentReviewTests
     }
 
     [Fact]
+    public void EveryFindingAPupilCanFixLeadsToAStepAndNamesTheCourse()
+    {
+        // Faults of the offer itself and an outdated version are up to the advisers; everything else the pupil can change.
+        foreach (var rule in ChoiceValidator.Definitions.Where(d => d.Severity == ReviewStatus.Invalid && !d.Id.StartsWith("CATALOG-") && d.Id != "OFFER-VERSION"))
+            Assert.True(StudentReview.TargetStep(Message(rule, ["G"], [1], ""), TestData.Choice) is >= 1 and <= 4, rule.Id);
+        var gone = Catalog with { Offers = [.. Catalog.Offers.Select(o => o.Id is "BIO-LF" or "G-BF" ? o with { Status = OfferStatus.Planned } : o)] };
+        var choice = TestData.Choice with { Selections = [.. new[] { "D-LF", "M-LF", "BIO-LF", "G-BF" }.Select(id => TestData.Select(gone.Offers.Single(o => o.Id == id)))] };
+        var profile = new ProfileContext(ProfileStatus.Verified, PriorEducation.Unknown);
+        var todos = StudentReview.Todos(choice, gone, profile, new ChoiceValidator().Validate(choice, gone, profile), ChoiceWorkflow.Tasks(choice, gone, profile));
+        Assert.Contains(todos, t => t.TargetStep == 1 && t.Text.EndsWith("wird so nicht mehr angeboten. Wähle den Kurs ab und bei Bedarf einen anderen."));
+        Assert.Contains(new ReviewTodo("Geschichte wird so nicht mehr angeboten. Wähle den Kurs ab und bei Bedarf einen anderen.", 4), todos);
+    }
+
+    [Fact]
     public void SemesterPairingKeepsTheExceptionSentences()
     {
         var rule = new RuleDefinition("AGVO-SEMESTERS", "Test", "Test", "Test", "1", ReviewStatus.Invalid);

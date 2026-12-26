@@ -213,6 +213,45 @@ public sealed class DocumentGuidanceTests
     }
 
     [Fact]
+    public void SheetNeverSaysEverythingIsFulfilledWhileARuleIsViolated()
+    {
+        // The persons of the demo year with every possible oral plan, also as bilingual pupils with biology as an extra basic
+        // course in either variant; every course that can be cancelled is cancelled once.
+        var catalog = LoadDemoCatalog(); var violated = 0; var fulfilled = 0; var oralOnly = 0;
+        foreach (var row in DemoCohort.Create(catalog))
+        {
+            var variants = new List<(StudentRecord Student, CourseChoice Choice)> { (row.Record, row.Choice) };
+            if (!row.Choice.Selections.Any(s => s.SubjectId == "BIO" && s.Type == CourseType.Lf))
+                foreach (var variant in new[] { CourseVariant.Bilingual, CourseVariant.Normal })
+                    variants.Add((row.Record with { Student = row.Record.Student with { Prerequisites = row.Record.Student.Prerequisites with { ContinuousBilingual = Knowledge.Yes } } },
+                        row.Choice with { Selections = [.. row.Choice.Selections.Where(s => s.SubjectId is not ("BIO" or "CH")), new(variant == CourseVariant.Bilingual ? "BIO-BF-BILI" : "BIO-BF", "BIO", CourseType.Bf, variant, [1, 2, 3, 4]), new("CH-BF", "CH", CourseType.Bf, CourseVariant.Normal, [1, 2, 3, 4])] }));
+            foreach (var (student, choice) in variants)
+            {
+                var profile = new ProfileContext(ProfileStatus.Verified, student.Student.Prerequisites);
+                foreach (var oral in AcademicRules.ExamOptions(choice, catalog, profile))
+                foreach (var cancelled in choice.Selections.Select(s => catalog.Offers.Single(o => o.Id == s.OfferId)).Where(PlanningPresentation.CanCancel))
+                {
+                    var offer = catalog with { Offers = [.. catalog.Offers.Select(o => o.Id == cancelled.Id ? o with { Status = OfferStatus.Cancelled } : o)] };
+                    var remaining = choice with { PlannedOralSubjects = [oral.First, oral.Second], Selections = [.. choice.Selections.Where(s => s.OfferId != cancelled.Id)] };
+                    var validation = new ChoiceValidator().Validate(remaining with { OfferVersion = offer.Version, RuleVersion = ChoiceValidator.Version }, offer, profile);
+                    var guidance = DocumentGuidance.BuildReselection(student, remaining, offer, [cancelled.Id]);
+                    if (validation.Status != ReviewStatus.Invalid) { fulfilled++; Assert.Empty(guidance.Steps); Assert.Contains("erfüllt weiterhin alle Pflichtbedingungen", guidance.SummaryNote); continue; }
+                    violated++; Assert.NotEmpty(guidance.Steps); Assert.Null(guidance.SummaryNote);
+                    // A missing compulsory subject is named, not only something else.
+                    foreach (var subject in validation.Messages.Where(m => m.Rule.Id == "AGVO-REQUIRED" && m.SubjectIds.Length == 1).Select(m => offer.Subjects.Single(s => s.Id == m.SubjectIds[0]).Name))
+                        Assert.Contains(guidance.Steps, s => (s.Heading + s.Text + s.Options).Contains(subject) || s.Heading.StartsWith("Prüfungsfächer"));
+                    if (guidance.Steps.FirstOrDefault(s => s.Heading == "Mündliches Prüfungsfach Biologie") is { } step)
+                    {
+                        oralOnly++; Assert.Contains(cancelled.Id == "BIO-BF" ? "Biologie weiter möglich als: Biologie (Basisfach bilingual, HJ 1–4)" : "Biologie weiter möglich als: Biologie (Basisfach, HJ 1–4)", step.Options);
+                        AssertJargonFree(step.Heading); AssertJargonFree(step.Text); AssertJargonFree(step.Options!);
+                    }
+                }
+            }
+        }
+        Assert.True(violated > 500 && fulfilled > 50 && oralOnly > 50, $"{violated} verletzt, {fulfilled} erfüllt, {oralOnly} nur mündlich");
+    }
+
+    [Fact]
     public void FormatControlSheetMessagesStripsRuleIdsAndTechnicalTokens()
     {
         var catalog = LoadDemoCatalog();

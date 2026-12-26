@@ -67,8 +67,14 @@ public static class StudentDirectories
                 var student = record.Student;
                 var folder = student.LastName + "." + student.FirstName;
                 var derivedPath = student.ClassName + "/" + folder;
-                if (record.MappingConfirmed || string.IsNullOrWhiteSpace(student.LastName) || string.IsNullOrWhiteSpace(student.FirstName)
-                    || !string.Equals(record.HomeDirectory.Replace('\\', '/'), derivedPath, StringComparison.OrdinalIgnoreCase))
+                // The base folder has another name now (drive letter, server path): the confirmed folder is the one at the same
+                // place below it. If there is none, look for it like for a new person.
+                var elsewhere = Path.IsPathFullyQualified(record.HomeDirectory) && !IsBelow(root, record.HomeDirectory);
+                if (elsewhere && SamePlace(root, record.HomeDirectory) is { } moved) return new(record, moved, false, "");
+                if (elsewhere && (string.IsNullOrWhiteSpace(student.LastName) || string.IsNullOrWhiteSpace(student.FirstName)))
+                    throw new ArgumentException("Der bisherige Ordner liegt außerhalb des gewählten Grundverzeichnisses: " + record.HomeDirectory);
+                if (!elsewhere && (record.MappingConfirmed || string.IsNullOrWhiteSpace(student.LastName) || string.IsNullOrWhiteSpace(student.FirstName)
+                    || !string.Equals(record.HomeDirectory.Replace('\\', '/'), derivedPath, StringComparison.OrdinalIgnoreCase)))
                     return new(record, Path.TrimEndingDirectorySeparator(Resolve(root, record.HomeDirectory)), false, "");
 
                 var firstNames = student.FirstName.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
@@ -88,6 +94,20 @@ public static class StudentDirectories
                 return new(record, null, false, ex.Message);
             }
         }
+    }
+
+    private static bool IsBelow(string root, string path)
+    {
+        var relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(path));
+        return !Path.IsPathRooted(relative) && relative != "." && !relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Contains("..");
+    }
+    /// <summary>Class folder and personal folder of the confirmed path, below the new base folder; null if they are not there.</summary>
+    private static string? SamePlace(string root, string confirmed)
+    {
+        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(confirmed)); var group = Path.GetFileName(Path.GetDirectoryName(path) ?? "");
+        if (group.Length == 0) return null;
+        var candidate = Path.Combine(root, group, Path.GetFileName(path));
+        return Directory.Exists(candidate) ? Path.TrimEndingDirectorySeparator(Resolve(root, candidate)) : null;
     }
 
     private static bool MatchesName(string name, string exact, string lastName, string[] firstNames)

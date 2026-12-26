@@ -186,6 +186,17 @@ public sealed class AbroadStudentTests : IDisposable
         Assert.Equal(Knowledge.Unknown, store.Students().Single().Student.Prerequisites.InformaticsImp);
     }
 
+    [Theory]
+    [InlineData(OfferStatus.Planned)] // left out in step 1
+    [InlineData(OfferStatus.Cancelled)]
+    public void CarryOverReportsCoursesThatCannotBeChosenThisYear(OfferStatus status)
+    {
+        var catalog = TestData.WorkflowCatalog with { Offers = [.. TestData.WorkflowCatalog.Offers.Select(o => o.Id == "CH-BF" ? o with { Status = status } : o)] };
+        var previous = TestData.Choice with { Selections = [new("CH-BF", "CH", CourseType.Bf, CourseVariant.Normal, [1, 2, 3, 4]), new("G-BF", "G", CourseType.Bf, CourseVariant.Normal, [1, 2, 3, 4])] };
+        var (choice, dropped) = AbroadStudents.CarryOverChoice(previous, catalog, DateTimeOffset.UtcNow);
+        Assert.Equal("G-BF", Assert.Single(choice.Selections).OfferId); Assert.Equal(["CH-BF"], dropped.ToArray());
+    }
+
     [Fact]
     public void CarryOverDropsSemestersNoLongerScheduled()
     {

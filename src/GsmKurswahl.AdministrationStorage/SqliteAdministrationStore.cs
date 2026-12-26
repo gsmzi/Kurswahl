@@ -148,6 +148,12 @@ public sealed partial class SqliteAdministrationStore : IAdministrationStore, IP
         var data = Read<ReselectionData>("SELECT body FROM reselections WHERE student=$p0 ORDER BY seq DESC LIMIT 1", studentId).FirstOrDefault();
         return data is null ? (false, null, "") : (data.Required, data.Deadline, data.Note);
     }
+    /// <summary>When the last reselection of this person was completed (asked for, then not any more); null if that never happened.</summary>
+    public DateTimeOffset? ReselectionCompletedAt(string studentId)
+    {
+        var entries = Read<ReselectionData>("SELECT body FROM reselections WHERE student=$p0 ORDER BY seq", studentId);
+        return entries.Zip(entries.Skip(1)).LastOrDefault(p => p.First.Required && !p.Second.Required).Second?.At;
+    }
     public IssuedProfile? LatestProfile(string studentId) => Read<IssuedProfile>("SELECT body FROM profiles WHERE student=$p0 ORDER BY revision DESC LIMIT 1", studentId).FirstOrDefault();
     public void SaveProfile(IssuedProfile profile)
     {

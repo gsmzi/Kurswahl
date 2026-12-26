@@ -259,29 +259,38 @@ public sealed partial class TeacherWindow
         try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
         catch (Exception ex) { SetStatus((status.Text ?? "") + " Automatisches Öffnen nicht möglich: " + ex.Message, FeedbackKind.Warning); }
     }
-    private string CreateReselectionSheets()
+    private string[] OpenCancellations(TeacherState state)
+    {
+        var id = state.Record.Student.ExternalStudentId;
+        return [.. CancelledCourses.Open(store!.History(id), session!.Catalog, state.RequiresReselection, (store as SqliteAdministrationStore)?.ReselectionCompletedAt(id))];
+    }
+    /// <summary>One sheet, the same wherever it is printed: the cancelled courses, what is missing now and until when.</summary>
+    private ReselectionPrintItem ReselectionItem(TeacherState state)
+    {
+        var cancelled = OpenCancellations(state);
+        var guidance = DocumentGuidance.BuildReselection(state.Record, state.Active!.Snapshot, session!.Catalog, cancelled);
+        return new(state.Record, state.Active.Snapshot, cancelled)
+        {
+            Steps = [.. guidance.Steps.Select(x => new ReselectionStep(x.Heading, x.Text, x.Options))],
+            SummaryNote = guidance.SummaryNote,
+            Deadline = state.ReselectionDeadline is { } due ? DateOnly.FromDateTime(due.LocalDateTime) : null
+        };
+    }
+    /// <summary>Whoever has to choose again, and whoever lost a course without having to: they learn about it from the sheet.</summary>
+    private bool NeedsReselectionSheet(TeacherState state) => !state.HasLeft && state.Active is not null && (state.RequiresReselection || OpenCancellations(state).Length > 0);
+
+    /// <param name="only">The persons of the cancellation just made; without it everybody who is still open.</param>
+    private (string Folder, int Count)? CreateReselectionSheets(IReadOnlySet<string>? only = null)
     {
         Ready();
-        var rows = store!.Students().Select(s => (Student: s, Revision: store.History(s.Student.ExternalStudentId).LastOrDefault(r => (r.Source is RevisionSource.OfferCancellation or RevisionSource.Restoration) && r.OfferVersion == session!.Catalog.Version)))
-            .Where(x => x.Revision is { } r && r.Changes.Any(c => c.Before.Length > 0 && c.After.Length == 0)).ToArray();
-        if (rows.Length == 0) throw new InvalidOperationException("Keine betroffenen Wahlen zur aktuellen Streichung vorhanden.");
+        var items = YearStates().Where(s => only?.Contains(s.Record.Student.ExternalStudentId) != false && NeedsReselectionSheet(s)).Select(ReselectionItem).ToArray();
+        if (items.Length == 0) return null;
         var folder = Path.Combine(workspace!.Root, "Nachwahlboegen", DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(folder);
-        var items = rows.Select(row =>
-        {
-            var removed = row.Revision!.Changes.Where(c => c.Before.Length > 0 && c.After.Length == 0).Select(c => c.OfferId).ToArray();
-            var guidance = DocumentGuidance.BuildReselection(row.Student, row.Revision.Snapshot, session!.Catalog, removed);
-            return new ReselectionPrintItem(row.Student, row.Revision.Snapshot, removed)
-            {
-                Steps = [.. guidance.Steps.Select(x => new ReselectionStep(x.Heading, x.Text, x.Options))],
-                SummaryNote = guidance.SummaryNote,
-                Deadline = store!.Reselection(row.Student.Student.ExternalStudentId).Deadline is { } due ? DateOnly.FromDateTime(due.LocalDateTime) : null
-            };
-        }).ToArray();
         var fileName = "Nachwahlboegen-Abitur-" + session!.Catalog.GraduationYear;
         WriteNew(Path.Combine(folder, fileName + ".pdf"), PlanningPrint.Reselections(items, session.Catalog));
         WriteNew(Path.Combine(folder, fileName + ".docx"), ReselectionWord.Render(items, session.Catalog));
-        return folder;
+        return (folder, items.Length);
     }
     private void OpenReselectionFolder()
     {

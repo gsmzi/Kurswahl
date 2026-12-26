@@ -161,6 +161,24 @@ public sealed class TeacherGuidanceTests
         File.Delete(today.Path); Tick(false); Assert.Empty(Daily()); Tick(true); Assert.Single(Daily());
     }
 
+    [AvaloniaFact]
+    public void FirstDayIsBackedUpEvenIfTheListIsImportedAndTheProgramClosedAtOnce()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gsm-firstday-" + Guid.NewGuid()); new TeacherWorkspace(root).Create(TestData.Catalog, "demo-beratung");
+        AutomaticBackup[] Daily() => [.. TransferBackups.Find(root).Where(b => b.Daily)];
+        void Import(TeacherWindow w, string id) => OpenStore(w).SaveStudent(new(SchemaVersions.StudentRecord, new(Guid.NewGuid(), id, "Demo Eins", "10a", 2029, DepartureStatus.Active, PriorEducation.Unknown), "", "", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
+        try
+        {
+            var window = new TeacherWindow(root); window.Show(); window.UpdateLayout(); void Tick() => typeof(TeacherWindow).GetMethod("CheckBackupWhileOpen", Hidden)!.Invoke(window, null);
+            Tick(); Assert.Empty(Daily()); // nobody there yet
+            Import(window, "demo-001"); Tick(); Assert.Single(Daily()); window.Close(); Assert.Single(Daily());
+            // Closed before the next tick.
+            File.Delete(Daily()[0].Path); window = new TeacherWindow(root); window.Show(); File.Delete(Daily()[0].Path); window.Close(); Assert.Single(Daily());
+            Assert.Single(TransferBackups.Find(root)); Assert.Equal(1, WorkspaceTransfer.Inspect(Daily()[0].Path) is null ? 0 : 1);
+        }
+        finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(root, true); }
+    }
+
     private static async Task Press(TeacherWindow window, string label)
     {
         window.GetLogicalDescendants().OfType<Button>().First(b => b.Content?.ToString() == label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

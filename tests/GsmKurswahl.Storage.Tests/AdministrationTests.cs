@@ -117,6 +117,15 @@ public sealed class AdministrationTests : IDisposable
         Assert.Equal(0, TeacherDashboardBuilder.Build(store, session).Delivered);
     }
     [Fact]
+    public void ConfirmedFoldersAreFoundAgainBelowARenamedBaseFolder()
+    {
+        StudentRecord Person(int n, string home, bool confirmed = true) => Record() with { HomeDirectory = home, MappingConfirmed = confirmed, WindowsUsername = "", Student = Record().Student with { Id = Guid.NewGuid(), ExternalStudentId = "demo-" + n, ClassName = "10a", LastName = "Person" + n, FirstName = "Demo" } };
+        var before = Path.Combine(root, "alt"); var now = Path.Combine(root, "neu"); foreach (var folder in new[] { "Person1.Demo", "eigener Name", "Person3.Demo2" }) Directory.CreateDirectory(Path.Combine(now, "10a", folder));
+        var targets = StudentDirectories.PreviewDistribution(now, [Person(1, Path.Combine(before, "10a", "Person1.Demo")), Person(2, Path.Combine(before, "10a", "eigener Name")), Person(3, Path.Combine(before, "10a", "Person3.Demo")), Person(4, Path.Combine(before, "10a", "Person4.Demo"))]);
+        Assert.Equal([Path.Combine(now, "10a", "Person1.Demo"), Path.Combine(now, "10a", "eigener Name"), Path.Combine(now, "10a", "Person3.Demo2"), null], targets.Select(t => t.Path));
+        Assert.Equal([false, false, true, false], targets.Select(t => t.RequiresReview)); Assert.Contains("Kein passender Schülerordner", targets[3].Detail); // same place, chosen by hand, only similar, gone
+    }
+    [Fact]
     public void PupilWithoutTheProgramIsNotSuppliedUntilALaterDistributionSucceeds()
     {
         using var store = SqliteAdministrationStore.CreateNew(DbPath); var record = Record(); store.SaveStudent(record, null); var session = new TeacherSession(store, TestData.Catalog, "demo-beratung");

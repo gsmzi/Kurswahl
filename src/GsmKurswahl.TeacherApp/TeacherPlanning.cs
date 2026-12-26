@@ -205,24 +205,19 @@ public sealed partial class TeacherWindow
                 if (preview is null) throw new InvalidOperationException("Zuerst eine Vorschau erstellen.");
                 CoursePlanning.Confirm(planning, preview, Actor, "", confirmation.IsChecked == true);
                 session = new TeacherSession(store!, preview.Catalog, Actor);
-                var hasRemoved = preview.Changes.Any(c => !c.RemovedOffers.IsEmpty);
+                var removedFor = preview.Changes.Where(c => !c.RemovedOffers.IsEmpty).Select(c => c.StudentId).ToHashSet(StringComparer.Ordinal);
                 var committedCatalog = preview.Catalog; preview = null; confirmation.IsChecked = false;
                 workspace!.Update(workspace.Active! with { Catalog = committedCatalog });
                 Refresh(preserveEditor: true); ShowPlanning();
-                if (hasRemoved)
+                try
                 {
-                    try
-                    {
-                        var folder = CreateReselectionSheets();
-                        SetStatus("Angebotsänderung gespeichert. Aktuelles Fachangebot erneut verteilen. Nachwahlbögen erstellt: " + folder, FeedbackKind.Success);
-                    }
-                    catch (Exception ex)
-                    {
-                        SetStatus("Streichung ist gespeichert. Nachwahlbögen konnten nicht vollständig erstellt werden: " + ex.Message.TrimEnd('.') + ". Mit „Nachwahlbögen jetzt erstellen“ wiederholen.", FeedbackKind.Warning);
-                    }
+                    var sheets = removedFor.Count == 0 ? null : CreateReselectionSheets(removedFor);
+                    SetStatus("Angebotsänderung gespeichert. " + AfterOfferChange() + (sheets is { } s ? $" Nachwahlbögen für {(s.Count == 1 ? "1 Person" : $"{s.Count} Personen")}: {s.Folder}" : ""), FeedbackKind.Success);
                 }
-                else
-                    SetStatus("Angebotsänderung gespeichert. Aktuelles Fachangebot erneut verteilen.", FeedbackKind.Success);
+                catch (Exception ex)
+                {
+                    SetStatus("Streichung ist gespeichert. Nachwahlbögen konnten nicht vollständig erstellt werden: " + ex.Message.TrimEnd('.') + ". Mit „Nachwahlbögen jetzt erstellen“ wiederholen.", FeedbackKind.Warning);
+                }
             }
             catch (Exception ex) { SetInlineError(planningErrorBox, planningErrorText, ex.Message); throw; }
         })));
@@ -233,9 +228,20 @@ public sealed partial class TeacherWindow
         followUpStack.Children.Add(Text("3. Die Nachwahl dort direkt bei der Person eintragen und speichern."));
         var followUpButtons = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
         var openReselBtn = Compact(Button("Nachwahlbögen-Ordner öffnen", OpenReselectionFolder)); openReselBtn.Margin = new Thickness(0, 0, 8, 4);
-        var createReselBtn = Compact(Button("Nachwahlbögen jetzt erstellen", () => { var folder = CreateReselectionSheets(); SetStatus("Nachwahlbögen erstellt: " + folder, FeedbackKind.Success); })); createReselBtn.Margin = new Thickness(0, 0, 8, 4);
-        var gotoProfBtn = Compact(Button("Zur Profil-Verteilung wechseln", () => ShowPage("profiles"))); gotoProfBtn.Margin = new Thickness(0, 0, 0, 4);
-        followUpButtons.Children.Add(openReselBtn); followUpButtons.Children.Add(createReselBtn); followUpButtons.Children.Add(gotoProfBtn);
+        var createReselBtn = Compact(Button("Nachwahlbögen jetzt erstellen", () =>
+        {
+            if (CreateReselectionSheets() is { } sheets) SetStatus($"Nachwahlbögen für {(sheets.Count == 1 ? "1 Person" : $"alle {sheets.Count} Personen, bei denen noch etwas offen ist")}: {sheets.Folder}", FeedbackKind.Success);
+            else SetStatus("Zurzeit braucht niemand einen Nachwahlbogen: Keine Nachwahl ist offen, und niemand hat einen gestrichenen Kurs, auf den noch nicht reagiert wurde.", FeedbackKind.Info);
+        }, "PDF und Word für alle, die nachwählen müssen oder einen Kurs verloren haben. Auf jedem Bogen stehen alle gestrichenen Kurse der Person.")); createReselBtn.Margin = new Thickness(0, 0, 8, 4);
+        followUpButtons.Children.Add(openReselBtn); followUpButtons.Children.Add(createReselBtn);
+        var editReselBtn = Compact(Button("Nachwahlen bearbeiten →", () => ShowChoices(ChoiceStateFilter.ReselectionOpen))); editReselBtn.Name = "PlanningEditReselections"; editReselBtn.Margin = new Thickness(0, 0, 8, 4);
+        followUpButtons.Children.Add(editReselBtn);
+        // Only while pupils still choose themselves the new offer has to reach their folders.
+        if (BuildDashboard().DeliveryPending > 0)
+        {
+            var gotoProfBtn = Compact(Button("Schülerdateien neu verteilen →", () => ShowPage("profiles"))); gotoProfBtn.Name = "PlanningRedistribute"; gotoProfBtn.Margin = new Thickness(0, 0, 0, 4);
+            followUpButtons.Children.Add(gotoProfBtn);
+        }
         followUpStack.Children.Add(followUpButtons);
         changesPanel.Children.Add(new Expander
         {
@@ -252,31 +258,33 @@ public sealed partial class TeacherWindow
         {
             var offer = session!.Catalog.Offers.Single(o => o.Id == offerId);
             var title = ChoiceOverview.OfferTitle(session.Catalog, offer);
+            static string Persons(int n) => n == 1 ? "einer Person" : n + " Personen";
             var cancelPreview = CoursePlanning.PreviewCancellation(Current(), [offerId]);
             var affected = cancelPreview.Changes.Where(c => !c.RemovedOffers.IsEmpty)
                 .Select(c => (Change: c, Student: cancelPreview.Basis.Students.Single(s => s.Student.ExternalStudentId == c.StudentId)))
                 .OrderBy(x => x.Student.Student.ClassName, StringComparer.CurrentCulture).ThenBy(x => x.Student.Student.SortName().Last, StringComparer.CurrentCulture).ToArray();
+            var leaving = affected.Count(x => x.Student.HasLeft()); var here = affected.Length - leaving;
             cancelHost.Children.Clear();
             var card = new StackPanel { Spacing = 6 };
             card.Children.Add(new TextBlock { Text = $"{title} kommt nicht zustande?", FontSize = 17, FontWeight = FontWeight.SemiBold, Foreground = Ink });
-            card.Children.Add(Text($"Personen mit diesem Kurs: {affected.Length}. Beim Streichen wird er bei allen entfernt und das Angebot gesperrt. Die bisherigen Wahlen bleiben in der Historie; vorher wird automatisch ein Planungsstand gesichert, mit dem sich die Streichung zurücknehmen lässt."));
+            card.Children.Add(Text($"Personen mit diesem Kurs: {here}{(leaving == 0 ? "" : leaving == 1 ? " und 1 bestätigter Abgänger" : $" und {leaving} bestätigte Abgänger")}. Beim Streichen wird er bei allen entfernt und das Angebot gesperrt. Die bisherigen Wahlen bleiben in der Historie; vorher wird automatisch ein Planungsstand gesichert, mit dem sich die Streichung zurücknehmen lässt."));
             var cancelReason = new TextBox { Name = "CancelReason", Watermark = "Begründung (optional), z. B. zu wenige Wahlen" };
             card.Children.Add(cancelReason);
             var cancelButtons = new WrapPanel { Orientation = Orientation.Horizontal };
-            var confirm = Primary(Button($"Kurs streichen und bei {(affected.Length == 1 ? "einer Person" : affected.Length + " Personen")} entfernen", () =>
+            var confirm = Primary(Button($"Kurs streichen und bei {Persons(affected.Length)} entfernen", () =>
             {
                 planning.SavePlanningDocument(cancelPreview.Basis with { Name = "Vor Streichung " + title + " · " + DateTime.Now.ToString("g") });
                 CoursePlanning.Confirm(planning, cancelPreview, Actor, string.IsNullOrWhiteSpace(cancelReason.Text) ? "Kurs kommt nicht zustande: " + title : cancelReason.Text!, true);
                 session = new TeacherSession(store!, cancelPreview.Catalog, Actor);
                 workspace!.Update(workspace.Active! with { Catalog = cancelPreview.Catalog });
-                var open = cancelPreview.Changes.Count(c => !c.RemovedOffers.IsEmpty && c.Validation.Status == ReviewStatus.Invalid);
+                var open = affected.Count(x => !x.Student.HasLeft() && x.Change.Validation.Status == ReviewStatus.Invalid);
                 Refresh(preserveEditor: true); ShowPlanning();
                 if (affected.Length > 0)
                 {
-                    try { CreateReselectionSheets(); }
+                    try { CreateReselectionSheets(affected.Select(x => x.Change.StudentId).ToHashSet(StringComparer.Ordinal)); }
                     catch (Exception ex) { SetStatus("Kurs gestrichen. Nachwahlbögen konnten nicht erstellt werden: " + ex.Message, FeedbackKind.Warning); return; }
                 }
-                SetStatus($"{title} gestrichen und bei {(affected.Length == 1 ? "einer Person" : affected.Length + " Personen")} entfernt. " + (open == 0 ? "Niemand braucht eine Nachwahl." : $"{(open == 1 ? "Eine Person braucht" : open + " Personen brauchen")} eine Nachwahl: unter „Kurswahlen bearbeiten“ den Filter „Nachwahl offen“ wählen, dort direkt eintragen oder Nachwahlbögen drucken."), FeedbackKind.Success);
+                SetStatus($"{title} gestrichen und bei {Persons(affected.Length)} entfernt. " + (open == 0 ? "Niemand braucht eine Nachwahl." : $"{(open == 1 ? "Eine Person braucht" : open + " Personen brauchen")} eine Nachwahl: unter „Kurswahlen bearbeiten“ den Filter „Nachwahl offen“ wählen, dort direkt eintragen oder Nachwahlbögen drucken."), FeedbackKind.Success);
             }));
             confirm.Name = "CancelConfirm"; confirm.Margin = new Thickness(0, 0, 8, 0); cancelButtons.Children.Add(confirm);
             var abort = Button("Abbrechen", () => cancelHost.Children.Clear()); abort.Name = "CancelAbort"; cancelButtons.Children.Add(abort);
@@ -286,8 +294,9 @@ public sealed partial class TeacherWindow
             foreach (var (change, student) in affected)
             {
                 var violations = ChoiceOverview.Violations(change.Validation);
-                var consequence = Text(violations.IsEmpty ? "weiterhin ohne Regelverletzung" : "Nachwahl nötig: " + string.Join(" · ", violations));
-                consequence.Foreground = violations.IsEmpty ? Green : Red;
+                var left = student.HasLeft();
+                var consequence = Text(left ? "bestätigter Abgänger, keine Nachwahl" : violations.IsEmpty ? "weiterhin ohne Regelverletzung" : "Nachwahl nötig: " + string.Join(" · ", violations));
+                consequence.Foreground = left ? Muted : violations.IsEmpty ? Green : Red;
                 card.Children.Add(CompactLine(cancelColumns, [Text(student.Student.DisplayName), Text(student.Student.ClassName), consequence]));
             }
             cancelHost.Children.Add(new Border { Background = Brush.Parse("#FFF6E5"), BorderBrush = Brush.Parse("#E0B45A"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14), Child = card });
@@ -307,6 +316,10 @@ public sealed partial class TeacherWindow
         PropertyChanged += UpdatePlanningWidth;
         panel.DetachedFromVisualTree += (_, _) => PropertyChanged -= UpdatePlanningWidth;
     }
+    /// <summary>What a changed offer means for the work: new files as long as pupils choose themselves, afterwards the advisers enter everything.</summary>
+    private string AfterOfferChange() => BuildDashboard().DeliveryPending > 0
+        ? "Die Schüler wählen noch: Verteilen Sie das neue Angebot im pädagogischen Netz an die Schülerordner."
+        : "Zu verteilen ist nichts mehr. Nachwahlen tragen Sie unter „Kurswahlen bearbeiten“ ein, Filter „Nachwahl offen“.";
     private sealed record PlanningItem(PlanningDocument Document)
     {
         public override string ToString() => (Document.IsScenario ? "Szenario · " : "Bestand · ") + Document.Name + " · " + Document.CreatedAt.LocalDateTime.ToString("g");

@@ -101,12 +101,14 @@ public static class ChoiceWorkflow
     {
         var result = new Dictionary<string, ImmutableArray<int>>();
         foreach (var subject in new[] { "D", "M", "G", "SP" }) result[subject] = [1, 2, 3, 4];
-        if (profile?.Status == ProfileStatus.Verified && profile.Prerequisites.SportExemptSemesters is { } exemptions)
-            result["SP"] = [.. Enumerable.Range(1, 4).Except(exemptions)];
+        var prior = profile?.Status == ProfileStatus.Verified ? profile.Prerequisites : null;
+        if (prior?.SportExemptSemesters is { } exemptions) result["SP"] = [.. Enumerable.Range(1, 4).Except(exemptions)];
+        // Exempt for good, but nobody has entered the semesters yet: unknown is not „in none“. The rule check asks for them.
+        else if (prior?.PermanentSportExemption == Knowledge.Yes) result["SP"] = [];
         result["GK"] = Lf(choice).Contains("W") ? [1] : [1, 2];
         result["GEO"] = Lf(choice).Contains("W") ? [3] : [3, 4];
         foreach (var subject in choice.PlannedOralSubjects)
-            if (!(subject == "SP" && profile?.Status == ProfileStatus.Verified && profile.Prerequisites.SportExemptSemesters is { Length: > 0 }))
+            if (!(subject == "SP" && prior is not null && (prior.SportExemptSemesters is { Length: > 0 } || prior.PermanentSportExemption == Knowledge.Yes)))
                 result[subject] = OralSemesters(choice, subject);
         return [.. result.Where(r => !Lf(choice).Contains(r.Key) && !r.Value.IsEmpty).Select(r => new RequiredCourse(r.Key, r.Value))];
     }

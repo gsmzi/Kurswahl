@@ -29,7 +29,7 @@ public static class StudentReview
             || m.Rule.Id == "AGVO-EXAM" && oralOpen;
         var preciseReligion = validation.Messages.Any(m => SameGap(m, "ETH", "PLAN-AREA-RELIGION") && m.Semesters.Length < 4);
         var raw = validation.Messages.Where(m => m.Rule.Severity == ReviewStatus.Invalid && !(onlyCountMissing && m.Rule.Id == "AGVO-COURSES") && !Repeated(m))
-            .Select(m => new ReviewTodo(Wording(m, catalog), TargetStep(m.Rule.Id)))
+            .Select(m => new ReviewTodo(Wording(m, catalog), TargetStep(m, choice)))
             .Concat(tasks.Where(t => !t.IsSatisfied && !(preciseReligion && t.Id == "PLAN-AREA-RELIGION")).Select(t => new ReviewTodo($"Noch zu entscheiden: {t.Title}.", 3)))
             .Concat(progress < ChoiceWorkflow.MinimumCourses ? [new ReviewTodo(MissingCourses(ChoiceWorkflow.MinimumCourses - progress), 4)] : Array.Empty<ReviewTodo>());
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -86,6 +86,14 @@ public static class StudentReview
                 return "Dir fehlen noch Kurse: Du brauchst 12 Halbjahreskurse in deinen Leistungsfächern und mindestens 30 weitere Kurse. Der Seminarkurs zählt dabei nur mit seinen zwei Halbjahren.";
             case "AGVO-EXAM":
                 return "Mit deiner aktuellen Wahl ist noch keine passende Kombination für die mündlichen Prüfungen möglich. Zusammen mit den Leistungsfächern müssen Deutsch, Mathematik und alle Aufgabenfelder abgedeckt sein.";
+            // The rule text does not name the course; pupils have to know which one to change.
+            case "OFFER-SELECTION" when !message.SubjectIds.IsEmpty:
+                return message.Explanation.StartsWith("Dieses Angebot", StringComparison.Ordinal) ? $"{subjects} wird so nicht mehr angeboten. Wähle den Kurs ab und bei Bedarf einen anderen."
+                    : $"Deine Belegung in {subjects} passt nicht mehr zum Fachangebot. Wähle den Kurs ab und dann neu.";
+            case "PREREQUISITE-NO" when !message.SubjectIds.IsEmpty:
+                return $"{subjects}: {message.Explanation}";
+            case "SUBJECT-DUPLICATE" when !message.SubjectIds.IsEmpty:
+                return $"Du hast {subjects} doppelt gewählt. Behalte nur einen der Kurse.";
             case "GSM-RELIGION-EXCLUSIVE":
                 return "Du kannst nur eines der Fächer Ethik, Evangelische Religion und Katholische Religion belegen. Entscheide dich für genau eines.";
             case "AGVO-SEMESTERS" when !message.SubjectIds.IsEmpty:
@@ -98,12 +106,15 @@ public static class StudentReview
         }
     }
 
-    public static int? TargetStep(string ruleId) => ruleId switch
+    /// <summary>The step where the pupil can put it right; null if only the advisers can.</summary>
+    public static int? TargetStep(RuleMessage message, CourseChoice choice) => message.Rule.Id switch
     {
+        // A course that cannot stay as it is: advanced courses are changed in step 1, all others in step 4.
+        "OFFER-SELECTION" or "PREREQUISITE-NO" or "SUBJECT-DUPLICATE" => choice.Selections.Any(s => s.Type == CourseType.Lf && message.SubjectIds.Contains(s.SubjectId)) ? 1 : 4,
         "AGVO-LF" or "PLAN-LF" => 1,
         "PLAN-ORAL" or "AGVO-EXAM" => 2,
         "GSM-RELIGION-EXCLUSIVE" or "AGVO-RELIGION" or "AGVO-LANGUAGE-SCIENCE" or "GSM-RELIGION-CONFESSION" or "AGVO-LANGUAGE-REVIEW" or "AGVO-REQUIRED" => 3,
-        "AGVO-COURSES" or "AGVO-SPORT-REPLACEMENT" or "AGVO-SEMESTERS" or "GSM-GK-CONTINUITY" or "PLAN-MIN-COURSES" => 4,
+        "AGVO-COURSES" or "AGVO-SPORT-REPLACEMENT" or "AGVO-SEMESTERS" or "GSM-GK-CONTINUITY" or "GSM-VKM-CONTINUITY" or "PLAN-MIN-COURSES" => 4,
         _ => null
     };
 

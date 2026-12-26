@@ -136,6 +136,31 @@ public sealed class NetworkAndLeaverTests
     }
 
     [AvaloniaFact]
+    public async Task SheetsCoverEverybodyStillOpenAfterSeveralCancellations()
+    {
+        using var s = new Setup(InDays(-1), persons: [.. Two, ("demo-003", DepartureStatus.ConfirmedDeparture)]); foreach (var id in new[] { "demo-001", "demo-002", "demo-003" }) s.Choose(id); await s.Collect();
+        async Task Cancel(string offer) { s.Call("ShowPlanning"); await s.Press("CancelOffer_" + offer); await s.Press("CancelConfirm"); }
+        string[] Sheets() => [.. Directory.GetDirectories(Path.Combine(s.Root, "Nachwahlboegen"))]; int Pages(string folder) { using var zip = System.IO.Compression.ZipFile.OpenRead(Directory.GetFiles(folder, "*.docx").Single()); using var reader = new StreamReader(zip.GetEntry("word/document.xml")!.Open()); return System.Text.RegularExpressions.Regex.Matches(reader.ReadToEnd(), "<w:sectPr").Count; } // one section per person
+        s.Call("ShowPlanning"); await s.Press("CancelOffer_CH_BF"); Assert.True(s.Shows("Personen mit diesem Kurs: 2 und 1 bestätigter Abgänger.")); Assert.True(s.Shows("bestätigter Abgänger, keine Nachwahl"));
+        await s.Press("CancelConfirm"); Assert.Contains("bei 3 Personen entfernt. 2 Personen brauchen eine Nachwahl", s.Status); Assert.Equal(2, Pages(Sheets().Single()));
+        await Cancel("BIO_LF"); Assert.Single(Sheets()); // nobody had it: no new folder, no error
+        s.Call("ShowPlanning"); await s.Press("Nachwahlbögen jetzt erstellen"); Assert.StartsWith("Nachwahlbögen für alle 2 Personen", s.Status); Assert.Equal(2, Sheets().Length);
+        Assert.DoesNotContain(s.All<Button>(), b => b.Name == "PlanningRedistribute"); await s.Press("PlanningEditReselections");
+        Assert.Equal((int)ChoiceStateFilter.ReselectionOpen, s.Named<ComboBox>("ResultsStatusFilter").SelectedIndex); Assert.Equal(2, s.Named<StackPanel>("ResultRows").Children.Count);
+    }
+
+    [AvaloniaFact]
+    public async Task ChangedOfferAsksForNewFilesOnlyWhilePupilsStillChoose()
+    {
+        using var s = new Setup(InDays(5), persons: Two); s.Choose("demo-001"); await s.Collect();
+        void Change(string offer) { s.Call("ShowPlanning"); s.Named<TabControl>("PlanningTabs").SelectedIndex = 2; s.Window.UpdateLayout(); s.Named<CheckBox>("PlanningCancel_" + offer).IsChecked = true; }
+        async Task Apply() { await s.Press("Streichung nur simulieren"); s.Named<CheckBox>("PlanningConfirm").IsChecked = true; await s.Press("Geprüfte Angebotsänderung im Lehrerbestand übernehmen"); }
+        Change("BIO_LF"); await Apply(); Assert.Contains("Verteilen Sie das neue Angebot", s.Status); Assert.Contains(s.All<Button>(), b => b.Name == "PlanningRedistribute");
+        var year = s.Get<TeacherWorkspace>("workspace"); year.Update(year.Active! with { SubmissionDeadline = InDays(-1) }); s.Choose("demo-002"); await s.Collect();
+        Change("CH_BF"); await Apply(); Assert.Contains("Zu verteilen ist nichts mehr", s.Status); Assert.DoesNotContain(s.All<Button>(), b => b.Name == "PlanningRedistribute");
+    }
+
+    [AvaloniaFact]
     public async Task DismissedConflictStaysDismissedAfterARestart()
     {
         using var s = new Setup(InDays(-1), persons: Two); s.Choose("demo-001"); s.Choose("demo-002"); await s.Collect();

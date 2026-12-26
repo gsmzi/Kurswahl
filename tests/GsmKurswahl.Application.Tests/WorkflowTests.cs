@@ -57,17 +57,36 @@ public class WorkflowTests
 
     // Bilingual pupils have two offers for Biology: they decide themselves, the advisers have nothing to clarify.
     [Fact]
-    public void SeveralVariantsOfARequiredSubjectAreAnOpenDecisionAndNoHint()
+    public async Task SeveralVariantsOfARequiredSubjectAreAnOpenDecisionAndNoHint()
     {
         var bili = TestData.Offer("BIO-BF-BILI", "BIO") with { Variant = CourseVariant.Bilingual, Requirements = [Requirement.ContinuousBilingual] };
         var catalog = TestData.WorkflowCatalog with { Offers = TestData.WorkflowCatalog.Offers.Add(bili) };
-        var session = new StudentSession(catalog, "demo-001", new MemoryStore(), new ProfileContext(ProfileStatus.Verified, PriorEducation.Unknown with { ContinuousBilingual = Knowledge.Yes }));
+        var store = new MemoryStore(); var profile = new ProfileContext(ProfileStatus.Verified, PriorEducation.Unknown with { ContinuousBilingual = Knowledge.Yes });
+        var session = new StudentSession(catalog, "demo-001", store, profile);
         foreach (var subject in new[] { "D", "M", "E" }) session.SetSelection(subject + "-LF", [1, 2, 3, 4]);
         session.NextStep(); session.SetOral("G", true); session.SetOral("BIO", true); session.NextStep();
         Assert.False(session.Tasks.Single(t => t.Id == "PLAN-VARIANT-BIO").IsSatisfied);
         Assert.DoesNotContain("BIO", session.AutomaticMessage); Assert.DoesNotContain(session.Plan, r => r.Label.Contains("Angebot klären"));
+        // Closed at this question and opened again: right back at it, not one step before.
+        await session.SaveAsync(); var again = new StudentSession(catalog, "demo-001", store, profile); await again.LoadAsync(); Assert.Equal((3, 3), (session.Step, again.Step));
         session.ChooseTaskOption("PLAN-VARIANT-BIO", "BIO-BF-BILI", true);
         Assert.Contains(session.Choice.Selections, s => s.OfferId == "BIO-BF-BILI");
+    }
+
+    [Fact]
+    public void PermanentExemptionWithoutSemestersNeitherEntersNorLocksSport()
+    {
+        StudentSession Session(PriorEducation prior)
+        {
+            var session = new StudentSession(TestData.WorkflowCatalog, "demo-001", new MemoryStore(), new ProfileContext(ProfileStatus.Verified, prior));
+            foreach (var subject in new[] { "D", "M", "E" }) session.SetSelection(subject + "-LF", [1, 2, 3, 4]);
+            session.NextStep(); session.SetOral("G", true); session.SetOral("CH", true); session.NextStep(); return session;
+        }
+        var open = Session(PriorEducation.Unknown with { PermanentSportExemption = Knowledge.Yes });
+        Assert.DoesNotContain(open.Choice.Selections, s => s.SubjectId == "SP"); Assert.DoesNotContain(open.ReviewTodos, t => t.Text.Contains("Sport")); Assert.Contains(open.ReviewClarifications, t => t.Contains("in welchen Halbjahren du vom Sport befreit bist"));
+        open.SetSelection("SP-BF", [1, 2]); Assert.Empty(open.LockedSemesters("SP-BF")); open.SetSelection("SP-BF", []); // possible, but up to the pupil and the advisers
+        Assert.Equal([1, 2], Session(PriorEducation.Unknown with { PermanentSportExemption = Knowledge.Yes, SportExemptSemesters = [3, 4] }).Choice.Selections.Single(s => s.SubjectId == "SP").Semesters.ToArray());
+        Assert.Equal([1, 2, 3, 4], Session(PriorEducation.Unknown).Choice.Selections.Single(s => s.SubjectId == "SP").Semesters.ToArray());
     }
 
     private static StudentSession Create(params string[] subjects)

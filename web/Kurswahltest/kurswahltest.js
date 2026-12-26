@@ -907,15 +907,17 @@
       const lf = ChoiceWorkflow._lf(choice);
       const map = new Map();
       for (const subject of ["D", "M", "G", "SP"]) map.set(subject, [1, 2, 3, 4]);
-      if (profile && profile.status === "verified" && Array.isArray(profile.prerequisites.sportExemptSemesters)) {
-        const ex = profile.prerequisites.sportExemptSemesters;
-        map.set("SP", [1, 2, 3, 4].filter((h) => !ex.includes(h)));
+      const prior = profile && profile.status === "verified" ? profile.prerequisites : null;
+      if (prior && Array.isArray(prior.sportExemptSemesters)) {
+        map.set("SP", [1, 2, 3, 4].filter((h) => !prior.sportExemptSemesters.includes(h)));
+      } else if (prior && prior.permanentSportExemption === "yes") {
+        map.set("SP", []); // exempt for good, semesters not entered yet: unknown is not "in none"
       }
       map.set("GK", lf.includes("W") ? [1] : [1, 2]);
       map.set("GEO", lf.includes("W") ? [3] : [3, 4]);
       for (const subject of choice.plannedOralSubjects) {
-        if (!(subject === "SP" && profile && profile.status === "verified"
-          && Array.isArray(profile.prerequisites.sportExemptSemesters) && profile.prerequisites.sportExemptSemesters.length > 0)) {
+        if (!(subject === "SP" && prior
+          && ((Array.isArray(prior.sportExemptSemesters) && prior.sportExemptSemesters.length > 0) || prior.permanentSportExemption === "yes"))) {
           map.set(subject, ChoiceWorkflow.oralSemesters(choice, subject));
         }
       }
@@ -1200,10 +1202,11 @@
     // Where a loaded choice continues (mirror of StudentSession.ResumeStep); the test version starts with the prior info.
     function resumeStep() {
       if (allowSelfServicePrerequisites || choice.selections.length === 0 || ChoiceWorkflow.lfError(choice, catalog, profile) !== null) return firstStep;
+      const open = new Set(ChoiceWorkflow.tasks(choice, catalog, profile).filter((t) => !t.isSatisfied).map((t) => t.id));
       if (ChoiceWorkflow.oralError(choice, catalog, profile) !== null
         || ChoiceWorkflow.forcedOral(choice).some((s) => !choice.plannedOralSubjects.includes(s))
-        || ChoiceWorkflow.required(choice, profile).some((r) => !choice.selections.some((s) => s.subjectId === r.subjectId && r.semesters.every((h) => s.semesters.includes(h))))) return 2;
-      if (ChoiceWorkflow.tasks(choice, catalog, profile).some((t) => !t.isSatisfied)) return 3;
+        || ChoiceWorkflow.required(choice, profile).some((r) => !open.has("PLAN-VARIANT-" + r.subjectId) && !choice.selections.some((s) => s.subjectId === r.subjectId && r.semesters.every((h) => s.semesters.includes(h))))) return 2;
+      if (open.size > 0) return 3;
       return ChoiceWorkflow.coursesForMinimum(choice, profile) < MINIMUM_COURSES ? 4 : 5;
     }
 
@@ -1872,7 +1875,7 @@
       const preciseReligion = validation.messages.some((m) => sameGap(m, "ETH", "PLAN-AREA-RELIGION") && (m.semesters || []).length < 4);
       const raw = [
         ...validation.messages.filter((m) => m.rule.severity === "invalid" && !(onlyCountMissing && m.rule.id === "AGVO-COURSES") && !repeated(m))
-          .map((m) => ({ text: StudentReview.wording(m, catalog), targetStep: StudentReview.targetStep(m.rule.id) })),
+          .map((m) => ({ text: StudentReview.wording(m, catalog), targetStep: StudentReview.targetStep(m, choice) })),
         ...tasks.filter((t) => !t.isSatisfied && !(preciseReligion && t.id === "PLAN-AREA-RELIGION")).map((t) => ({ text: `Noch zu entscheiden: ${t.title}.`, targetStep: 3 })),
         ...(progress < MINIMUM_COURSES ? [{ text: StudentReview.missingCourses(MINIMUM_COURSES - progress), targetStep: 4 }] : [])
       ];
@@ -1930,6 +1933,16 @@
           return "Dir fehlen noch Kurse: Du brauchst 12 Halbjahreskurse in deinen Leistungsfächern und mindestens 30 weitere Kurse. Der Seminarkurs zählt dabei nur mit seinen zwei Halbjahren.";
         case "AGVO-EXAM":
           return "Mit deiner aktuellen Wahl ist noch keine passende Kombination für die mündlichen Prüfungen möglich. Zusammen mit den Leistungsfächern müssen Deutsch, Mathematik und alle Aufgabenfelder abgedeckt sein.";
+        case "OFFER-SELECTION":
+          if (ids.length > 0) return message.explanation.startsWith("Dieses Angebot") ? `${subjects} wird so nicht mehr angeboten. Wähle den Kurs ab und bei Bedarf einen anderen.`
+            : `Deine Belegung in ${subjects} passt nicht mehr zum Fachangebot. Wähle den Kurs ab und dann neu.`;
+          break;
+        case "PREREQUISITE-NO":
+          if (ids.length > 0) return `${subjects}: ${message.explanation}`;
+          break;
+        case "SUBJECT-DUPLICATE":
+          if (ids.length > 0) return `Du hast ${subjects} doppelt gewählt. Behalte nur einen der Kurse.`;
+          break;
         case "GSM-RELIGION-EXCLUSIVE":
           return "Du kannst nur eines der Fächer Ethik, Evangelische Religion und Katholische Religion belegen. Entscheide dich für genau eines.";
         case "AGVO-SEMESTERS":
@@ -1944,12 +1957,14 @@
       }
       return plainText(message.explanation, catalog);
     },
-    targetStep(ruleId) {
-      switch (ruleId) {
+    targetStep(message, choice) {
+      switch (message.rule.id) {
+        case "OFFER-SELECTION": case "PREREQUISITE-NO": case "SUBJECT-DUPLICATE":
+          return choice.selections.some((s) => s.type === "lf" && (message.subjectIds || []).includes(s.subjectId)) ? 1 : 4;
         case "AGVO-LF": case "PLAN-LF": return 1;
         case "PLAN-ORAL": case "AGVO-EXAM": return 2;
         case "GSM-RELIGION-EXCLUSIVE": case "AGVO-RELIGION": case "AGVO-LANGUAGE-SCIENCE": case "GSM-RELIGION-CONFESSION": case "AGVO-LANGUAGE-REVIEW": case "AGVO-REQUIRED": return 3;
-        case "AGVO-COURSES": case "AGVO-SPORT-REPLACEMENT": case "AGVO-SEMESTERS": case "GSM-GK-CONTINUITY": case "PLAN-MIN-COURSES": return 4;
+        case "AGVO-COURSES": case "AGVO-SPORT-REPLACEMENT": case "AGVO-SEMESTERS": case "GSM-GK-CONTINUITY": case "GSM-VKM-CONTINUITY": case "PLAN-MIN-COURSES": return 4;
         default: return null;
       }
     },

@@ -114,9 +114,12 @@ public sealed class StudentSession
     private int ResumeStep()
     {
         if (AllowSelfServicePrerequisites || Choice.Selections.IsEmpty || ChoiceWorkflow.LfError(Choice, Catalog, Profile) is not null) return FirstStep;
+        var open = Tasks.Where(t => !t.IsSatisfied).Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+        // Two variants of a required subject are a question of step 3, no transition of step 2 enters one of them.
         if (ChoiceWorkflow.OralError(Choice, Catalog, Profile) is not null || ForcedOral.Any(s => !Choice.PlannedOralSubjects.Contains(s))
-            || ChoiceWorkflow.Required(Choice, Profile).Any(r => !Choice.Selections.Any(s => s.SubjectId == r.SubjectId && r.Semesters.All(s.Semesters.Contains)))) return 2;
-        if (Tasks.Any(t => !t.IsSatisfied)) return 3;
+            || ChoiceWorkflow.Required(Choice, Profile).Any(r => !open.Contains("PLAN-VARIANT-" + r.SubjectId)
+                && !Choice.Selections.Any(s => s.SubjectId == r.SubjectId && r.Semesters.All(s.Semesters.Contains)))) return 2;
+        if (open.Count > 0) return 3;
         return ChoiceWorkflow.CoursesForMinimum(Choice, Profile) < ChoiceWorkflow.MinimumCourses ? 4 : LastStep;
     }
 

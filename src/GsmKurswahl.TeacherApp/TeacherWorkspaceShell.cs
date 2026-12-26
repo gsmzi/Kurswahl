@@ -85,7 +85,7 @@ public sealed partial class TeacherWindow
             try { if (await ConfirmLeavePage()) { closeConfirmed = true; Close(); } }
             finally { closePromptOpen = false; }
         };
-        Closed += (_, _) => { collectionTimer.Stop(); store?.Dispose(); store = null; session = null; schoolLogo?.Dispose(); schoolLogo = null; };
+        Closed += (_, _) => { collectionTimer.Stop(); BackupOnClosing(); store?.Dispose(); store = null; session = null; schoolLogo?.Dispose(); schoolLogo = null; };
     }
     private void LoadWorkspace()
     {

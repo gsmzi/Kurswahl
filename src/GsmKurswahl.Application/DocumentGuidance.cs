@@ -96,13 +96,19 @@ public static class DocumentGuidance
         var baseRequiredSubjects = ChoiceWorkflow.Required(remaining with { PlannedOralSubjects = [] }, profile)
             .Select(r => r.SubjectId).ToHashSet(StringComparer.Ordinal);
         var missingRequiredSemesters = 0;
+        // Planned as oral exam subject, but its course is cancelled. Usually the planning is invalid then and the exam step
+        // below covers it. If the subject is still offered in another variant, the planning stays possible: say so here.
+        var oralWithoutCourse = new List<string>();
         foreach (var req in ChoiceWorkflow.Required(remaining, profile))
         {
             var existingSems = remaining.Selections.Where(s => s.SubjectId == req.SubjectId).SelectMany(s => s.Semesters).ToHashSet();
             var missingSems = req.Semesters.Where(h => !existingSems.Contains(h)).ToArray();
             if (missingSems.Length == 0) continue;
             if (!baseRequiredSubjects.Contains(req.SubjectId) && removedOffers.Any(o => o.SubjectId == req.SubjectId))
+            {
+                oralWithoutCourse.Add(req.SubjectId);
                 continue;
+            }
 
             missingRequiredSemesters += missingSems.Length;
             var name = SubjectName(catalog, req.SubjectId);
@@ -135,6 +141,8 @@ public static class DocumentGuidance
         {
             steps.Add(BuildExamStep(remaining, catalog, profile, validator, lf, missingLf));
         }
+        else foreach (var subject in oralWithoutCourse)
+            steps.Add(BuildOralCourseStep(subject, remaining, catalog, profile, validator));
 
         var otherCourses = remaining.Selections.Where(s => s.Type != CourseType.Lf).Sum(s => s.Semesters.Length);
         var projectedTaskSemesters = missingLf > 0 ? Math.Max(0, missingTaskSemesters - missingLf * 4) : missingTaskSemesters;
@@ -164,6 +172,10 @@ public static class DocumentGuidance
                 continue;
             steps.Add(BuildRemainingRuleStep(message, remaining, catalog, profile, validator));
         }
+
+        // Safety net: a violation without a step of its own is named in its own words, never passed over in silence.
+        if (steps.Count == 0)
+            steps.AddRange(validation.Messages.Where(m => m.Rule.Severity == ReviewStatus.Invalid).Select(m => FormatRuleMessage(m, catalog, remaining)).Distinct().Select(t => new GuidanceStep("Belegung prüfen", t)));
 
         string? summaryNote = null;
         if (steps.Count == 0)
@@ -204,6 +216,17 @@ public static class DocumentGuidance
         "PLAN-AREA-BREADTH" => ("Zweite Fremdsprache oder zweite Naturwissenschaft (HJ 1–4)", "Du brauchst zusätzlich eine zweite fortgeführte Fremdsprache oder eine zweite Naturwissenschaft über alle vier Halbjahre (falls nicht schon durch ein neues Leistungsfach abgedeckt)."),
         _ => (task.Title, "Bitte wähle ausdrücklich die normale oder bilinguale Kursvariante.")
     };
+
+    private static GuidanceStep BuildOralCourseStep(string subject, CourseChoice remaining, OfferCatalog catalog, ProfileContext profile, ChoiceValidator validator)
+    {
+        var name = SubjectName(catalog, subject);
+        var offers = catalog.Offers.Where(o => o.SubjectId == subject && o.Type == CourseType.Bf && validator.GetAvailability(o, profile, catalog).CanSelect)
+            .Select(o => FormatOfferLabelWithType(o, catalog)).Distinct(StringComparer.Ordinal).ToArray();
+        var others = AcademicRules.ExamOptions(remaining, catalog, profile).Take(6).Select(c => $"{SubjectName(catalog, c.First)} + {SubjectName(catalog, c.Second)}").ToArray();
+        return new($"Mündliches Prüfungsfach {name}",
+            $"Du hast {name} als mündliches Prüfungsfach geplant, der Kurs dazu entfällt. Entweder belegst du {name} in einem anderen Basisfach-Kurs über HJ 1–4, oder du planst ein anderes mündliches Prüfungsfach.",
+            string.Join(" ", new[] { offers.Length == 0 ? "" : $"{name} weiter möglich als: {string.Join(", ", offers)}.", others.Length == 0 ? "" : $"Andere Prüfungsfächer aus deiner Belegung: {string.Join(", ", others)}." }.Where(t => t.Length > 0)) is { Length: > 0 } options ? options : null);
+    }
 
     private static GuidanceStep BuildExamStep(CourseChoice remaining, OfferCatalog catalog, ProfileContext profile,
         ChoiceValidator validator, CourseSelection[] lf, int missingLf)

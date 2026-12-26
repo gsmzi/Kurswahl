@@ -42,6 +42,22 @@ public sealed class PlanningTests : IDisposable
         Assert.Equal(before, JsonSerializer.Serialize(store.History("demo-001"), DocumentJson.Options));
     }
     [Fact]
+    public void SheetNamesEveryCancelledCourseUntilTheReselectionIsCompleted()
+    {
+        using var store = SqliteAdministrationStore.CreateNew(Database); Seed(store); const string id = "demo-002"; var catalog = Catalog;
+        TeacherState State() => new TeacherSession(store, catalog, "demo-beratung").Overview().Single(s => s.Record.Student.ExternalStudentId == id);
+        string[] Open() => [.. CancelledCourses.Open(store.History(id), catalog, State().RequiresReselection, store.ReselectionCompletedAt(id))];
+        void Cancel(string offer) { var preview = CoursePlanning.PreviewCancellation(CoursePlanning.Capture(store, catalog, "demo-beratung", "Demo", true), [offer]); CoursePlanning.Confirm(store, preview, "demo-beratung", "", true); catalog = preview.Catalog; }
+        void Edit(params string[] add) { var last = store.History(id).Last(); new TeacherSession(store, catalog, "demo-beratung").Save(last.Snapshot with { Revision = last.Snapshot.Revision + 1, Selections = [.. last.Snapshot.Selections, .. add.Select(o => TestData.Select(catalog.Offers.Single(x => x.Id == o)))] }, last.Id, RevisionSource.TeacherEdit, "Synthetisch"); }
+        Assert.Empty(Open());
+        Cancel("BIO-LF"); Assert.Equal(["BIO-LF"], Open());
+        Cancel("M-LF"); Assert.Equal(["BIO-LF", "M-LF"], Open()); // two cancellations one after the other
+        Cancel("BIO-LF-BILI"); Assert.Equal(["BIO-LF", "M-LF"], Open()); // concerns somebody else
+        Edit("G-BF"); Assert.Equal(["BIO-LF", "M-LF"], Open()); // an interim state does not hide them
+        store.SetReselection(id, false, null, "demo: abgeschlossen"); Assert.Empty(Open());
+        Cancel("G-BF"); Assert.Equal(["G-BF"], Open()); // a later round starts anew
+    }
+    [Fact]
     public void DepartureFilterOnlyChangesPlanningNumbersAndGroupEstimate()
     {
         using var store = SqliteAdministrationStore.CreateNew(Database); Seed(store);

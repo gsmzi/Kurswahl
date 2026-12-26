@@ -84,7 +84,9 @@ public sealed partial class TeacherWindow
         AddAction("Kurslisten (PDF) …", "PrintCourseLists", () => SavePdf(CourseListsPdf(shown), "Kurslisten"),
             "Mit gewähltem Kurs: die Liste dieses Kurses (ggf. nur das gewählte Halbjahr). Ohne Kursfilter: alle Kurslisten der angezeigten Personen, je Kurs eine Seite.");
         AddAction("Nachwahlbögen (PDF) …", "PrintReselections", () => SavePdf(ReselectionsPdf(shown), "Nachwahlboegen"),
-            "Ein Nachwahlbogen je angezeigter Person mit offener Nachwahl oder Regelverletzung, alle in einer Datei.");
+            "Ein Nachwahlbogen je angezeigter Person mit offener Nachwahl, gestrichenem Kurs oder Regelverletzung, alle in einer Datei. Mit dem Filter „Nachwahl offen“ nur für die, die nachwählen müssen.");
+        AddAction("Nachwahlbögen (Word) …", "PrintReselectionsWord", () => SaveDocument(ReselectionWord.Render(ReselectionItems(shown), session!.Catalog), "Nachwahlboegen", "docx"),
+            "Dieselben Bögen als Word-Datei, wenn Sie den Text vor dem Drucken anpassen möchten.");
         top.Children.Add(PageGuide(6)); top.Children.Add(summary); top.Children.Add(filters); top.Children.Add(actions);
         var header = new ContentControl(); top.Children.Add(header);
         DockPanel.SetDock(top, Dock.Top); listPanel.Children.Add(top);
@@ -685,21 +687,12 @@ public sealed partial class TeacherWindow
 
     internal byte[] ReselectionsPdf(IReadOnlyCollection<TeacherState> states)
     {
-        var catalog = session!.Catalog;
-        var items = states.Where(s => s.Active is not null && (s.RequiresReselection || s.Validation?.Status == ReviewStatus.Invalid)).Select(s =>
-        {
-            var removed = s.Active!.Source == RevisionSource.OfferCancellation
-                ? s.Active.Changes.Where(c => c.Before.Length > 0 && c.After.Length == 0 && catalog.Offers.Any(o => o.Id == c.OfferId)).Select(c => c.OfferId).ToArray() : [];
-            var guidance = DocumentGuidance.BuildReselection(s.Record, s.Active.Snapshot, catalog, removed);
-            return new ReselectionPrintItem(s.Record, s.Active.Snapshot, removed)
-            {
-                Steps = [.. guidance.Steps.Select(x => new ReselectionStep(x.Heading, x.Text, x.Options))],
-                SummaryNote = guidance.SummaryNote,
-                Deadline = s.ReselectionDeadline is { } due ? DateOnly.FromDateTime(due.LocalDateTime) : null
-            };
-        }).ToArray();
-        if (items.Length == 0) throw new InvalidOperationException("Unter den angezeigten Personen ist keine Nachwahl offen, und keine Wahl verletzt eine Regel.");
-        return PlanningPrint.Reselections(items, catalog);
+        return PlanningPrint.Reselections(ReselectionItems(states), session!.Catalog);
+    }
+    private ReselectionPrintItem[] ReselectionItems(IReadOnlyCollection<TeacherState> states)
+    {
+        var items = states.Where(s => NeedsReselectionSheet(s) || !s.HasLeft && s.Active is not null && s.Validation?.Status == ReviewStatus.Invalid).Select(ReselectionItem).ToArray();
+        return items.Length > 0 ? items : throw new InvalidOperationException("Unter den angezeigten Personen ist keine Nachwahl offen, und keine Wahl verletzt eine Regel.");
     }
 
     /// <summary>Same page for everyone, without personal data; the folder comes from the root chosen for the distribution.</summary>
@@ -713,14 +706,16 @@ public sealed partial class TeacherWindow
             [.. PupilGuide.Glossary(session.Catalog).Select(g => (g.Term, g.Meaning))]));
     }
 
-    private async Task SavePdf(byte[] pdf, string name)
+    private Task SavePdf(byte[] pdf, string name) => SaveDocument(pdf, name, "pdf");
+    private async Task SaveDocument(byte[] content, string name, string extension)
     {
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "PDF speichern und zum Drucken öffnen", DefaultExtension = "pdf",
-            SuggestedFileName = $"{name}-Abitur-{session!.Catalog.GraduationYear}-{DateTime.Now:yyyyMMdd-HHmm}.pdf", FileTypeChoices = [new("PDF") { Patterns = ["*.pdf"] }] });
+        var kind = extension == "pdf" ? "PDF" : "Word-Datei";
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = kind + " speichern und zum Drucken öffnen", DefaultExtension = extension,
+            SuggestedFileName = $"{name}-Abitur-{session!.Catalog.GraduationYear}-{DateTime.Now:yyyyMMdd-HHmm}.{extension}", FileTypeChoices = [new(kind) { Patterns = ["*." + extension] }] });
         var path = file?.TryGetLocalPath(); if (path is null) return;
-        if (!Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Dateiendung muss .pdf sein.");
-        WriteNew(path, pdf);
-        SetStatus("PDF gespeichert: " + path + ". Im PDF-Programm drucken (Strg+P). Enthält personenbezogene Daten – nur intern verwenden.", FeedbackKind.Success);
+        if (!Path.GetExtension(path).Equals("." + extension, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException($"Dateiendung muss .{extension} sein.");
+        WriteNew(path, content);
+        SetStatus($"{kind} gespeichert: " + path + ". Dort drucken (Strg+P). Enthält personenbezogene Daten – nur intern verwenden.", FeedbackKind.Success);
         try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
         catch (Exception ex) { SetStatus((status.Text ?? "") + " Automatisches Öffnen nicht möglich: " + ex.Message, FeedbackKind.Warning); }
     }

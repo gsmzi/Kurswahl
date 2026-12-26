@@ -119,8 +119,9 @@ public static class AbroadStudents
     }
 
     /// <summary>
-    /// Carries a choice of the previous year over into the current offer: only offers that still exist with the same
-    /// subject, course type and variant, and only semesters the offer still schedules. Everything else is reported.
+    /// Carries a choice of the previous year over into the current offer: only offers that can be chosen this year (neither
+    /// cancelled nor left out in step 1) with the same subject, course type and variant, and only semesters the offer still
+    /// schedules. Everything else is reported.
     /// </summary>
     public static (CourseChoice Choice, ImmutableArray<string> Dropped) CarryOverChoice(CourseChoice previous, OfferCatalog catalog, DateTimeOffset now)
     {
@@ -129,7 +130,7 @@ public static class AbroadStudents
         foreach (var selection in previous.Selections)
         {
             var offer = catalog.Offers.SingleOrDefault(o => o.Id == selection.OfferId);
-            if (offer is null || offer.SubjectId != selection.SubjectId || offer.Type != selection.Type || offer.Variant != selection.Variant || offer.Status == OfferStatus.Cancelled)
+            if (offer is null || offer.SubjectId != selection.SubjectId || offer.Type != selection.Type || offer.Variant != selection.Variant || offer.Status is not (OfferStatus.Offered or OfferStatus.Established))
             { dropped.Add(selection.OfferId); continue; }
             var scheduled = offer.Schedule.Select(s => s.Semester).ToHashSet();
             var semesters = selection.Semesters.Where(scheduled.Contains).Order().ToImmutableArray();
@@ -173,7 +174,7 @@ public static class AbroadStudents
                 session.Save(choice, null, RevisionSource.TeacherEdit,
                     $"Kurswahl aus Abitur {match.Previous.Student.GraduationYear} übernommen (Auslandsaufenthalt); Änderungswünsche noch abfragen");
                 carried++;
-                if (dropped.Length > 0) notes.Add(match.Current.Student.DisplayName + ": nicht mehr im Angebot – " + string.Join(", ", dropped));
+                if (dropped.Length > 0) notes.Add(match.Current.Student.DisplayName + ": dieses Jahr nicht im Angebot – " + string.Join(", ", dropped));
             }
         }
         return new(updated, carried, notes.ToImmutable());
