@@ -1506,3 +1506,14 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
 - **Absturztests** nach der Änderung: 120 harte Abbrüche, 607 Speicherungen, 439 Sicherungen, 395 Rückholungen; nichts verloren, nichts beschädigt, keine Datei fehlte.
 - **`scripts/Test.ps1 -LockedMode` danach: 585 von 585 bestanden**, Update-Tests bestanden. Anschließend nur noch ein Satz im Merkblatt ergänzt und alle 585 Tests erneut ausgeführt.
 - **Nicht geprüft:** Schemaprüfung lokal (braucht PowerShell 7, läuft auf GitHub), echte ASV-Datei, Schulnetz, Richtigkeit der Rechtsregeln. Kein neues Programmpaket.
+
+## 26.12.2026 – Testpaket 2026-12-26_08-02
+
+- Nutzerauftrag: neues Testpaket. Kein Updatepaket gebaut; installiert bleibt 1.0.34.
+- **Prüflauf vorher:** `scripts/Test.ps1 -LockedMode` auf GSM03 (Windows) aus Commit `3159c0b`: Release-Build 0 Warnungen, 0 Fehler, **585 von 585 Tests bestanden** (Domain 8, Rules 121, Application 84, ImportExport 46, Storage 201, StudentApp 125), Update-Tests bestanden. Schemaprüfung lokal ausgelassen (PowerShell 7 fehlt); auf GitHub lief sie für denselben Commit erfolgreich (Windows und Linux).
+- **Testpaket:** `scripts/Publish-Testpaket.ps1` aus `3159c0b`: `GSM-Kurswahl-Testpaket-2026-12-26-080012-c838e3ca.zip` (SHA-256 `06b18e8db4aed2a1ca71bc47afa4b5395878bfb0bfcd77198b3b33062b730e11`), Programme 1.0.35+3159c0b. Auch das vorige Testpaket nennt sich 1.0.35; unterscheiden lassen sie sich am Ordnernamen.
+- Paketprüfung `scripts/Test-Testpaket.ps1` am entpackten ZIP im ersten Lauf bestanden.
+- **Zusätzlich echte Programmfenster** aus der lokalen Kopie des Pakets gestartet (minimiert): Lehrer 4 nach 1,6 s offen, 60 Wahlen von selbst eingelesen (Datenbank 0 → 60); Schülerprogramm mit Schüler 2 nach 2,6 s offen. Beide reagierten und ließen sich normal schließen.
+- Danach nach `Kurswahl-Testversion\2026-12-26_08-02` kopiert (GSM03): 488 Dateien, alle SHA-256-Prüfsummen gleich dem Bauordner, keine Schulvorgaben oder Daten.
+- Vorversion `2026-12-23_18-53` bleibt stehen. `2026-12-23_07-29` enthielt nur unveränderte Paketdateien und wurde in den Papierkorb verschoben.
+- **Nicht geprüft:** Start von einem Netzlaufwerk oder im Schulnetz, Bedienung des Testpakets von Hand.
