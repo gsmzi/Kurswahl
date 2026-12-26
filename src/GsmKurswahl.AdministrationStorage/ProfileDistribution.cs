@@ -96,18 +96,25 @@ public sealed class ProfileDistribution(IAdministrationStore store)
             var previous = sql.LatestProgramDelivery(record.Student.ExternalStudentId)?.Files.ToDictionary(f => f.Path, f => f.Sha256, StringComparer.OrdinalIgnoreCase) ?? [];
             var files = program.Files;
             // Check every target first; nothing is written if any existing file is foreign or changed.
+            var remove = new List<string>();
             foreach (var (relative, _, token) in files)
             {
                 var path = Path.Combine(target, relative);
                 if (!File.Exists(path)) continue;
                 var current = StudentFolderCleanup.Token(File.ReadAllBytes(path));
-                if (current != token && (!previous.TryGetValue(relative, out var known) || known != current))
-                    throw new InvalidDataException("Programm_abweichend");
+                if (current == token || previous.TryGetValue(relative, out var known) && known == current) continue;
+                remove.Add($"den Unterordner „{Path.Combine(StudentFolderLayout.RootFolder, StudentFolderLayout.ProgramFolder)}“"); break;
             }
             var launcher = StudentFolderLayout.Launcher(record.HomeDirectory);
             var launcherBytes = StudentFolderCleanup.LauncherBytes;
             var existingLauncher = File.Exists(launcher) ? File.ReadAllBytes(launcher) : null;
-            if (existingLauncher is not null && !existingLauncher.AsSpan().SequenceEqual(launcherBytes)) throw new InvalidDataException("Programm_abweichend");
+            if (existingLauncher is not null && !existingLauncher.AsSpan().SequenceEqual(launcherBytes))
+                remove.Add($"die Startdatei „{Path.Combine(StudentFolderLayout.RootFolder, StudentFolderLayout.LauncherFile)}“");
+            if (remove.Count > 0)
+            {
+                detail = $"Im Schülerordner liegen veränderte Programmdateien; sie werden nicht überschrieben. Löschen Sie dort {string.Join(" und ", remove)}.";
+                throw new InvalidDataException("Programm_abweichend");
+            }
             foreach (var (relative, bytes, token) in files)
             {
                 var path = Path.Combine(target, relative);
@@ -126,9 +133,9 @@ public sealed class ProfileDistribution(IAdministrationStore store)
         }
         catch (DirectoryNotFoundException) { status = "nicht_gefunden"; detail = "Bestätigtes Zielverzeichnis nicht erreichbar."; }
         catch (UnauthorizedAccessException) { status = "Zugriff_verweigert"; detail = "Keine Schreibberechtigung am Ziel."; }
-        catch (InvalidDataException ex) { status = ex.Message; detail = "Vorhandene Programmdateien weichen ab und bleiben unverändert."; }
+        catch (InvalidDataException ex) when (ex.Message == "Programm_abweichend") { status = ex.Message; } // detail says what to delete
         // A wrong source or store must not abort the delivery to all remaining pupils of a batch.
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { status = "Programmquelle_ungeeignet"; detail = ex.Message; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or InvalidDataException) { status = "Programmquelle_ungeeignet"; detail = ex.Message; }
         catch (IOException ex) when ((ex.HResult & 0xFFFF) is 0x27 or 0x70 or 0x50F) { status = "Speicher_voll"; detail = "Im Schülerordner ist kein Speicherplatz mehr frei."; }
         catch (IOException) { status = "Zugriff_verweigert"; detail = "Programmdatei gesperrt (Programm geöffnet?) oder Schreibvorgang fehlgeschlagen."; }
         // Without the program a pupil cannot choose. The failure is logged after the delivered profile, so nobody counts as

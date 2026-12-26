@@ -125,6 +125,22 @@ public sealed class AdministrationTests : IDisposable
         Assert.Equal([Path.Combine(now, "10a", "Person1.Demo"), Path.Combine(now, "10a", "eigener Name"), Path.Combine(now, "10a", "Person3.Demo2"), null], targets.Select(t => t.Path));
         Assert.Equal([false, false, true, false], targets.Select(t => t.RequiresReview)); Assert.Contains("Kein passender Schülerordner", targets[3].Detail); // same place, chosen by hand, only similar, gone
     }
+    /// <summary>Whoever does what the message says (and nothing else) gets the program delivered the next time. The choice is never touched.</summary>
+    [Theory, InlineData(true, false), InlineData(false, true), InlineData(true, true)]
+    public void AdviceAboutChangedProgramFilesHelps(bool programChanged, bool launcherChanged)
+    {
+        using var store = SqliteAdministrationStore.CreateNew(DbPath); var record = Record(); store.SaveStudent(record, null);
+        Directory.CreateDirectory(record.HomeDirectory); var program = Path.Combine(root, "publish"); Directory.CreateDirectory(program); SchoolDefaultsTests.SelfContainedStub(program); File.WriteAllText(Path.Combine(program, "GsmKurswahl.StudentApp.exe"), "neu");
+        var service = new ProfileDistribution(store); Assert.Equal("verteilt", service.DeliverProgram(record, program).Status);
+        var choice = Path.Combine(Directory.CreateDirectory(StudentFolderLayout.Data(record.HomeDirectory)).FullName, "aktuell.json"); File.WriteAllText(choice, "Wahl");
+        if (programChanged) File.WriteAllText(Path.Combine(StudentFolderLayout.Program(record.HomeDirectory), "GsmKurswahl.StudentApp.exe"), "fremd");
+        if (launcherChanged) File.WriteAllText(StudentFolderLayout.Launcher(record.HomeDirectory), "fremd");
+        var failed = service.DeliverProgram(record, program); Assert.Equal("Programm_abweichend", failed.Status);
+        var advice = System.Text.RegularExpressions.Regex.Matches(failed.Detail, "„([^“]+)“").Select(m => Path.Combine(record.HomeDirectory, m.Groups[1].Value)).ToArray();
+        Assert.Equal((programChanged ? 1 : 0) + (launcherChanged ? 1 : 0), advice.Length);
+        foreach (var path in advice) { if (Directory.Exists(path)) Directory.Delete(path, true); else { Assert.True(File.Exists(path), path); File.Delete(path); } }
+        Assert.Equal("verteilt", service.DeliverProgram(record, program).Status); Assert.Equal("Wahl", File.ReadAllText(choice));
+    }
     [Fact]
     public void PupilWithoutTheProgramIsNotSuppliedUntilALaterDistributionSucceeds()
     {

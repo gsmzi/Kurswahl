@@ -437,7 +437,7 @@ public sealed partial class TeacherWindow
         var programRow = new WrapPanel { Orientation = Orientation.Horizontal };
         program.Margin = new Thickness(0, 0, 8, 6);
         programRow.Children.Add(program); programRow.Children.Add(saveProgram);
-        programExpander.Content = Labeled("Schülerprogramm mitverteilen", programRow, "Optional. Das Programm wird nach „" + StudentFolderCleanup.ProgramFolder + "“ im persönlichen Ordner kopiert, daneben liegt die Startdatei „" + StudentFolderLayout.LauncherFile + "“. Beim abschließenden Einsammeln wird beides wieder entfernt. Die Startdatei übergibt den Datenordner; appsettings.json muss nicht angepasst werden.");
+        programExpander.Content = Labeled("Schülerprogramm mitverteilen", programRow, "Optional. Das Programm wird nach „" + Path.Combine(StudentFolderLayout.RootFolder, StudentFolderLayout.ProgramFolder) + "“ im persönlichen Ordner kopiert, daneben liegt die Startdatei „" + StudentFolderLayout.LauncherFile + "“. Beim abschließenden Einsammeln wird beides wieder entfernt. Die Startdatei übergibt den Datenordner; appsettings.json muss nicht angepasst werden.");
         panel.Children.Add(programExpander);
         panel.Children.Add(offerErrorBox);
         var backToOverview = active.Step == YearSetupStep.Complete && CurrentStudents().Any();
@@ -483,7 +483,9 @@ public sealed partial class TeacherWindow
             deadlineRow.Children.Add(new TextBlock { Name = "DashboardDeadline", Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
                 Text = workspace.Active.SubmissionDeadline is { } end ? $"Abgabetermin: {end:dd.MM.yyyy}" : "Abgabetermin: noch nicht eingetragen" });
             var change = Compact(Button(workspace.Active.SubmissionDeadline is null ? "Abgabetermin eintragen …" : "Abgabetermin ändern …", () => { ShowPage("collection"); Reveal(collectionDeadline); })); change.Name = "DashboardChangeDeadline";
-            deadlineRow.Children.Add(change); guidance.Children.Add(deadlineRow);
+            // Where the folders cannot be reached a new date would neither get to the pupils nor survive the next state from there.
+            if (summary.DeliveredOnce == 0 || pupilFoldersReachable != false) deadlineRow.Children.Add(change);
+            guidance.Children.Add(deadlineRow);
         }
         primary.Children.Add(guidance);
         var buttons = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center };

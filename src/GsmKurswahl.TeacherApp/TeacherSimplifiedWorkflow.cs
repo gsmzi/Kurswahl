@@ -329,7 +329,7 @@ public sealed partial class TeacherWindow
             if (issueReports.Count > 0)
             {
                 var failBox = new StackPanel { Spacing = 3 };
-                failBox.Children.Add(new TextBlock { Text = $"Hinweise / nicht zugestellt ({issueReports.Count}):", FontWeight = FontWeight.SemiBold, Foreground = Brush.Parse("#8C1D1D") });
+                failBox.Children.Add(new TextBlock { Text = $"Nicht vollständig beliefert ({issueReports.Count}):", FontWeight = FontWeight.SemiBold, Foreground = Brush.Parse("#8C1D1D") });
                 foreach (var r in issueReports) failBox.Children.Add(new TextBlock { Text = "• " + r, TextWrapping = TextWrapping.Wrap, Foreground = Brush.Parse("#8C1D1D") });
                 deliveryPreview.Children.Add(new Border { Background = Brush.Parse("#FCEBEB"), BorderBrush = Brush.Parse("#A32D2D"), BorderThickness = new Thickness(4, 1, 1, 1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10), Child = failBox });
             }
@@ -343,10 +343,11 @@ public sealed partial class TeacherWindow
             Refresh();
             if (count > 0)
             {
-                resultCard.Children.Add(Text("Als Nächstes: Merkblatt austeilen. Danach wählen die Schüler; ihre Wahlen werden hier automatisch eingelesen."));
+                resultCard.Children.Add(Text(issueReports.Count > 0 ? "Als Nächstes: Die Ursachen unten beheben und noch einmal verteilen. Alle anderen können schon wählen; ihre Wahlen bleiben beim Verteilen erhalten."
+                    : "Als Nächstes: Merkblatt austeilen. Danach wählen die Schüler; ihre Wahlen werden hier automatisch eingelesen."));
                 var go = Button("Weiter: Wahlen einsammeln →", () => ShowPage("collection")); go.Name = "DeliveryGoToCollection"; resultCard.Children.Add(go);
             }
-            SetStatus($"{count} von {records.Length} Schülerdateien verteilt." + (issueReports.Count > 0 ? " " + string.Join(" · ", issueReports) : ""),
+            SetStatus($"{count} von {records.Length} Schülerdateien verteilt." + (issueReports.Count > 0 ? $" {(issueReports.Count == 1 ? "1 Person ist" : $"{issueReports.Count} Personen sind")} nicht vollständig beliefert; die Gründe stehen unten." : ""),
                 issueReports.Count > 0 || count < records.Length ? FeedbackKind.Warning : FeedbackKind.Success);
             await CollectAutomatically();
         }));
@@ -485,7 +486,7 @@ public sealed partial class TeacherWindow
         if (program is null) return ($"{name}: zugestellt", true);
         var delivery = service.DeliverProgram(record, program);
         return delivery.Status == "verteilt" ? ($"{name}: zugestellt · Programm bereitgestellt", true)
-            : ($"{name}: Das Schülerprogramm ließ sich nicht kopieren, ohne es ist keine Wahl möglich. {delivery.Detail.Replace("Schülerprogramm: ", "")} Bitte beheben und noch einmal verteilen.", false);
+            : ($"{name}: Das Schülerprogramm fehlt, ohne es ist keine Wahl möglich. {delivery.Detail.Replace("Schülerprogramm: ", "")}", false);
     }
     /// <summary>
     /// Long file work with a visible progress bar in the footer. The window stays responsive but locked: navigation,

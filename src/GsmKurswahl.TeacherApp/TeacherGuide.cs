@@ -78,7 +78,7 @@ public sealed partial class TeacherWindow
     private TeacherDashboard BuildDashboard() => TeacherDashboardBuilder.Build(store!, session!, (store as SqliteAdministrationStore)?.CollectedStudentIds(), ChoiceStillOpen);
 
     private TeacherNextStep NextStep(TeacherDashboard summary) => TeacherWorkflow.Next(summary, collections.Length, InPedagogicalPackage,
-        workspace?.Active?.SubmissionDeadline, DateOnly.FromDateTime(DateTime.Today), pupilFoldersReachable == true);
+        workspace?.Active?.SubmissionDeadline, DateOnly.FromDateTime(DateTime.Today), foldersReachable: pupilFoldersReachable != false);
 
     private int CurrentGuideStep() => workspace?.Active?.Step switch
     {

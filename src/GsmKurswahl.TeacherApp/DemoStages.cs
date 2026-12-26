@@ -35,8 +35,8 @@ public static class DemoStages
         new("lehrer-1-anfang", "Lehrer 1 · Ganz am Anfang", $"Noch kein Jahrgang eingerichtet. Der Einrichtungsassistent startet. Die Schülerliste {ImportFile} (im Format des ASV-Exports) und die leeren Klassenordner unter {DistributionFolder} liegen in diesem Ordner bereit."),
         new("lehrer-2-importiert", "Lehrer 2 · Schüler importiert", $"80 Schüler sind importiert, die Dateien aber noch nicht verteilt. Als Grundverzeichnis ist {DistributionFolder} vorbelegt."),
         new("lehrer-3-ausgeteilt", "Lehrer 3 · Ausgeteilt, noch keine Wahlen", "Profile und Fachangebot liegen in allen 80 Schülerordnern. Es ist noch keine Kurswahl vorhanden."),
-        new("lehrer-4-wahlen-abgegeben", "Lehrer 4 · Wahlen liegen zum Einsammeln bereit", $"{SubmittedBeforeCollection} von 80 Schülern haben gespeichert, {UnfinishedBeforeCollection} davon sind noch nicht fertig. Im Lehrerbestand ist noch nichts angekommen. Das Lehrerprogramm liest die Wahlen beim Öffnen automatisch ein."),
-        new("lehrer-5-eingesammelt", "Lehrer 5 · Wahlen eingesammelt", "Alle 80 Wahlen sind im Lehrerbestand. Unter Kursplanung liegen zwei Ausgangsstände und das Szenario „BIO LF bilingual entfällt“."),
+        new("lehrer-4-wahlen-abgegeben", "Lehrer 4 · Wahlen liegen zum Einsammeln bereit", $"{SubmittedBeforeCollection} Wahlen liegen in den Schülerordnern, {UnfinishedBeforeCollection} davon sind noch nicht fertig. Das Lehrerprogramm liest sie beim Öffnen automatisch ein. Es zeigt danach 57 von 76, weil bestätigte Abgänger nicht mitzählen (3 davon haben gewählt)."),
+        new("lehrer-5-eingesammelt", "Lehrer 5 · Wahlen eingesammelt", "Alle 80 Wahlen sind im Lehrerbestand; gezählt werden 76, denn vier Personen sind bestätigte Abgänger. Unter Kursplanung liegen zwei Ausgangsstände und das Szenario „BIO LF bilingual entfällt“."),
         new("lehrer-6-nachwahl", "Lehrer 6 · Kurs gestrichen, Nachwahl offen", "Wie Lehrer 5, aber BIO LF bilingual ist verbindlich gestrichen. Betroffene Schüler haben neue Revisionen und, wo nötig, einen Nachwahlvermerk."),
         new("schueler-1-blanko", "Schüler 1 · Blanko", "Profil und Fachangebot sind da, es gibt noch keine Wahl."),
         new("schueler-2-angefangen", "Schüler 2 · Wahl angefangen", "Drei Leistungsfächer sind gewählt, der Rest fehlt noch."),
@@ -94,9 +94,11 @@ public static class DemoStages
         if (level == 3) return;
 
         var session = new TeacherSession(store, catalog, "demo-generator");
+        // Not among the confirmed leavers: they count nowhere, so nobody would see that they are unfinished.
+        var unfinished = students.Take(SubmittedBeforeCollection).Where(s => !s.Record.HasLeft()).TakeLast(UnfinishedBeforeCollection).Select(s => s.Choice.StudentId).ToHashSet(StringComparer.Ordinal);
         foreach (var row in level == 4 ? students.Take(SubmittedBeforeCollection) : students)
         {
-            var started = level == 4 && students.IndexOf(row) >= SubmittedBeforeCollection - UnfinishedBeforeCollection;
+            var started = level == 4 && unfinished.Contains(row.Choice.StudentId);
             var path = DemoWorkspace.WriteChoice(homes[row.Choice.StudentId], started ? Started(row.Choice) : row.Choice);
             if (level >= 5) DemoWorkspace.Collect(session, row.Choice, path);
         }

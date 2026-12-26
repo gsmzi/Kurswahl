@@ -1131,7 +1131,7 @@ public class TeacherWindowTests
             Assert.True(Named<Button>("ResultOpen_demo-002").IsVisible);
             Assert.True(Named<Button>("PrintMenu").IsVisible);
             var menu = (MenuFlyout)Named<Button>("PrintMenu").Flyout!;
-            Assert.Equal(["PrintOverview", "PrintControlSheets", "PrintCourseLists", "PrintReselections"], menu.Items.OfType<MenuItem>().Select(i => i.Name!).ToArray());
+            Assert.Equal(["PrintOverview", "PrintControlSheets", "PrintCourseLists", "PrintReselections", "PrintReselectionsWord"], menu.Items.OfType<MenuItem>().Select(i => i.Name!).ToArray());
             Assert.DoesNotContain(All<Button>(), b => b.Name == "PrintOverview");
 
             Click("Übersicht");

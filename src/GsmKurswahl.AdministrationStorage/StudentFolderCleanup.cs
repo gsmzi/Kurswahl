@@ -79,7 +79,7 @@ public static class StudentFolderCleanup
                 if (Directory.Exists(directory) && !Directory.EnumerateFileSystemEntries(directory).Any()) Directory.Delete(directory);
             return kept.Count == 0
                 ? new(id, "geräumt", $"{archivedCount} Datei(en) archiviert und entfernt; Programm entfernt.")
-                : new(id, "teilweise", "Archiviert; unverändert belassen: " + string.Join(", ", kept));
+                : new(id, "teilweise", "Archiviert; unverändert belassen: " + string.Join(", ", kept).Replace('/', Path.DirectorySeparatorChar));
         }
         catch (UnauthorizedAccessException) { return new(id, "Zugriff_verweigert", "Keine Schreibberechtigung im Wahlordner."); }
         catch (IOException ex) { return new(id, "Zugriff_verweigert", "Datei gesperrt oder nicht lesbar: " + ex.Message); }

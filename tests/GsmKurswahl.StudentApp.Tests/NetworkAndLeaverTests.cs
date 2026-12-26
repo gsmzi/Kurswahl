@@ -76,7 +76,7 @@ public sealed class NetworkAndLeaverTests
             using var s = new Setup(supplied: false, program: program, persons: Two);
             var foreign = Path.Combine(StudentFolderLayout.Program(s.Home("demo-002")), "GsmKurswahl.StudentApp.exe"); Directory.CreateDirectory(Path.GetDirectoryName(foreign)!); File.WriteAllText(foreign, "fremd");
             await s.Settle(); s.Window.JumpToWorkflowStep(2); s.Named<RadioButton>("NetworkPupil").IsChecked = true; s.Call("PrepareDelivery"); await s.Press("2 Zuordnungen bestätigen und Schülerdateien verteilen");
-            Assert.True(s.Shows("1 von 2 Schülerdateien verteilt.")); Assert.True(s.Shows("Person 002, Demo: Das Schülerprogramm ließ sich nicht kopieren")); // in the open, not behind an expander
+            Assert.True(s.Shows("1 von 2 Schülerdateien verteilt.")); Assert.True(s.Shows("Person 002, Demo: Das Schülerprogramm fehlt")); // in the open, not behind an expander
             Assert.Equal(YearSetupStep.Mapping, new TeacherWorkspace(s.Root).Active!.Step);
             // Tried again after the cause is gone, everything is there.
             File.Delete(foreign); s.Call("PrepareDelivery"); await s.Press("2 Zuordnungen bestätigen und Schülerdateien verteilen");

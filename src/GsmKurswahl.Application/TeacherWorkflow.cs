@@ -45,8 +45,12 @@ public static class TeacherWorkflow
         {
             var progress = $"{s.Choices} von {s.Students} Kurswahlen sind eingelesen" + (s.Unfinished > 0 ? $", davon {s.Unfinished} noch nicht fertig" : "")
                 + $". {s.StillChoosing} {(s.StillChoosing == 1 ? "Person hat" : "Personen haben")} noch nicht gewählt.";
+            // A state brought over during the choice: here it can only be looked at, the next one from there replaces it.
+            if (!foldersReachable && s.Collected == 0)
+                return new(4, progress + " Eingesammelt wird im pädagogischen Netz. Ändern Sie hier noch nichts: Der nächste Stand von dort ersetzt diesen.", "Stand der Wahlen ansehen", TeacherTarget.Collection,
+                    "Stand ist zurück: Transportdatei öffnen", TeacherTarget.OpenTransfer);
             if (s.Collected > 0)
-                return new(4, progress + " Diese Ordner wurden nicht geräumt; neue Wahlen werden weiter eingelesen.", "Fehlende Wahlen ansehen", TeacherTarget.Collection,
+                return new(4, progress + (foldersReachable ? " Diese Ordner wurden nicht geräumt; neue Wahlen werden weiter eingelesen." : " Diese Ordner sind im pädagogischen Netz noch offen; hier kommen von dort keine Wahlen an."), "Fehlende Wahlen ansehen", TeacherTarget.Collection,
                     inPedagogicalNetwork ? "Trotzdem zurück ins Verwaltungsnetz" : "Wahlen selbst eintragen", inPedagogicalNetwork ? TeacherTarget.BringBack : TeacherTarget.MissingChoices);
             return deadline is { } end && end < today
                 ? new(4, progress + $" Der Abgabetermin war am {end:dd.MM.yyyy}: Frist verlängern oder abschließend einsammeln.", "Kurswahlen einsammeln", TeacherTarget.Collection)
@@ -65,6 +69,9 @@ public static class TeacherWorkflow
                     ? new(4, who, "Nicht fertige Wahlen ansehen", TeacherTarget.Violations, "Trotzdem zurück ins Verwaltungsnetz", TeacherTarget.BringBack)
                     : new(4, who, "Wahlen selbst ergänzen", TeacherTarget.Violations, "Weiter zur Kursplanung", TeacherTarget.Planning);
             }
+            if (!foldersReachable)
+                return new(4, who + " Eingesammelt wird im pädagogischen Netz. Ändern Sie hier noch nichts: Der nächste Stand von dort ersetzt diesen.", "Nicht fertige Wahlen ansehen", TeacherTarget.Violations,
+                    "Stand ist zurück: Transportdatei öffnen", TeacherTarget.OpenTransfer);
             var when = deadline is not { } day ? " Es ist kein Abgabetermin eingetragen."
                 : day < today ? $" Der Abgabetermin war am {day:dd.MM.yyyy}: Frist verlängern oder abschließend einsammeln. Ordner mit nicht fertigen Wahlen bleiben dabei stehen."
                 : $" Der Abgabetermin ist am {day:dd.MM.yyyy}.";

@@ -1517,3 +1517,35 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
 - Danach nach `Kurswahl-Testversion\2026-12-26_08-02` kopiert (GSM03): 488 Dateien, alle SHA-256-Prüfsummen gleich dem Bauordner, keine Schulvorgaben oder Daten.
 - Vorversion `2026-12-23_18-53` bleibt stehen. `2026-12-23_07-29` enthielt nur unveränderte Paketdateien und wurde in den Papierkorb verschoben.
 - **Nicht geprüft:** Start von einem Netzlaufwerk oder im Schulnetz, Bedienung des Testpakets von Hand.
+
+## 26.12.2026 – Rückmeldung zu Bedienung und Ablauf: 24 Punkte behoben
+
+Anlass: Nutzerauftrag, alle berechtigten Punkte einer Rückmeldung zu beheben. Von 27 Punkten waren 24 berechtigt; drei bleiben bewusst, wie sie sind (Gründe in `OFFENE_PUNKTE.md`). Alles mit erfundenen Personen und echten Programmfenstern ohne Bildschirm nachgestellt, zuerst am unveränderten Programm, danach noch einmal.
+
+**Vorher/nachher**
+
+- **Eingaben:** Mindestens acht Wege (Importkontrolle, Kacheln, Menü, „Kurswahl im Raster bearbeiten“, Auslandskarten u. a.) verwarfen Ungespeichertes ohne Nachfrage. Jetzt fragt jeder Weg, auch das Schließen.
+- **Fehlendes Schülerprogramm:** Bei zwei Personen ließ es sich nicht kopieren, gemeldet wurde grün „80 von 80“. Jetzt „74 von 76 … 2 Personen sind nicht vollständig beliefert“ mit Grund (vier bestätigte Abgänger zählen nicht mit).
+- **Nachwahlbögen:** 128 von 200 geprüften Bögen meldeten „alle Pflichtbedingungen erfüllt“, obwohl das Regelprogramm eine Verletzung nennt. Jetzt keiner.
+- **Bestätigter Abgänger ohne Wahl:** Der Ablauf blieb bei Schritt 4 hängen, jetzt läuft er weiter. Kursliste und Kursplanung zählen gleich (vorher 10 und 9, jetzt 9 und 9).
+- **Vor dem Abgabetermin:** Übersicht (Schritt 4) und Kacheln (Schritt 5) widersprachen sich. Jetzt beide Schritt 4; nach geänderter Vorbildung beide Schritt 3 mit 79 von 80.
+- **Mehrere Streichungen:** „Nachwahlbögen jetzt erstellen“ brach ab, oder der Bogen nannte nur den letzten Kurs. Jetzt Bögen für alle 50 offenen Personen, mit beiden Kursen.
+- **Verwaltungsnetz:** 80 Warnungen je Minute, jetzt keine. Verworfene Konflikte bleiben auch nach einem Neustart verworfen.
+- **Kleineres:** Sicherung am ersten Tag 0 → 1; nach umbenanntem Grundordner 0 → 80 von 80 Ordnern gefunden; Schülerprogramm setzt bei offener Kursvariante in Schritt 3 statt 2 fort; bei dauerhafter Sportbefreiung ohne Halbjahre wird Sport nicht mehr für HJ 1–4 eingetragen; angefangene Klärungen bleiben stehen.
+
+**Fehlschläge unterwegs**
+
+- Der neue Test, der bei ungespeicherter Eingabe jeden Knopf anklickt, fand einen bisher unbekannten Fehler: Wurde die Seite neu gezeichnet, wirkten „Speichern“ und „Verwerfen“ auf die alte, unsichtbare Fassung. Behoben.
+- Die Verteilung startete nicht, solange die minütliche Prüfung lief. Sie wartet jetzt.
+- Bei veränderter Startdatei riet mein neuer Hinweis, den Ordner `Programm` zu löschen; das half nicht (2 von 3 Fällen im neuen Test fehlgeschlagen). Der Hinweis nennt jetzt, was wirklich zu löschen ist; ein Test befolgt ihn und verteilt danach erneut.
+- Zwei Nachstellungen brechen mit dem Endstand am Schluss ab, weil sie das alte Verhalten voraussetzen (Fenster schließt ohne Rückfrage, Übersicht öffnet sich trotz fehlender Lieferung). Kein Programmfehler.
+- Mehrere ältere Tests hielten das frühere Verhalten fest (Menü in der Einrichtung, 80 statt 76 gezählte Personen, zweiter Editor, Menüliste). Angepasst.
+
+**Endstand geprüft** (GSM03, Windows)
+
+- Alle Schritte aus `scripts/Test.ps1 -LockedMode` einzeln ausgeführt, unabhängige Teile gleichzeitig: Restore mit Lockdateien und Release-Build ohne Fehler, **625 von 625 Tests bestanden** (Domain 8, Rules 121, Application 89, ImportExport 46, Storage 213, StudentApp 148), Update-Tests bestanden. Der Build war inkrementell; einen vollständigen macht GitHub.
+- Ganzer Ablauf erneut durchgespielt: 76 fertige Ordner geräumt, 4 nicht fertige blieben; später 1, dann 2 von 3 bei einer gesperrten Datei, dann der letzte. Psychologie gestrichen: 4 Nachwahlen.
+- Angesehen: Rückfrage, Person, Übersicht, Stand der Wahlen, Räumen, Verwaltungsnetz, Streichung, Verteilergebnis, Schülerüberblick sowie Nachwahlbögen und Kursliste als PDF.
+- Browserversion lokal bedient: vollständige Wahl, danach Voraussetzung für Informatik zurückgenommen. Der Überblick nennt den Kurs, der Knopf führt zu Schritt 4, dort lässt er sich abwählen. Speichern und Sportbefreiung in Ordnung, keine Konsolenfehler.
+
+**Nicht geprüft:** Schemaprüfung lokal (braucht PowerShell 7, läuft auf GitHub), echte ASV-Datei, Schulnetz, Richtigkeit der Rechtsregeln. Verteilen auf ein volles Laufwerk: nur der Windows-Fehlercode geprüft, an dem das Programm es erkennt, nicht der Ablauf. Kein neues Programm- oder Testpaket; 1.0.34 und das Testpaket `2026-12-26_08-02` enthalten die Fehler noch.

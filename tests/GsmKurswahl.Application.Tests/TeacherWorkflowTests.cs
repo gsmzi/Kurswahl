@@ -49,7 +49,12 @@ public class TeacherWorkflowTests
         var open = State(choices: 10, once: 10, reviews: 3);
         Assert.Equal(TeacherTarget.Planning, Next(open).SecondTarget);
         Assert.Equal(TeacherTarget.FinalCollection, TeacherWorkflow.Next(open, 0, false, null, Today, foldersReachable: true).SecondTarget); // everything on one computer
-        // A state brought over before the deadline is only for looking.
+        // A state brought over during the choice is only for looking: some have not chosen, some are not finished, all are done early.
+        foreach (var during in new[] { State(choices: 4, once: 10, choosing: 6), State(choices: 10, once: 10, unfinished: 3) })
+        {
+            var next = Next(during, deadline: Today.AddDays(3)); Assert.Equal(4, next.Step); Assert.Equal(TeacherTarget.OpenTransfer, next.SecondTarget);
+            Assert.Contains("Eingesammelt wird im pädagogischen Netz", next.Text); Assert.NotEqual("Kurswahlen einsammeln", next.Action);
+        }
         var early = Next(open, deadline: Today.AddDays(3));
         Assert.Equal((4, TeacherTarget.Collection), Pair(early)); Assert.Equal(TeacherTarget.OpenTransfer, early.SecondTarget); Assert.Contains("Ändern Sie hier noch nichts", early.Text);
     }
@@ -59,7 +64,7 @@ public class TeacherWorkflowTests
         var all = State(choices: 10, once: 10, unfinished: 3, violations: 3);
         foreach (var next in new[] { Next(all, true, Today.AddDays(-1)), Next(all, true, Today.AddDays(5)), Next(all, true), Next(all) })
         {
-            Assert.Equal((4, TeacherTarget.Violations), Pair(next)); Assert.Equal(TeacherTarget.Collection, next.SecondTarget);
+            Assert.Equal((4, TeacherTarget.Violations), Pair(next)); Assert.True(next.SecondTarget is TeacherTarget.Collection or TeacherTarget.OpenTransfer);
             Assert.Contains("3 Personen sind mit ihrer Wahl noch nicht fertig", next.Text); Assert.DoesNotContain("Alle Kurswahlen", next.Text);
         }
         var rest = State(choices: 10, once: 10, collected: 9, unfinished: 1, violations: 1);

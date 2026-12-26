@@ -24,10 +24,10 @@ public sealed class UnsavedInputTests
     {
         public string Root { get; } = Path.Combine(Path.GetTempPath(), "gsm-unsaved-" + Guid.NewGuid());
         public TeacherWindow Window { get; }
-        public Setup()
+        public Setup(YearSetupStep step = YearSetupStep.Complete)
         {
             var catalog = TestData.WorkflowCatalog; var workspace = new TeacherWorkspace(Root); workspace.Create(catalog, "demo-beratung");
-            workspace.Update(workspace.Active! with { Step = YearSetupStep.Complete });
+            workspace.Update(workspace.Active! with { Step = step });
             using (var db = workspace.OpenActive())
             {
                 foreach (var (id, name, group, confirmed) in new[] { ("demo-001", "Demo Eins", "10a", true), ("demo-002", "Demo Zwei", "10a", false), ("demo-003", "Demo Drei", "10 Ausland", false) })
@@ -73,14 +73,18 @@ public sealed class UnsavedInputTests
     // Buttons that save or discard on purpose.
     private static readonly string[] Deliberate = ["SavePrerequisites", "AbroadSave_demo-003", "AbroadSaveAll", "ChoiceReset", "ChoiceSave", "Zuordnung speichern"];
 
+    // Once with the finished setup and once during it: menu, buttons and tiles differ.
     [AvaloniaTheory]
-    [InlineData("people")]
-    [InlineData("people-folder")]
-    [InlineData("import")]
-    [InlineData("results")]
-    public void EveryButtonAndTileKeepsTypedInputOrAsks(string page)
+    [InlineData("people", YearSetupStep.Complete)]
+    [InlineData("people-folder", YearSetupStep.Complete)]
+    [InlineData("import", YearSetupStep.Complete)]
+    [InlineData("results", YearSetupStep.Complete)]
+    [InlineData("people", YearSetupStep.Mapping)]
+    [InlineData("import", YearSetupStep.Mapping)]
+    [InlineData("results", YearSetupStep.Mapping)]
+    public void EveryButtonAndTileKeepsTypedInputOrAsks(string page, YearSetupStep step)
     {
-        using var s = new Setup(); s.Type(page); var start = s.Page; var asked = 0;
+        using var s = new Setup(step); s.Type(page); var start = s.Page; var asked = 0; var tiles = 0;
         (string Key, Func<Control?> Find)[] Targets()
         {
             string Key(Button b) => b.Name ?? b.Content?.ToString() ?? "?";
@@ -97,13 +101,15 @@ public sealed class UnsavedInputTests
             else
             {
                 var center = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), s.Window)!.Value;
-                s.Window.MouseDown(center, MouseButton.Left); s.Window.MouseUp(center, MouseButton.Left); s.Pump();
+                s.Window.MouseDown(center, MouseButton.Left); s.Window.MouseUp(center, MouseButton.Left); s.Pump(); tiles++;
+                Assert.True(s.Asked || key == "WorkflowStep1" && page == "import", $"Kachel „{key}“ fragt nicht nach."); // the tile of the visible page stays there
             }
             if (s.Asked) { asked++; s.Answer("UnsavedCancel"); Assert.True(s.Page == start, $"„{key}“ verlässt die Seite trotz „Abbrechen“."); }
             Assert.True(s.Unsaved, $"„{key}“ verwirft eine ungespeicherte Eingabe ohne Nachfrage.");
             Assert.True(s.Page == start, $"„{key}“ verlässt die Seite {start} ohne Nachfrage.");
         }
-        Assert.True(asked >= 7, $"Nur {asked} Wege haben nachgefragt."); // menu, year switch, other persons
+        Assert.True(asked >= 10, $"Nur {asked} Wege haben nachgefragt."); // menu, year switch, other persons
+        Assert.Equal(page == "results" ? 0 : 5, tiles); // the choices page has no tiles
     }
 
     [AvaloniaTheory]

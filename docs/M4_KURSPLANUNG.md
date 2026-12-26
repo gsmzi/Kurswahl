@@ -37,7 +37,7 @@ Leser prüfen die Versionen; unbekannte Versionen werden nicht migriert. Die int
 
 ## Konkurrenz und Wiederaufnahme
 
-Vor der Übernahme werden Schülerbestand, aktive Wahlrevisionen, Nachwahlvermerke und das zuletzt bestätigte Angebot mit der Vorschau verglichen. Auch Änderungen bei nicht von der Streichung betroffenen Personen erzwingen eine neue Vorschau. Der reine Abgängerfilter schließt niemanden aus der offiziellen Änderung aus.
+Vor der Übernahme werden Schülerbestand, aktive Wahlrevisionen, Nachwahlvermerke und das zuletzt bestätigte Angebot mit der Vorschau verglichen. Auch Änderungen bei nicht von der Streichung betroffenen Personen erzwingen eine neue Vorschau. Der reine Abgängerfilter schließt niemanden aus der offiziellen Änderung aus. Auch bestätigte Abgänger verlieren den Kurs, werden aber nicht zur Nachwahl aufgefordert und bekommen keinen Bogen.
 
 Nach einer bestätigten Planung ist das zuletzt bestätigte Angebot in SQLite maßgeblich. `workspace.json` wird anschließend aktualisiert. Bei einem Abbruch dazwischen wird die Kopie beim nächsten Öffnen aus SQLite wiederhergestellt. Eine doppelte Übernahme derselben Vorschau wird abgewiesen. Der Verteilungsstatus berücksichtigt den Zeitpunkt der Angebotsentscheidung und fordert eine erneute Katalogzustellung.
 

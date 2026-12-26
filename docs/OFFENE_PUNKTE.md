@@ -141,7 +141,7 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 
 - Umgesetzt nach Nutzerauftrag: Seite „Kurswahlen“ mit Filtern, Bearbeitung im Halbjahresraster (rot/gelb), Kursstreichung direkt aus den Wahlzahlen, PDF-Ausgaben. Sammeländerungen mehrerer Personen (außer Streichung) sind bewusst nicht vorgesehen.
 - „Nachwahl abschließen“ ist jetzt ohne Regelverletzung möglich (bisher nur bei „formal gültig“); gelbe Hinweise entscheidet die Beratung.
-- Offen: Die ältere Bearbeitung im Schülerbestand (Reiter „Kurswahl und Nachwahl“) besteht parallel weiter; sie kann entfallen, sobald die neue Seite erprobt ist.
+- Erledigt (26.12.2026): Die ältere Bearbeitung im Schülerbestand ist entfallen; geändert wird nur noch im Raster.
 - Offen: Kontrollbogen aus dem Lehrerprogramm ist ein eigenes Layout (nicht identisch mit dem des Schülerprogramms); Abgleich mit dem ASV-Formular steht aus.
 - Offen: Ein nach dem abschließenden Einsammeln neu hinzugekommener Schüler ohne archivierte Dateien würde weiter automatisch gelesen; das ist gewollt (Neuzugang), aber im Pilot zu prüfen.
 
@@ -276,8 +276,6 @@ Ursprüngliche Befunde:
 - Zweites Fenster des Schülerprogramms: Die Meldung verlangt „Entwurf vorher sichern“, eine solche Funktion gibt es nicht. Vorschlag: zweiten Start abfangen.
 - Wahl durch die Beratung eintragen: rund zwölf Kurse einzeln. Vorschlag: Knopf „Pflichtkurse ergänzen“.
 - Kursplanung: berechnete Gruppenzahl anzeigen, kleine Kurse hervorheben, Überschneidungen (479 Zeilen mit Kennungen wie `BIO-BF`) lesbar machen.
-- Ältere Kurswahl-Bearbeitung im Schülerbestand entfernen; sie speichert Regelverletzungen ohne Rückfrage.
-- Verworfene Konflikte erscheinen nach jedem Neustart wieder, obwohl die Hilfe das Gegenteil sagt.
 
 **Kleinigkeiten**
 
@@ -286,4 +284,18 @@ Ursprüngliche Befunde:
 - Bei 1366 × 768 zeigt „Kurswahlen bearbeiten“ nur vier Personen.
 - Neuer Jahrgang: Angebot des Vorjahrs übernehmen, Vorgabe nicht fest auf 2029.
 - Startsperre: anzeigen, wer das Programm geöffnet hat.
-- „Angebot ändern“ rät auch nach dem Räumen zum erneuten Verteilen.
+
+## Rückmeldung zu Bedienung und Ablauf (26.12.2026) – 24 Punkte behoben, drei bewusst unverändert
+
+Die Rückmeldung nannte 27 Punkte. Alle wurden am Programm geprüft, fast alle mit erfundenen Personen nachgestellt. Nutzerauftrag 26.12.2026: alle berechtigten beheben. Beschreibung in `LEHRERVERWALTUNG.md`, Ergebnisse in `TESTPROTOKOLL.md`.
+
+**Bewusst unverändert**
+
+- **Profil „Italienisch“ ergänzt nicht automatisch „I“ bei den Sprachen.** Das Profil allein bestätigt keine fortgeführte Fremdsprache; beides wird getrennt erfasst.
+- **Nachwahlbögen auch bei weiterhin gültiger Wahl.** Die Person erfährt so, dass ihr Kurs entfällt, und kann freiwillig neu wählen.
+- **Programmordner aus `schulvorgaben.json` geht dem Paketordner vor.** Die eingecheckte Vorgabe ist relativ (`..\StudentApp`) und passt in beiden Netzen. Nur ein von Hand eingetragener fester Pfad kann im anderen Netz fehlen; dann wird nichts verteilt und der Pfad genannt.
+
+**Offen**
+
+- Programmpaket: 1.0.34 und das Testpaket `2026-12-26_08-02` enthalten die Fehler noch.
+- Schulnetz: Verteilen bei vollem Laufwerk ist nicht erprobt. `M:` ohne Verbindung ist nur mit einem nicht erreichbaren Ordner nachgebildet.

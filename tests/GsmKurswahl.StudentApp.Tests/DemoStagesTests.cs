@@ -83,7 +83,9 @@ public sealed class DemoStagesTests
             using var store = workspace.OpenActive();
             var states = new TeacherSession(store, workspace.Active!.Catalog, "demo-test").Overview();
             Assert.Equal(DemoStages.SubmittedBeforeCollection, states.Count(s => s.Active is not null));
-            Assert.Equal(DemoStages.UnfinishedBeforeCollection, states.Count(ChoiceOverview.IsUnfinishedByPupil));
+            // The numbers named in the description of the stage are the ones the program shows.
+            var figures = TeacherDashboardBuilder.Build(store, new TeacherSession(store, workspace.Active!.Catalog, "demo-test")); Assert.Equal((57, 76, DemoStages.UnfinishedBeforeCollection), (figures.Choices, figures.Students, figures.Unfinished));
+            Assert.Contains("57 von 76", DemoStages.Find("lehrer-4-wahlen-abgegeben").Description);
             Assert.DoesNotContain(states, s => s.Validation?.Messages.Any(m => m.Rule.Id == "AGVO-SPORT") == true);
         }
         finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); if (Directory.Exists(root)) Directory.Delete(root, true); }
