@@ -78,10 +78,12 @@ public sealed partial class TeacherWindow
         if (records.Length == 0) return;
         var lines = records.Select(ReviewLine).ToArray();
         var open = lines.Count(l => l.Gaps.Except(["Wahlordner"]).Any());
-        abroadExpander.Header = $"Auslandsschüler: Klasse-10-Angaben nachtragen ({records.Length})";
+        var staying = records.Where(r => !r.HasLeft()).ToArray(); var leavers = records.Length - staying.Length;
+        abroadExpander.Header = $"Auslandsschüler: Klasse-10-Angaben nachtragen ({staying.Length})";
         if (!abroadExpandedOnce && open > 0) { abroadExpander.IsExpanded = true; abroadExpandedOnce = true; }
-        var withoutChoice = records.Count(r => store!.History(r.Student.ExternalStudentId).Length == 0);
-        abroadSummary.Text = $"{records.Length} Auslandsschüler · {open} mit unbekannten Klasse-10-Angaben · {withoutChoice} ohne erfasste Kurswahl";
+        var withoutChoice = staying.Count(r => store!.History(r.Student.ExternalStudentId).Length == 0);
+        abroadSummary.Text = $"{staying.Length} Auslandsschüler · {open} mit unbekannten Klasse-10-Angaben · {withoutChoice} ohne erfasste Kurswahl"
+            + (leavers == 0 ? "" : $" · nicht mitgezählt: {(leavers == 1 ? "1 bestätigter Abgänger" : $"{leavers} bestätigte Abgänger")}");
         abroadSummary.Foreground = open > 0 ? GapInk : SuccessInk;
         RenderPriorYearOffer();
         foreach (var record in records) abroadRows.Children.Add(AbroadCard(record, pending.GetValueOrDefault(record.Student.ExternalStudentId)));

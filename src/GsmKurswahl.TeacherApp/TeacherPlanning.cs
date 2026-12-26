@@ -425,10 +425,10 @@ public sealed partial class TeacherWindow
         }
         panel.Children.Add(matrix);
         var combinations = new StackPanel { Spacing = 2 };
-        foreach (var c in analysis.Combinations) combinations.Children.Add(Text($"{c.Combination}: {c.Relevant}"));
+        foreach (var c in analysis.Combinations.Where(c => c.Relevant > 0)) combinations.Children.Add(Text($"{c.Combination}: {c.Relevant}"));
         panel.Children.Add(new Expander { Header = "LF-Kombinationen", Content = combinations });
         var overlaps = new StackPanel { Spacing = 2 };
-        foreach (var group in analysis.Overlaps.GroupBy(o => (o.FirstOffer, o.SecondOffer)))
+        foreach (var group in analysis.Overlaps.Where(o => o.Relevant > 0).GroupBy(o => (o.FirstOffer, o.SecondOffer)))
         {
             int?[] counts = [.. Enumerable.Range(1, 4).Select(h => (int?)(group.SingleOrDefault(o => o.Semester == h)?.Relevant ?? 0))];
             overlaps.Children.Add(Text($"{group.Key.FirstOffer} × {group.Key.SecondOffer}: {PlanningDisplay.PeriodCounts(counts)}"));

@@ -542,7 +542,7 @@ public sealed partial class TeacherWindow
         var activeSession = session; var activeStore = store;
         try
         {
-            var pending = ImmutableArray.CreateBuilder<CollectionPreview>(); var messages = new List<string>(); var count = 0;
+            var pending = ImmutableArray.CreateBuilder<CollectionPreview>(); var messages = new List<string>(); var count = 0; var fromLeavers = 0;
             var cleared = (activeStore as SqliteAdministrationStore)?.CollectedStudentIds() ?? new HashSet<string>();
             var records = activeStore.Students().Where(r => r.MappingConfirmed && r.Student.GraduationYear == activeSession.Catalog.GraduationYear).ToArray();
             var unreachable = records.Length == 0 ? [] : await Task.Run(() => Unreachable(records));
@@ -567,13 +567,13 @@ public sealed partial class TeacherWindow
                     var loaded = await Task.Run(async () => final && !Directory.Exists(data) ? null : await new JsonChoiceStore(path, data).LoadAsync());
                     if (session != activeSession || store != activeStore) return;
                     if (loaded is null) continue;
-                    if (loaded.FromBackup) messages.Add(record.Student.DisplayName + ": Die Wahldatei fehlt, nur ihre Sicherung ist da. Bitte die Person das Schülerprogramm noch einmal öffnen und speichern lassen.");
+                    if (loaded.FromBackup && !record.HasLeft()) messages.Add(record.Student.DisplayName + ": Die Wahldatei fehlt, nur ihre Sicherung ist da. Bitte die Person das Schülerprogramm noch einmal öffnen und speichern lassen.");
                     var preview = activeSession.Preview(loaded.Choice, record.Student.ExternalStudentId, new(path, loaded.ContentToken, "m3-choice-v1", DateTimeOffset.UtcNow, record.WindowsUsername));
                     if (preview.Duplicate) continue;
                     if (final && preview.Conflict.Length == 0)
                         preview = preview with { Conflict = "Geänderte Wahl nach dem abschließenden Einsammeln. Nur nach bewusster Entscheidung übernehmen." };
                     if (preview.Conflict.Length > 0) { pending.Add(preview); continue; }
-                    activeSession.Confirm(preview, true, false, "Automatische Sammlung aus bestätigtem Schülerordner"); count++;
+                    activeSession.Confirm(preview, true, false, "Automatische Sammlung aus bestätigtem Schülerordner"); count++; if (record.HasLeft()) fromLeavers++;
                 }
                 catch (ObjectDisposedException) when (store != activeStore) { return; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException)
@@ -584,8 +584,11 @@ public sealed partial class TeacherWindow
             // The banner also shows the answer to what the advisers have just done. It is replaced only by something new,
             // not every minute by the same hint; the page itself always shows all of them.
             var hints = string.Join("\n", messages.Concat(collections.Select(c => c.Choice.StudentId + c.Origin.ContentHash)));
+            // Choices of confirmed leavers are read and kept, but the progress does not count them. Named, so the numbers match.
+            var leaver = fromLeavers == 1 ? "einem bestätigten Abgänger" : "bestätigten Abgängern";
+            var news = (count == 1 ? "1 neue Wahl" : $"{count} neue Wahlen") + (fromLeavers == 0 ? "" : fromLeavers == count ? $" von {leaver}" : $", davon {fromLeavers} von {leaver}");
             if (count > 0 || hints.Length > 0 && hints != lastCollectionHints)
-                SetStatus($"Automatische Sammlung: {(count == 1 ? "1 neue Wahl" : $"{count} neue Wahlen")}" + (hints.Length == 0 ? "." : $"; {(collections.Length + messages.Count == 1 ? "1 Hinweis" : $"{collections.Length + messages.Count} Hinweise")} unter Kurswahlen einsammeln."),
+                SetStatus($"Automatische Sammlung: {news}" + (hints.Length == 0 ? "." : $"; {(collections.Length + messages.Count == 1 ? "1 Hinweis" : $"{collections.Length + messages.Count} Hinweise")} unter Kurswahlen einsammeln."),
                     hints.Length > 0 ? FeedbackKind.Warning : FeedbackKind.Success);
             else if (InPedagogicalPackage && pupilFoldersReachable == false && wasReachable != false)
                 SetStatus("Das Laufwerk mit den Schülerordnern ist gerade nicht erreichbar. Neue Wahlen werden eingelesen, sobald es wieder da ist.", FeedbackKind.Warning);

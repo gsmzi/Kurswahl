@@ -246,7 +246,7 @@ Eine Klärung gilt genau für den gespeicherten Stand. Ändern sich Wahl oder Vo
 
 ## Bestätigte Abgänger (26.12.2026)
 
-Wer den Status „Bestätigt“ hat, zählt nirgends mehr mit: keine Schülerdateien, keine Erinnerung an eine fehlende Wahl, keine Nachwahl und kein Bogen, keine Kursliste, keine Zahl auf der Übersicht. Die Übersicht nennt die Anzahl daneben („dazu 1 bestätigter Abgänger“), Kurslisten vermerken, wie viele nicht aufgeführt sind. Beim abschließenden Einsammeln wird der Ordner mitgeräumt; ist er mit dem Konto schon gelöscht, stört das nicht.
+Wer den Status „Bestätigt“ hat, zählt nirgends mehr mit: keine Schülerdateien, keine Erinnerung an eine fehlende Wahl, keine Nachwahl und kein Bogen, keine Kursliste, keine Zahl auf der Übersicht. Die Übersicht nennt die Anzahl daneben („dazu 1 bestätigter Abgänger“), Kurslisten vermerken, wie viele nicht aufgeführt sind. Hat jemand davon noch gewählt, wird die Wahl eingelesen und aufbewahrt; die Meldung nennt das („60 neue Wahlen, davon 3 von bestätigten Abgängern“). Beim abschließenden Einsammeln wird der Ordner mitgeräumt; ist er mit dem Konto schon gelöscht, stört das nicht.
 
 Gespeichert bleibt alles. Die Person steht weiter in **Kurswahlen bearbeiten**; wird der Status zurückgenommen, zählt sie wieder, auch eine offene Nachwahl ist dann wieder da. Eine Kursstreichung gilt auch für Abgänger, nur ohne Aufforderung zur Nachwahl. Voraussichtliche Abgänger zählen überall normal; nur die Kursplanung kann sie ausblenden.
 

@@ -102,6 +102,48 @@ public sealed class NetworkAndLeaverTests
         s.Call("ShowResults"); Assert.True(s.Shows("nicht mitgezählt: 1 bestätigter Abgänger")); Assert.Contains(s.All<Button>(), b => b.Name == "ResultOpen_demo-003"); // still there to take the mark back
     }
 
+    /// <summary>
+    /// The same stock once with and once without confirmed leavers (one finished, one unfinished, one without a choice and abroad).
+    /// No page may show another number, except where it names them.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task ConfirmedLeaversChangeNoFigureOnAnyPage()
+    {
+        async Task<string[]> Figures(bool withLeavers)
+        {
+            (string Id, DepartureStatus Status)[] persons = [("demo-001", DepartureStatus.Active), ("demo-002", DepartureStatus.Active), ("demo-003", DepartureStatus.Active)];
+            if (withLeavers) persons = [.. persons, ("demo-007", DepartureStatus.ConfirmedDeparture), ("demo-008", DepartureStatus.ConfirmedDeparture), ("demo-009", DepartureStatus.ConfirmedDeparture)];
+            using var s = new Setup(InDays(-1), persons: persons);
+            foreach (var id in new[] { "demo-003", "demo-009" })
+                if (s.Store.Students().SingleOrDefault(r => r.Student.ExternalStudentId == id) is { } r)
+                    s.Store.SaveStudent(r with { Student = r.Student with { ClassName = "10 Ausland" }, Version = r.Version + 1 }, r.Version);
+            s.Choose("demo-001"); if (withLeavers) { s.Choose("demo-007"); File.WriteAllBytes(s.ChoiceFile("demo-008"), JsonDocuments.WriteChoice(Finished with { StudentId = "demo-008", Selections = [Finished.Selections[0]], PlannedOralSubjects = [] })); }
+            await s.Collect(); var found = new List<string>();
+            void Look(string page)
+            {
+                s.Window.UpdateLayout();
+                foreach (var text in s.All<Control>().Select(c => c switch { TextBlock t => t.Text, Button { Content: string b } => b, Expander { Header: string h } => h, _ => null }).OfType<string>().Where(t => !t.StartsWith("Automatisch"))) // what was read, not the progress; see the next test
+                    foreach (var part in System.Text.RegularExpressions.Regex.Split(text, @" · |; |, davon |(?<=[.:]) |\n"))
+                        if (part.Any(char.IsAsciiDigit) && !part.Contains("Abgänger") && !persons.Any(p => part.Contains("Person " + p.Id[^3..])) && !part.Contains(s.Root) && !System.Text.RegularExpressions.Regex.IsMatch(part, @"\d\d:\d\d|^10|planungsrelevant aus"))
+                            found.Add(page + ": " + part);
+            }
+            foreach (var page in new[] { "start", "profiles", "collection" }) { s.Call("ShowPage", page); Look(page); }
+            foreach (var page in new[] { "Wahl organisieren", "Kursplanung", "ASV-Abgleich" }) { await s.Press(page); Look(page); }
+            s.Call("ShowPage", "import"); found.Add(s.Named<TextBlock>("AbroadSummary").Text!.Split(" · nicht")[0]); found.Add((string)s.Named<Expander>("AbroadExpander").Header!);
+            s.Call("ShowResults"); found.Add(s.All<TextBlock>().Select(t => t.Text ?? "").Single(t => t.Contains("Personen angezeigt · ")).Split(" · nicht")[0].Split("angezeigt")[1].Split(". Name")[0]);
+            return [.. found.Order(StringComparer.Ordinal)];
+        }
+        var without = await Figures(false); Assert.True(without.Length > 20); Assert.Contains("1 Auslandsschüler · 1 mit unbekannten Klasse-10-Angaben · 1 ohne erfasste Kurswahl", without);
+        Assert.Equal(without, await Figures(true));
+    }
+    [AvaloniaFact]
+    public async Task ReadChoicesOfConfirmedLeaversAreNamedSoTheNumbersMatch()
+    {
+        using var s = new Setup(InDays(-1), persons: [("demo-001", DepartureStatus.Active), ("demo-002", DepartureStatus.ConfirmedDeparture)]);
+        s.Choose("demo-001"); s.Choose("demo-002"); await s.Collect();
+        Assert.StartsWith("Automatische Sammlung: 2 neue Wahlen, davon 1 von einem bestätigten Abgänger.", s.Status);
+        s.Choose("demo-002", 2, "G", "CH"); await s.Collect(); Assert.StartsWith("Automatische Sammlung: 1 neue Wahl von einem bestätigten Abgänger.", s.Status);
+    }
     [AvaloniaFact]
     public async Task BeforeTheDeadlineTilesAndNextStepAgreeAndChangedFilesAreDistributedAgain()
     {

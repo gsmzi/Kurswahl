@@ -1538,12 +1538,13 @@ Anlass: Nutzerauftrag, alle berechtigten Punkte einer Rückmeldung zu beheben. V
 - Der neue Test, der bei ungespeicherter Eingabe jeden Knopf anklickt, fand einen bisher unbekannten Fehler: Wurde die Seite neu gezeichnet, wirkten „Speichern“ und „Verwerfen“ auf die alte, unsichtbare Fassung. Behoben.
 - Die Verteilung startete nicht, solange die minütliche Prüfung lief. Sie wartet jetzt.
 - Bei veränderter Startdatei riet mein neuer Hinweis, den Ordner `Programm` zu löschen; das half nicht (2 von 3 Fällen im neuen Test fehlgeschlagen). Der Hinweis nennt jetzt, was wirklich zu löschen ist; ein Test befolgt ihn und verteilt danach erneut.
+- Gegenprobe zu „bestätigte Abgänger zählen nirgends mehr mit“: fünf Teststände je einmal mit und ohne die vier Abgänger auf allen Seiten verglichen. Drei Stellen zählten noch mit: die Zeile über den Auslandskarten, die Meldung „60 neue Wahlen“ neben „57 von 76“ und Zeilen mit „0“ in der Kursplanung. Behoben; der Vergleich ist jetzt ein Test.
 - Zwei Nachstellungen brechen mit dem Endstand am Schluss ab, weil sie das alte Verhalten voraussetzen (Fenster schließt ohne Rückfrage, Übersicht öffnet sich trotz fehlender Lieferung). Kein Programmfehler.
 - Mehrere ältere Tests hielten das frühere Verhalten fest (Menü in der Einrichtung, 80 statt 76 gezählte Personen, zweiter Editor, Menüliste). Angepasst.
 
 **Endstand geprüft** (GSM03, Windows)
 
-- Alle Schritte aus `scripts/Test.ps1 -LockedMode` einzeln ausgeführt, unabhängige Teile gleichzeitig: Restore mit Lockdateien und Release-Build ohne Fehler, **625 von 625 Tests bestanden** (Domain 8, Rules 121, Application 89, ImportExport 46, Storage 213, StudentApp 148), Update-Tests bestanden. Der Build war inkrementell; einen vollständigen macht GitHub.
+- Alle Schritte aus `scripts/Test.ps1 -LockedMode` einzeln ausgeführt, unabhängige Teile gleichzeitig: Restore mit Lockdateien und Release-Build ohne Fehler, **627 von 627 Tests bestanden** (Domain 8, Rules 121, Application 89, ImportExport 46, Storage 213, StudentApp 150), Update-Tests bestanden. Der Build war inkrementell; einen vollständigen macht GitHub.
 - Ganzer Ablauf erneut durchgespielt: 76 fertige Ordner geräumt, 4 nicht fertige blieben; später 1, dann 2 von 3 bei einer gesperrten Datei, dann der letzte. Psychologie gestrichen: 4 Nachwahlen.
 - Angesehen: Rückfrage, Person, Übersicht, Stand der Wahlen, Räumen, Verwaltungsnetz, Streichung, Verteilergebnis, Schülerüberblick sowie Nachwahlbögen und Kursliste als PDF.
 - Browserversion lokal bedient: vollständige Wahl, danach Voraussetzung für Informatik zurückgenommen. Der Überblick nennt den Kurs, der Knopf führt zu Schritt 4, dort lässt er sich abwählen. Speichern und Sportbefreiung in Ordnung, keine Konsolenfehler.
