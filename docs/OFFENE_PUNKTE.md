@@ -248,3 +248,32 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 - Umgesetzt (Nutzerauftrag 23.12.2026): tägliche automatische Sicherung des Lehrerbestands und Zurückholen im Programm, auch bei beschädigter oder fehlender `verwaltung.db`.
 - Offen (Schule): Gelöschte Personen bleiben in den täglichen Sicherungen, danach in einer je Monat, bis der Jahrgang endgültig gelöscht wird. Reicht das für das Löschkonzept, oder sollen Sicherungen beim Löschen einer Person ebenfalls bereinigt werden?
 - Offen (Schule): Wird `\\vrwapp01\GSM-Kurswahl\daten` von der Serversicherung erfasst? Die automatischen Sicherungen liegen im selben Ordner und helfen nicht, wenn das Laufwerk ausfällt.
+
+## Durchsicht des ganzen Programms (26.12.2026) – Vorschläge, noch nicht umgesetzt
+
+Alle Punkte unter „Fehler“ wurden mit erfundenen Personen nachgespielt, siehe `TESTPROTOKOLL.md`.
+
+**Fehler**
+
+- **Speichern in 1.0.34 zu empfindlich:** Hält ein anderes Programm die Datei gerade offen (Virenscanner, Einsammeln), lehnt der neue Dateiaustausch das Speichern nach rund 0,6 s ab. 1.0.33 speicherte dann sofort. Es geht nichts verloren. Erprobte Abhilfe: zuerst umbenennen; nur bei Ablehnung `File.Replace` als Rückfall (`AdministrationFile`, `AtomicFileCommitter`). Den Test `TargetIsThereAtEveryMomentOfAReplacement` entsprechend anpassen.
+- **Sportbefreiung fehlt nach dem ASV-Import bei allen:** Das Format liefert sie nicht. Folge: LF Sport ist für niemanden wählbar, und jede Wahl bleibt „fachlich zu klären“. Die Importkontrolle meldet trotzdem „bei allen angegeben“. Vorschlag: Sport in Importkontrolle und Übersicht aufnehmen, dazu ein Sammelbefehl „keine Sportbefreiung bei allen ohne Angabe“ und Ausnahmen einzeln. Teststände mit einer Liste wie aus ASV aufbauen; bisher steht dort „keine“ und verdeckt den Fehler.
+- **Angefangene Wahlen gelten als vorhanden:** Hat jede Person etwas gespeichert, meldet die Übersicht „Alle Kurswahlen sind da“ und schlägt das Räumen vor. Dabei verlieren auch Personen mit unvollständiger Wahl ihren Ordner. Vorschlag: unvollständige Wahlen nennen und ihre Ordner stehen lassen, außer man schließt sie ausdrücklich ein. Im Schülerprogramm soll das grüne Schild erst bei vollständiger Wahl „wird eingesammelt“ sagen.
+- **Jede Regelverletzung zählt als Nachwahl:** Mitten in der Wahl erscheinen angefangene Wahlen als offene Nachwahlen. Nach dem Einsammeln überspringt die Übersicht Schritt 6 und schlägt Nachwahlbögen vor, auch ohne Kursstreichung.
+
+**Arbeitserleichterung und Verständlichkeit**
+
+- Fehlermeldungen des Betriebssystems erscheinen englisch („Access to the path is denied“). Vorschlag: verständlicher deutscher Text; das Schülerprogramm versucht das Speichern von selbst erneut.
+- Zweites Fenster des Schülerprogramms: Die Meldung verlangt „Entwurf vorher sichern“, eine solche Funktion gibt es nicht. Vorschlag: zweiten Start abfangen.
+- Wahl durch die Beratung eintragen: rund zwölf Kurse einzeln. Vorschlag: Knopf „Pflichtkurse ergänzen“.
+- Kursplanung: berechnete Gruppenzahl anzeigen, kleine Kurse hervorheben, Überschneidungen (479 Zeilen mit Kennungen wie `BIO-BF`) lesbar machen.
+- Ältere Kurswahl-Bearbeitung im Schülerbestand entfernen; sie speichert Regelverletzungen ohne Rückfrage.
+- Verworfene Konflikte erscheinen nach jedem Neustart wieder, obwohl die Hilfe das Gegenteil sagt.
+
+**Kleinigkeiten**
+
+- Laufzeit im Programmpaket von .NET 10.0.14 auf 10.0.16 anheben (zwei Sicherheitsupdates seit November). NuGet-Pakete ohne bekannte Lücken.
+- Ordner mit umschriebenen Umlauten („Mueller.Joerg“) werden nicht vorgeschlagen. Offen (Schule): Wie heißen die Ordner im pädagogischen Netz?
+- „Datensätze kontrollieren“ springt auf kleinen Bildschirmen nicht weit genug; bei 1366 × 768 zeigt „Kurswahlen bearbeiten“ nur vier Personen.
+- Neuer Jahrgang: Angebot des Vorjahrs übernehmen, Vorgabe nicht fest auf 2029.
+- Startsperre: anzeigen, wer das Programm geöffnet hat.
+- „Angebot ändern“ rät auch nach dem Räumen zum erneuten Verteilen.

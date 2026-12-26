@@ -1473,3 +1473,13 @@ Der erste Locked-Restore scheiterte am Zugriff auf die lokale NuGet-Konfiguratio
 - Paketprüfung `scripts/Test-Testpaket.ps1` am entpackten ZIP im ersten Lauf bestanden, danach nach `Kurswahl-Testversion\2026-12-23_18-53` kopiert (GSM03, Profil `zi`): 488 Dateien, alle SHA-256-Prüfsummen gleich dem Bauordner, keine Schulvorgaben oder Daten.
 - Vorversion `2026-12-23_07-29` bleibt stehen. `2026-12-23_07-10` enthielt nur Paketdateien und wurde in den Papierkorb verschoben.
 - **Nicht geprüft:** Installation auf `vrwapp01`, tägliche Sicherung im Schulnetz, Bedienung des Testpakets von Hand.
+
+## 26.12.2026 – Durchsicht des ganzen Programms, GitHub-Läufe zu 1.0.34 fehlgeschlagen
+
+- Anlass: Nutzerauftrag, das ganze Programm durchzugehen und Verbesserungen vorzuschlagen. Kein Programmcode geändert. Vorschläge stehen in `OFFENE_PUNKTE.md`.
+- **GitHub:** Der erste Lauf zu `1345b5e` war grün. Die drei folgenden mit demselben Programmcode (`16de2fd`, Marke `v1.0.34`, `c103398`) sind unter Windows **fehlgeschlagen**, unter Linux bestanden. Es scheitert jeweils nur `TargetIsThereAtEveryMomentOfAReplacement` (2 Fälle, „Access to the path is denied“). Der Eintrag zu 1.0.34 oben nennt nur den ersten Lauf.
+- **Ursache nachgestellt**, lokal und über einen Netzwerkpfad auf den eigenen Rechner: Ist die Zieldatei mit Freigabe zum Löschen offen, speichert das Verfahren aus 1.0.33 nach 1–4 ms. Das Verfahren aus 1.0.34 braucht bei 200 ms Sperre rund 0,3 s und scheitert bei 3 s Sperre nach rund 0,64 s. Kein Datenverlust. Ein kombiniertes Verfahren bestand alle diese Fälle wie 1.0.33.
+- **Nachgespielt mit nachgebauter ASV-Liste (80 erfundene Personen)** über Importseite, Verteilseite, Schülerprogramm und Einsammeln: Importkontrolle „bei allen angegeben“; LF Sport für niemanden wählbar; 80 von 80 Wahlen „fachlich zu klären“, 0 formal gültig.
+- **Weitere bestätigte Fälle:** 80 Wahlen mit nur einem Fach → Übersicht „Alle Kurswahlen sind da“, nach dem Räumen kein Ordner mehr vorhanden; eine Wahl mit fehlendem Pflichtfach → „Schritt 7: Eine Person muss nachwählen“; verworfener Konflikt nach Neustart wieder offen; Schülerprogramm speichert nach einem Fehler nicht von selbst erneut.
+- **Ohne Befund:** Tempo mit 40 Zwischenständen je Person (12 MB Datenbank, 0,3–0,7 s je Aktion, auch über den Netzwerkpfad); sechs Ausdrucke gerendert und angesehen; NuGet-Prüfung ohne bekannte Lücken.
+- **Nicht geprüft:** echte ASV-Datei, Schulnetz, Browser-Testversion im Einzelnen, Richtigkeit der Rechtsregeln.
