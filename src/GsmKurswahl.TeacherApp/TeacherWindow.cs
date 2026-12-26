@@ -68,6 +68,19 @@ public sealed partial class TeacherWindow : Window
         panel.Children.Add(new TextBlock { Text = heading, FontSize = 23, FontWeight = FontWeight.SemiBold, Foreground = Ink, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 4) });
         panel.Children.Add(new TextBlock { Text = explanation, Foreground = Muted, TextWrapping = TextWrapping.Wrap, MaxWidth = 1000, HorizontalAlignment = HorizontalAlignment.Left, LineHeight = 22, Margin = new Thickness(0, 0, 0, 8) });
     }
+    /// <summary>
+    /// Connects the choice of the Italian profile with the languages of the same person (see <see cref="LanguageEntry"/>).
+    /// Returns the sentence shown below the field: what was entered and what an exception means.
+    /// </summary>
+    private static TextBlock ItalianWithProfile(ComboBox profile, Func<bool> italian, TextBox languages, LanguageEntry entry)
+    {
+        var note = new TextBlock { Name = languages.Name + "Note", Foreground = Accent, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        void Show() { note.Text = entry.Note(italian(), languages.Text); note.IsVisible = note.Text.Length > 0; }
+        profile.SelectionChanged += (_, _) => { languages.Text = entry.ProfileChanged(italian(), languages.Text); Show(); };
+        languages.LostFocus += (_, _) => { languages.Text = entry.Entered(italian(), languages.Text); Show(); };
+        languages.TextChanged += (_, _) => Show();
+        Show(); return note;
+    }
     private static Control Labeled(string label, Control control, string help)
     {
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("270,*") };
@@ -266,11 +279,16 @@ public sealed partial class TeacherWindow : Window
         };
         var langBox = new TextBox { Name = "PrereqLanguages", Text = string.Join(", ", p.ContinuedLanguages), Watermark = "Fachkürzel z. B. E, F, L", Width = 260 };
         ToolTip.SetTip(langBox, "Fachkürzel der fortgeführten Fremdsprachen, getrennt durch Komma (z. B. E, F, L). Bestätigt die Sprachlaufbahn.");
+        var languageEntry = new LanguageEntry(p.ItalianProfile == Knowledge.Yes, langBox.Text); bool Italian() => italianBox.SelectedItem is Knowledge.Yes;
+        var languageNote = ItalianWithProfile(italianBox, Italian, langBox, languageEntry);
         var prereqErrorBox = InlineErrorBox("StudentPrereqError", out var prereqErrorText);
         sportBox.TextChanged += (_, _) => { sportBox.ClearValue(BorderBrushProperty); SetInlineError(prereqErrorBox, prereqErrorText, null); };
 
         prereqTab.Children.Add(Labeled("Abgängerstatus", departureBox, "Aktiv: zählt normal. Voraussichtlich: kann in der Kursplanung ausgeblendet werden. Bestätigt: zählt nirgends mehr mit, weder beim Verteilen und Einsammeln noch bei Nachwahl, Kurslisten und Planung. Die Wahl bleibt in jedem Fall gespeichert."));
-        prereqTab.Children.Add(Labeled("Italienisch-Profil (3. Fremdsprache)", italianBox, "Italienisch als dritte Fremdsprache im Profil der Klasse 10. Schaltet BF Italienisch frei. Ob Italienisch als fortgeführte Fremdsprache zählt, wird unten bei den Sprachen gesondert bestätigt."));
+        prereqTab.Children.Add(Labeled("Italienisch-Profil (3. Fremdsprache)", italianBox, "Italienisch als dritte Fremdsprache im Profil der Klasse 10. Schaltet BF Italienisch frei. Bei „Ja“ trägt das Programm darunter bei den Sprachen „I“ mit ein; erst dadurch zählt Italienisch als fortgeführte Fremdsprache."));
+        // Right below the profile: what the program enters there has to be in view.
+        prereqTab.Children.Add(Labeled("Fortgeführte Fremdsprachen", langBox, "Sprachen mit bestätigter Sprachlaufbahn (z. B. E, F, L). Englisch zählt immer. Bei einer Eintragung alle bestätigten Sprachen aufführen. Ohne Eintrag bleiben Französisch und Latein mit Prüfhinweis wählbar."));
+        prereqTab.Children.Add(languageNote);
         prereqTab.Children.Add(Labeled("Informatik-Brückenkurs Klasse 10", bridgeBox, "Brückenkurs oder IMP schaltet BF Informatik frei. Beide Wege werden getrennt erfasst."));
         prereqTab.Children.Add(Labeled("IMP-Profil besucht", impBox, "Profil Informatik-Mathematik-Physik. Brückenkurs oder IMP schaltet BF Informatik frei."));
         prereqTab.Children.Add(Labeled("Durchgängig bilingual", biliBox, "Durchgängiger bilingualer Bildungsgang. Voraussetzung für Biologie bilingual (LF und BF)."));
@@ -279,7 +297,6 @@ public sealed partial class TeacherWindow : Window
         prereqTab.Children.Add(Labeled("Religion/Ethik: Prüfung freigegeben", relExamPermBox, "Ist die mündliche Prüfung im gewählten Fach trotz Wechsel zugelassen, z. B. nach bestandener Feststellungsprüfung?"));
         prereqTab.Children.Add(Labeled("Sportbefreiung", sportBox, "Halbjahre mit Sportbefreiung. Die ASV-Liste enthält sie nicht; ohne Eintrag gilt „keine“. Für jedes befreite Halbjahr ist ein zusätzlicher Basis- oder Wahlfachkurs nötig; der Seminarkurs zählt nicht. Keine Diagnosen eintragen."));
         prereqTab.Children.Add(Labeled("Dauerhafte Sportbefreiung", permSportBox, "Dauerhafte, auch teilweise Befreiung zum Wahlzeitpunkt. Schließt LF Sport als normale Wahl aus. Bei „Ja“ darüber auch die befreiten Halbjahre eintragen. Ohne Eintrag gilt „Nein“."));
-        prereqTab.Children.Add(Labeled("Fortgeführte Fremdsprachen", langBox, "Sprachen mit bestätigter Sprachlaufbahn (z. B. E, F, L). Englisch zählt immer. Bei einer Eintragung alle bestätigten Sprachen aufführen. Ohne Eintrag bleiben Französisch und Latein mit Prüfhinweis wählbar."));
         prereqTab.Children.Add(prereqErrorBox);
         void SavePrerequisites()
         {
@@ -319,7 +336,7 @@ public sealed partial class TeacherWindow : Window
                     (semesters, permanentSport) = (p.SportExemptSemesters, p.PermanentSportExemption);
                 var updatedPrior = new PriorEducation((Knowledge)italianBox.SelectedItem!, (Knowledge)bridgeBox.SelectedItem!, (Knowledge)impBox.SelectedItem!, (Knowledge)biliBox.SelectedItem!, ((SubjectItem)relGrade10Box.SelectedItem!).Id, semesters)
                 {
-                    ContinuedLanguages = [.. (langBox.Text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(s => s.ToUpperInvariant()).Distinct()],
+                    ContinuedLanguages = LanguageEntry.Parse(languageEntry.Completed(Italian(), langBox.Text)),
                     ReligionEthicsPermission = (Knowledge)relPermBox.SelectedItem!,
                     ReligionEthicsExamPermission = (Knowledge)relExamPermBox.SelectedItem!,
                     PermanentSportExemption = permanentSport

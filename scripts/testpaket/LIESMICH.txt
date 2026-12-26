@@ -48,6 +48,8 @@ Neu in diesem Stand
     "Kurswahlen bearbeiten".
   - Die Kurswahl wird nur noch im Raster unter "Kurswahlen bearbeiten"
     geändert, nicht mehr zusätzlich im Schülerbestand.
+  - Wer von Hand das Profil Italienisch wählt, bekommt "I" bei den Sprachen
+    gleich mit eingetragen. Bei einer Ausnahme dort wieder löschen.
 
 Lehrerprogramm (je 80 synthetische Personen):
 

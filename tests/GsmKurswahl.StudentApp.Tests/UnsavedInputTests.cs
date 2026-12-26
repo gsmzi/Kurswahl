@@ -20,7 +20,7 @@ public sealed class UnsavedInputTests
 {
     private const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
 
-    private sealed class Setup : IDisposable
+    internal sealed class Setup : IDisposable
     {
         public string Root { get; } = Path.Combine(Path.GetTempPath(), "gsm-unsaved-" + Guid.NewGuid());
         public TeacherWindow Window { get; }

@@ -1552,3 +1552,13 @@ Anlass: Nutzerauftrag, alle berechtigten Punkte einer Rückmeldung zu beheben. V
 - GitHub zu `b7a1378` (alles außer der Gegenprobe zu den Abgängern): Windows und Linux bestanden, einschließlich Schemaprüfung.
 
 **Nicht geprüft:** Schemaprüfung lokal (braucht PowerShell 7, läuft auf GitHub), echte ASV-Datei, Schulnetz, Richtigkeit der Rechtsregeln. Verteilen auf ein volles Laufwerk: nur der Windows-Fehlercode geprüft, an dem das Programm es erkennt, nicht der Ablauf. Kein neues Programm- oder Testpaket; 1.0.34 und das Testpaket `2026-12-26_08-02` enthalten die Fehler noch.
+
+## 26.12.2026 – Profil Italienisch trägt die Sprache mit ein
+
+- Anlass: Rückfrage des Nutzers zu einem der drei bewusst unveränderten Punkte, danach Auftrag zur Umsetzung. Gemeinsame Logik in `LanguageEntry`, genutzt in Personendetails und Auslandskarten. Regeln, ASV-Import, Schülerprogramm und Browserversion unverändert.
+- **Vorher nachgestellt** (vier Eingabevarianten durch die Regelprüfung): Profil ohne „I“ → Kurs wählbar, Italienisch zählt aber nicht als Fremdsprache (`AGVO-LANGUAGE-REVIEW`, fachlich zu klären). Mit „I“ → in Ordnung.
+- **Nachher an den echten Fenstern** (drei erfundene Personen): „E, F“ → „E, F, I“, Italienisch zählt; gelöschtes „I“ bleibt gelöscht, auch nach erneutem Öffnen; ohne Sprachen bleibt das Feld leer, Französisch und Latein bleiben wählbar.
+- **Fehlschläge unterwegs:** Wurde die Karte während des Tippens neu gezeichnet, ging das „I“ verloren. Dabei fiel ein älterer Fehler auf: Die minütliche Prüfung zeichnete die Karten immer neu, auch ohne Neuigkeiten; wer gerade tippte, verlor den Cursor. Beides behoben und mit Tests abgesichert. In den Personendetails stand das Sprachenfeld weit unter dem Profil; es steht jetzt direkt darunter.
+- Neue Tests: `LanguageEntryTests` (11), `ItalianProfileTests` (7).
+- **Vollständiger Prüflauf** (GSM03, Windows): Schritte aus `scripts/Test.ps1 -LockedMode` einzeln, unabhängige Teile gleichzeitig; Restore mit Lockdateien und Release-Build (inkrementell) ohne Fehler, **645 von 645 Tests bestanden** (Domain 8, Rules 121, Application 100, ImportExport 46, Storage 213, StudentApp 157), Update-Tests bestanden. Schemaprüfung lokal ausgelassen (PowerShell 7 fehlt), sie läuft auf GitHub.
+- **Nicht geprüft:** echte ASV-Datei, Schulnetz. Kein neues Programm- oder Testpaket.

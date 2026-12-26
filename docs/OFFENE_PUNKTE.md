@@ -6,7 +6,7 @@
 - Abiturjahrgang 2029 ist ein Demowert. G8/G9, Wahlzeitraum und rechtsgültiger Regelstand sind schulisch zu bestätigen.
 - Die in Abschnitt 19 genannten AGVO-/KOE-/Leitfaden-PDFs und die Prozessbeschreibung liegen nicht im Arbeitsverzeichnis. M1 implementiert ausschließlich technische Prüfungen und ausdrücklich spezifizierte Angebotsgrenzen, keine rechtliche Vollvalidierung.
 - Individuelle signierte Profile, vertrauenswürdige Schlüssel, schulische Konto-/Home-Zuordnung und Domänenvertrauen fehlen. In M1 immer `needs_review`, eingeschränkte Angebote nicht sicher freigeben. Signaturprüfung M2; Erzeugung/Verteilung M3.
-- Italienisch: Stundenzahl, Sprachbeginn und rechtliche Eignung als fortgeführte Fremdsprache bestätigen.
+- Italienisch: Sprachbeginn am GSM ist Klasse 8 (Nutzer, 26.12.2026). Ausnahmen, z. B. bei späterem Einstieg, klärt die Oberstufenberatung im Einzelfall.
 - Religion/Ethik, Sportersatz und genehmigungsbedürftige Ausnahmen erst nach Quellenprüfung vollständig umsetzen. Kein pauschales BF-Ethik-Verbot wegen fehlender Vorbildung.
 - Exakte Home-/Import-/Profilpfade, Rechte und schreibberechtigter Verwaltungsarbeitsplatz fehlen. Keine Laufwerksbuchstaben annehmen.
 - Importspalten und anonymisiertes ASV-Muster fehlen. Vorschau und Mapping in M3/M5; keine angenommenen ASV-Feldnamen.
@@ -285,13 +285,12 @@ Ursprüngliche Befunde:
 - Neuer Jahrgang: Angebot des Vorjahrs übernehmen, Vorgabe nicht fest auf 2029.
 - Startsperre: anzeigen, wer das Programm geöffnet hat.
 
-## Rückmeldung zu Bedienung und Ablauf (26.12.2026) – 24 Punkte behoben, drei bewusst unverändert
+## Rückmeldung zu Bedienung und Ablauf (26.12.2026) – 25 Punkte behoben, zwei bewusst unverändert
 
-Die Rückmeldung nannte 27 Punkte. Alle wurden am Programm geprüft, fast alle mit erfundenen Personen nachgestellt. Nutzerauftrag 26.12.2026: alle berechtigten beheben. Beschreibung in `LEHRERVERWALTUNG.md`, Ergebnisse in `TESTPROTOKOLL.md`.
+Die Rückmeldung nannte 27 Punkte. Alle wurden am Programm geprüft, fast alle mit erfundenen Personen nachgestellt. Nutzerauftrag 26.12.2026: alle berechtigten beheben. Dazu kam auf Rückfrage: Das Profil „Italienisch“ trägt bei der Eingabe von Hand auch „I“ bei den Sprachen ein. Die Regel bleibt: Nur dieser Eintrag bestätigt die Sprache, nicht das Profil allein. Beschreibung in `LEHRERVERWALTUNG.md`, Ergebnisse in `TESTPROTOKOLL.md`.
 
 **Bewusst unverändert**
 
-- **Profil „Italienisch“ ergänzt nicht automatisch „I“ bei den Sprachen.** Das Profil allein bestätigt keine fortgeführte Fremdsprache; beides wird getrennt erfasst.
 - **Nachwahlbögen auch bei weiterhin gültiger Wahl.** Die Person erfährt so, dass ihr Kurs entfällt, und kann freiwillig neu wählen.
 - **Programmordner aus `schulvorgaben.json` geht dem Paketordner vor.** Die eingecheckte Vorgabe ist relativ (`..\StudentApp`) und passt in beiden Netzen. Nur ein von Hand eingetragener fester Pfad kann im anderen Netz fehlen; dann wird nichts verteilt und der Pfad genannt.
 

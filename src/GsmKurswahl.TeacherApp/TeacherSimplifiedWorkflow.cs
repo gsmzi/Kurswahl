@@ -586,14 +586,16 @@ public sealed partial class TeacherWindow
             var hints = string.Join("\n", messages.Concat(collections.Select(c => c.Choice.StudentId + c.Origin.ContentHash)));
             // Choices of confirmed leavers are read and kept, but the progress does not count them. Named, so the numbers match.
             var leaver = fromLeavers == 1 ? "einem bestätigten Abgänger" : "bestätigten Abgängern";
-            var news = (count == 1 ? "1 neue Wahl" : $"{count} neue Wahlen") + (fromLeavers == 0 ? "" : fromLeavers == count ? $" von {leaver}" : $", davon {fromLeavers} von {leaver}");
+            var choices = (count == 1 ? "1 neue Wahl" : $"{count} neue Wahlen") + (fromLeavers == 0 ? "" : fromLeavers == count ? $" von {leaver}" : $", davon {fromLeavers} von {leaver}");
             if (count > 0 || hints.Length > 0 && hints != lastCollectionHints)
-                SetStatus($"Automatische Sammlung: {news}" + (hints.Length == 0 ? "." : $"; {(collections.Length + messages.Count == 1 ? "1 Hinweis" : $"{collections.Length + messages.Count} Hinweise")} unter Kurswahlen einsammeln."),
+                SetStatus($"Automatische Sammlung: {choices}" + (hints.Length == 0 ? "." : $"; {(collections.Length + messages.Count == 1 ? "1 Hinweis" : $"{collections.Length + messages.Count} Hinweise")} unter Kurswahlen einsammeln."),
                     hints.Length > 0 ? FeedbackKind.Warning : FeedbackKind.Success);
             else if (InPedagogicalPackage && pupilFoldersReachable == false && wasReachable != false)
                 SetStatus("Das Laufwerk mit den Schülerordnern ist gerade nicht erreichbar. Neue Wahlen werden eingelesen, sobald es wieder da ist.", FeedbackKind.Warning);
-            lastCollectionHints = hints;
-            Refresh(preserveEditor: true); UpdateDashboard();
+            // Without news only what depends on the date is drawn again. Otherwise whoever is typing would lose the cursor every minute.
+            var news = count > 0 || hints != lastCollectionHints || pupilFoldersReachable != wasReachable; lastCollectionHints = hints;
+            if (news) Refresh(preserveEditor: true); else RenderCollectionProgress(YearStates());
+            UpdateDashboard();
             if (count > 0 && visiblePage == "results")
             {
                 if (choiceEditor?.HasUnsavedInput() == true) choiceEditor.CheckOutdated(); else ShowResults();

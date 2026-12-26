@@ -27,7 +27,7 @@ public sealed partial class TeacherWindow
     // Per card: stored record and the prerequisites the inputs currently describe (for „Alle Änderungen speichern“).
     private readonly Dictionary<string, Func<(StudentRecord Record, PriorEducation Updated)>> abroadEdits = new(StringComparer.Ordinal);
     private readonly Button abroadSaveAll = new() { Name = "AbroadSaveAll", Content = "Alle Änderungen speichern", IsEnabled = false, Margin = new Thickness(0, 0, 0, 4) };
-    private sealed record AbroadInput(int RecordVersion, object? Profile, object? Bilingual, object? Religion, string Languages, object? Bridge);
+    private sealed record AbroadInput(int RecordVersion, object? Profile, object? Bilingual, object? Religion, string Languages, object? Bridge, LanguageEntry Entry);
 
     private sealed record ProfileItem(AbroadStudents.Grade10Profile Value, string Label) { public override string ToString() => Label; }
     private static readonly ProfileItem[] ProfileItems =
@@ -159,22 +159,27 @@ public sealed partial class TeacherWindow
         var religion = new ComboBox { Name = "AbroadReligion_" + id, ItemsSource = relItems, SelectedItem = relItems.FirstOrDefault(i => i.Id == p.ReligionEthicsGrade10) ?? relItems[0], Width = 140 };
         var languages = new TextBox { Name = "AbroadLanguages_" + id, Text = string.Join(", ", p.ContinuedLanguages), Watermark = "z. B. E, F", Width = 110 };
         var bridge = EnumBox("AbroadBridge_" + id, p.InformaticsBridge, FormatKnowledge, 110);
-        ToolTip.SetTip(profile, "Profilfach der Klasse 10. Italienisch schaltet BF Italienisch frei, IMP schaltet BF Informatik frei.");
+        ToolTip.SetTip(profile, "Profilfach der Klasse 10. Italienisch schaltet BF Italienisch frei und kommt als „I“ mit zu den Sprachen; IMP schaltet BF Informatik frei.");
         ToolTip.SetTip(bilingual, "Durchgängiger bilingualer Bildungsgang; Voraussetzung für Biologie bilingual.");
         ToolTip.SetTip(religion, "Besuchtes Fach Religion/Ethik in Klasse 10.");
-        ToolTip.SetTip(languages, "Fortgeführte Fremdsprachen als Fachkürzel, getrennt durch Komma (z. B. E, F, L).");
+        ToolTip.SetTip(languages, "Alle fortgeführten Fremdsprachen als Fachkürzel, getrennt durch Komma (z. B. E, F, L).");
         ToolTip.SetTip(bridge, "Informatik-Brückenkurs in Klasse 10 besucht.");
+        bool Italian() => profile.SelectedItem is ProfileItem { Value: AbroadStudents.Grade10Profile.Italian };
+        var entry = new LanguageEntry(Italian(), languages.Text);
         if (pending is not null && pending.RecordVersion == record.Version)
         {
             profile.SelectedItem = pending.Profile; bilingual.SelectedItem = pending.Bilingual; religion.SelectedItem = pending.Religion;
-            languages.Text = pending.Languages; bridge.SelectedItem = pending.Bridge;
+            bridge.SelectedItem = pending.Bridge;
+            // Knows whether „I“ was deleted on purpose. The new card takes the cursor away, so this counts as leaving the field.
+            entry = pending.Entry; languages.Text = entry.Entered(Italian(), pending.Languages);
         }
-        abroadInputs[id] = () => new AbroadInput(record.Version, profile.SelectedItem, bilingual.SelectedItem, religion.SelectedItem, languages.Text ?? "", bridge.SelectedItem);
+        abroadInputs[id] = () => new AbroadInput(record.Version, profile.SelectedItem, bilingual.SelectedItem, religion.SelectedItem, languages.Text ?? "", bridge.SelectedItem, entry with { });
+        var languageNote = ItalianWithProfile(profile, Italian, languages, entry);
         PriorEducation Updated(PriorEducation basis) => AbroadStudents.WithProfile(basis, ((ProfileItem)profile.SelectedItem!).Value) with
         {
             ContinuousBilingual = (Knowledge)bilingual.SelectedItem!,
             ReligionEthicsGrade10 = ((SubjectItem)religion.SelectedItem!).Id,
-            ContinuedLanguages = [.. (languages.Text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(s => s.ToUpperInvariant()).Distinct()],
+            ContinuedLanguages = LanguageEntry.Parse(entry.Completed(Italian(), languages.Text)),
             InformaticsBridge = (Knowledge)bridge.SelectedItem!
         };
         abroadEdits[id] = () => (record, Updated(record.Student.Prerequisites));
@@ -198,7 +203,7 @@ public sealed partial class TeacherWindow
             editors.Children.Add(cell);
         }
         Field("Profil Kl. 10", profile); Field("Bilingual", bilingual); Field("Religion/Ethik Kl. 10", religion); Field("Sprachen", languages); Field("Brückenkurs", bridge);
-        stack.Children.Add(editors);
+        stack.Children.Add(editors); stack.Children.Add(languageNote);
 
         var actions = new WrapPanel { Orientation = Orientation.Horizontal };
         var save = Primary(Compact(Button("Angaben speichern", () =>
