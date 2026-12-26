@@ -87,7 +87,7 @@ Geltungsbereich aller folgenden Regeln: GSM-Kurswahl, strukturelle Prüfung unte
 | `AGVO-LANGUAGE-SCIENCE` | Eine Sprache und erste NW, dazu zweite Sprache/NW oder berechtigtes INF; §13 / Pflichtenheft §6 Nr.4–6 | invalid |
 | `AGVO-SEMESTERS` | Jahrgangsbelegung HJ 1+2 bzw. HJ 3+4; einzige Ausnahme GK/GEO bei LF Wirtschaft; kein Einzelhalbjahres-Sportersatz bei der Kurswahl (Nutzerfestlegung 29.10.2026); §10 / Pflichtenheft §6 Nr.12 | invalid |
 | `AGVO-RELIGION` | Zustimmungen/Wechsel ungeklärt; BF Ethik nicht wegen fehlender Vorbildung sperren; §§11,21 / Pflichtenheft §6 Nr.9 | needs_review |
-| `AGVO-SPORT` | Befreiung/Umfang, LF-Sport und administrative Ersatzzuordnung; §13 Abs.5 / Pflichtenheft §6 Nr.10 | needs_review |
+| `AGVO-SPORT` | Befreiung/Umfang, LF-Sport und administrative Ersatzzuordnung; §13 Abs.5 / Pflichtenheft §6 Nr.10. Ohne Eintrag im geprüften Bestand gilt „keine Befreiung“ (Nutzerentscheidung 26.12.2026); dauerhafte Befreiung ohne Halbjahre bleibt zu klären | needs_review |
 | `AGVO-SPORT-REPLACEMENT` | Zusätzlich zu sonstiger Pflichtbelegung benötigte BF-/Wahlfachkurse; SIA ausgeschlossen; §13 Abs.5 / ZSL Ratgeber | invalid |
 | `AGVO-EXAM` | Aus belegten Kursen mindestens eine Zweierkombination mit D/M und drei Aufgabenfeldern; §21 / Pflichtenheft §6 Nr.11 | invalid |
 | `AGVO-CREDIT` | Vorläufige Pflichtanrechnung, 40-Grenze, keine BLL-Pauschalanerkennung; §§17,21 / Pflichtenheft §6 Nr.11 | needs_review |

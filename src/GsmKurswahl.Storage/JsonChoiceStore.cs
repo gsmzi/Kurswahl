@@ -29,7 +29,7 @@ public sealed class AtomicFileCommitter : IFileCommitter
                     try
                     {
                         File.Copy(targetPath, targetPath + ".bak", overwrite: true);
-                        RenameOver(temporaryPath, targetPath);
+                        RenameOver(temporaryPath, targetPath, patient: attempt == 0);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && File.Exists(temporaryPath) && File.Exists(targetPath))
                     { File.Replace(temporaryPath, targetPath, targetPath + ".bak"); }
@@ -46,13 +46,15 @@ public sealed class AtomicFileCommitter : IFileCommitter
         }
     }
 
-    // On network drives the copy just made may keep the file open for a few milliseconds: try again before the fallback.
-    private static void RenameOver(string temporaryPath, string targetPath)
+    // Another program may have the file open for a moment (at most 66 ms measured): wait before the fallback, which leaves
+    // the folder without the file for 1 to 2 ms. Only once, so that a missing write permission is reported soon.
+    private static readonly int[] RenameWaits = [10, 30, 60, 100, 150];
+    private static void RenameOver(string temporaryPath, string targetPath, bool patient)
     {
         for (var attempt = 0; ; attempt++)
         {
             try { File.Move(temporaryPath, targetPath, overwrite: true); return; }
-            catch (UnauthorizedAccessException) when (attempt < 2) { Thread.Sleep(10 + 20 * attempt); }
+            catch (UnauthorizedAccessException) when (patient && attempt < RenameWaits.Length) { Thread.Sleep(RenameWaits[attempt]); }
         }
     }
 }

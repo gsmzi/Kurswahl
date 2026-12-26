@@ -15,7 +15,8 @@ public sealed record DemoStage(string Id, string Title, string Description);
 /// <summary>
 /// Named synthetic states for the test package. Each is generated on the tester's computer, because the teacher
 /// database stores absolute pupil folders. The teacher stages go through the same import and distribution services
-/// as the real workflow. Reopening the same folder preserves it; package launchers use a new folder per click.
+/// as the real workflow, starting with a list in the format of the ASV export: what ASV does not know (sport exemption,
+/// permissions for religion/ethics) is missing here as well, otherwise the stages would hide the gap. Reopening the same folder preserves it; package launchers use a new folder per click.
 /// </summary>
 public static class DemoStages
 {
@@ -23,16 +24,18 @@ public static class DemoStages
     public const string DistributionFolder = "Austeilordner";
     public const string DescriptionFile = "TESTSTAND.txt";
     public const int SubmittedBeforeCollection = 60;
+    /// <summary>Of the submitted ones: only the advanced courses are chosen so far.</summary>
+    public const int UnfinishedBeforeCollection = 4;
     private const string MarkerFile = "teststand.complete";
     private const string MarkerVersion = "GSM-TESTSTAND-v1";
     private const string Actor = "demo-beratung";
 
     public static readonly ImmutableArray<DemoStage> All =
     [
-        new("lehrer-1-anfang", "Lehrer 1 · Ganz am Anfang", $"Noch kein Jahrgang eingerichtet. Der Einrichtungsassistent startet. Die Schülerliste {ImportFile} und die leeren Klassenordner unter {DistributionFolder} liegen in diesem Ordner bereit."),
+        new("lehrer-1-anfang", "Lehrer 1 · Ganz am Anfang", $"Noch kein Jahrgang eingerichtet. Der Einrichtungsassistent startet. Die Schülerliste {ImportFile} (im Format des ASV-Exports) und die leeren Klassenordner unter {DistributionFolder} liegen in diesem Ordner bereit."),
         new("lehrer-2-importiert", "Lehrer 2 · Schüler importiert", $"80 Schüler sind importiert, die Dateien aber noch nicht verteilt. Als Grundverzeichnis ist {DistributionFolder} vorbelegt."),
         new("lehrer-3-ausgeteilt", "Lehrer 3 · Ausgeteilt, noch keine Wahlen", "Profile und Fachangebot liegen in allen 80 Schülerordnern. Es ist noch keine Kurswahl vorhanden."),
-        new("lehrer-4-wahlen-abgegeben", "Lehrer 4 · Wahlen liegen zum Einsammeln bereit", $"{SubmittedBeforeCollection} von 80 Schülern haben gewählt, im Lehrerbestand ist noch nichts angekommen. Das Lehrerprogramm liest die Wahlen beim Öffnen automatisch ein."),
+        new("lehrer-4-wahlen-abgegeben", "Lehrer 4 · Wahlen liegen zum Einsammeln bereit", $"{SubmittedBeforeCollection} von 80 Schülern haben gespeichert, {UnfinishedBeforeCollection} davon sind noch nicht fertig. Im Lehrerbestand ist noch nichts angekommen. Das Lehrerprogramm liest die Wahlen beim Öffnen automatisch ein."),
         new("lehrer-5-eingesammelt", "Lehrer 5 · Wahlen eingesammelt", "Alle 80 Wahlen sind im Lehrerbestand. Unter Kursplanung liegen zwei Ausgangsstände und das Szenario „BIO LF bilingual entfällt“."),
         new("lehrer-6-nachwahl", "Lehrer 6 · Kurs gestrichen, Nachwahl offen", "Wie Lehrer 5, aber BIO LF bilingual ist verbindlich gestrichen. Betroffene Schüler haben neue Revisionen und, wo nötig, einen Nachwahlvermerk."),
         new("schueler-1-blanko", "Schüler 1 · Blanko", "Profil und Fachangebot sind da, es gibt noch keine Wahl."),
@@ -74,7 +77,7 @@ public static class DemoStages
     {
         var folders = Directory.CreateDirectory(Path.Combine(root, DistributionFolder)).FullName;
         foreach (var row in students) Directory.CreateDirectory(Path.Combine(folders, row.Record.Student.ClassName, FolderName(row)));
-        var csv = ImportTable(students);
+        var csv = AsvList(students);
         File.WriteAllText(Path.Combine(root, ImportFile), csv);
         // Without this file a published teacher program would preselect the real school drive.
         File.WriteAllBytes(Path.Combine(root, SchoolDefaults.FileName), JsonSerializer.SerializeToUtf8Bytes(new SchoolDefaults(1, folders, ""), DocumentJson.Options));
@@ -82,7 +85,7 @@ public static class DemoStages
 
         var workspace = new TeacherWorkspace(root); workspace.Create(catalog, Actor);
         using var store = workspace.OpenActive();
-        Import(store, csv);
+        Import(store, csv, catalog.GraduationYear, students);
         workspace.Update(workspace.Active! with { Step = YearSetupStep.Mapping });
         if (level == 2) return;
 
@@ -93,7 +96,8 @@ public static class DemoStages
         var session = new TeacherSession(store, catalog, "demo-generator");
         foreach (var row in level == 4 ? students.Take(SubmittedBeforeCollection) : students)
         {
-            var path = DemoWorkspace.WriteChoice(homes[row.Choice.StudentId], row.Choice);
+            var started = level == 4 && students.IndexOf(row) >= SubmittedBeforeCollection - UnfinishedBeforeCollection;
+            var path = DemoWorkspace.WriteChoice(homes[row.Choice.StudentId], started ? Started(row.Choice) : row.Choice);
             if (level >= 5) DemoWorkspace.Collect(session, row.Choice, path);
         }
         if (level == 4) return;
@@ -102,16 +106,23 @@ public static class DemoStages
         if (level == 6) CoursePlanning.Confirm(store, CoursePlanning.PreviewCancellation(baseline, ["BIO-LF-BILI"]), Actor, "", true);
     }
 
-    private static void Import(SqliteAdministrationStore store, string csv)
+    // The same way as the import page: recognise the ASV export, translate its codes, preview, confirm.
+    private static void Import(SqliteAdministrationStore store, string csv, int graduationYear, ImmutableArray<DemoStudent> students)
     {
-        var table = StudentTableImport.Csv(csv);
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(csv)));
-        var origin = new ImportOrigin(ImportFile, hash, "m3-table-v1:teststand", DateTimeOffset.UtcNow, Actor);
-        foreach (var row in StudentTableImport.Preview(table, table.Headers.ToDictionary(h => h, h => h), origin, Actor))
+        var bytes = Encoding.UTF8.GetBytes(csv);
+        var table = AsvStudentImport.Convert(StudentTableImport.Csv(bytes), graduationYear);
+        var mapping = StudentColumnMatcher.Match(table.Headers); var mapped = mapping.Keys.ToHashSet(StringComparer.Ordinal);
+        var origin = new ImportOrigin(ImportFile, Convert.ToHexString(SHA256.HashData(bytes)), AsvStudentImport.MappingVersion + ":teststand", DateTimeOffset.UtcNow, Actor);
+        foreach (var row in StudentTableImport.Preview(table, mapping, origin, Actor))
         {
             if (row.Candidate is null) throw new InvalidDataException($"Zeile {row.Row} der Schülerliste: {row.Error}");
-            StudentImportService.Confirm(store, row.Candidate, null, true);
+            StudentImportService.Confirm(store, row.Candidate, null, true, mapped);
         }
+        // The list knows no expected departures; the advisers mark them in the program.
+        var leaving = students.Where(s => s.Record.Student.Departure != DepartureStatus.Active).ToDictionary(s => s.Choice.StudentId, s => s.Record.Student.Departure);
+        foreach (var record in store.Students().Where(s => leaving.ContainsKey(s.Student.ExternalStudentId)))
+            store.SaveStudent(record with { Student = record.Student with { Departure = leaving[record.Student.ExternalStudentId] },
+                Version = record.Version + 1, Actor = Actor, ChangedAt = DateTimeOffset.UtcNow }, record.Version);
     }
 
     // Same steps as the teacher's joint distribution, without copying the ~100 MB pupil program 80 times.
@@ -133,10 +144,11 @@ public static class DemoStages
 
     private static void PreparePupil(string id, string root, OfferCatalog catalog, DemoStudent row)
     {
-        var prerequisites = row.Record.Student.Prerequisites;
+        var prerequisites = row.Record.Student.Prerequisites with { SportExemptSemesters = null, PermanentSportExemption = Knowledge.Unknown,
+            ReligionEthicsPermission = Knowledge.Unknown, ReligionEthicsExamPermission = Knowledge.Unknown }; // as after the import of the ASV list
         if (id == "schueler-4-alle-voraussetzungen")
             prerequisites = prerequisites with { ItalianProfile = Knowledge.Yes, ContinuedLanguages = [.. prerequisites.ContinuedLanguages.Union(["I"])], InformaticsBridge = Knowledge.Yes, InformaticsImp = Knowledge.Yes, ContinuousBilingual = Knowledge.Yes };
-        if (id == "schueler-5-sportbefreit") prerequisites = prerequisites with { SportExemptSemesters = [3, 4] };
+        if (id == "schueler-5-sportbefreit") prerequisites = prerequisites with { SportExemptSemesters = [3, 4], PermanentSportExemption = Knowledge.No };
         if (id == "schueler-6-ohne-zusatzrechte")
             prerequisites = prerequisites with { ItalianProfile = Knowledge.No, InformaticsBridge = Knowledge.No, InformaticsImp = Knowledge.No, ContinuousBilingual = Knowledge.No };
         if (id == "schueler-7-vorbildung-unbekannt") prerequisites = PriorEducation.Unknown;
@@ -147,23 +159,26 @@ public static class DemoStages
         File.WriteAllBytes(Path.Combine(data, "fachangebot.json"), JsonSerializer.SerializeToUtf8Bytes(catalog, DocumentJson.Options));
         if (id == "schueler-3-fertig") DemoWorkspace.WriteChoice(root, row.Choice);
         if (id == "schueler-2-angefangen")
-            DemoWorkspace.WriteChoice(root, row.Choice with { Selections = [.. row.Choice.Selections.Where(s => s.Type == CourseType.Lf)], PlannedOralSubjects = [] });
+            DemoWorkspace.WriteChoice(root, Started(row.Choice));
     }
+
+    private static CourseChoice Started(CourseChoice choice) => choice with { Selections = [.. choice.Selections.Where(s => s.Type == CourseType.Lf)], PlannedOralSubjects = [] };
 
     private static string LastName(DemoStudent row) => "Testperson" + row.Choice.StudentId["demo-".Length..];
     private static string FolderName(DemoStudent row) => LastName(row) + ".Demo";
 
-    private static string ImportTable(ImmutableArray<DemoStudent> students)
+    // Columns and codes of „GSM Export für Kurswahl“, one row per pupil. Synthetic persons only.
+    private static string AsvList(ImmutableArray<DemoStudent> students)
     {
-        static string Known(Knowledge value) => value switch { Knowledge.Yes => "ja", Knowledge.No => "nein", _ => "" };
-        var text = new StringBuilder("studentId;firstName;lastName;class;year;italian;bridge;imp;bilingual;religion;sport;languages;religionPermission;religionExamPermission;permanentSport;departure\n");
+        var text = new StringBuilder("ASV-ID;Familienname;Rufname;Klasse;Klassengruppe;Profil;Unterrichtsfächer\n");
         foreach (var row in students)
         {
             var student = row.Record.Student; var prior = student.Prerequisites;
-            var departure = student.Departure switch { DepartureStatus.ExpectedDeparture => "voraussichtlich", DepartureStatus.ConfirmedDeparture => "bestaetigt", _ => "aktiv" };
-            string[] cells = [student.ExternalStudentId, "Demo", LastName(row), student.ClassName, student.GraduationYear.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                Known(prior.ItalianProfile), Known(prior.InformaticsBridge), Known(prior.InformaticsImp), Known(prior.ContinuousBilingual), prior.ReligionEthicsGrade10 ?? "",
-                "keine", string.Join(",", prior.ContinuedLanguages), Known(prior.ReligionEthicsPermission), Known(prior.ReligionEthicsExamPermission), Known(prior.PermanentSportExemption), departure];
+            var religion = prior.ReligionEthicsGrade10 switch { "ER" => "REV", "KR" => "RRK", _ => "ETH" };
+            string[] subjects = [religion, "D", "M", .. prior.ContinuedLanguages, "G", "GK", "GEO", "BIO", "CH", "PH", "BK", "MU",
+                .. prior.InformaticsBridge == Knowledge.Yes ? new[] { AsvStudentImport.BridgeCourseCode } : []];
+            string[] cells = [student.ExternalStudentId, LastName(row), "Demo", student.ClassName, prior.ContinuousBilingual == Knowledge.Yes ? "bili" : "reg",
+                prior.ItalianProfile == Knowledge.Yes ? "I" : prior.InformaticsImp == Knowledge.Yes ? "IMP" : "NWT", string.Join(", ", subjects)];
             text.AppendJoin(';', cells).Append('\n');
         }
         return text.ToString();

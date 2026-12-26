@@ -68,6 +68,25 @@ public sealed class AbroadStudentTests : IDisposable
         Assert.Equal(["E", "F"], after.ContinuedLanguages.ToArray());
     }
 
+    // The ASV list has no column for sport: importing it again must not take an entered exemption back.
+    [Fact]
+    public void AsvReimportKeepsAnEnteredSportExemption()
+    {
+        using var store = SqliteAdministrationStore.CreateNew(Path.Combine(root, "sport.db"));
+        IReadOnlySet<string> columns = new HashSet<string>(["studentId", "lastName", "firstName", "class", "year", "italian", "bridge", "imp", "bilingual", "religion", "languages"]);
+        var imported = Record("demo-301", "10a", 2029, Known, AsvOrigin);
+        Assert.True(StudentImportService.Confirm(store, imported, null, true, columns));
+        var current = store.Students().Single();
+        store.SaveStudent(current with { Version = current.Version + 1, Student = current.Student with { Prerequisites = current.Student.Prerequisites with
+            { SportExemptSemesters = [3, 4], PermanentSportExemption = Knowledge.No } } }, current.Version);
+        current = store.Students().Single();
+        var again = imported with { Origin = AsvOrigin with { ContentHash = "hash-2" }, Student = imported.Student with { ClassName = "10b" } };
+        Assert.DoesNotContain("Sport", StudentImportService.Differences(current, again, columns));
+        Assert.True(StudentImportService.Confirm(store, again, current.Version, true, columns));
+        var after = store.Students().Single().Student;
+        Assert.Equal("10b", after.ClassName); Assert.Equal([3, 4], after.Prerequisites.SportExemptSemesters!.Value.ToArray()); Assert.Equal(Knowledge.No, after.Prerequisites.PermanentSportExemption);
+    }
+
     [Fact]
     public void AsvReimportWithProfileButWithoutSubjectsKeepsTheRestOfTheHandEntries()
     {

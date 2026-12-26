@@ -154,7 +154,7 @@ Schülertexte am 28.10.2026 berichtigt: Die automatische Regelprüfung ist vorha
 
 - Umgesetzt auf Basis des bereitgestellten anonymisierten ASV-BW-Musters: Die frühere Seite „Abgleich / Abschluss“ ist zu **ASV-Abgleich** entschlackt (reine Deckungsgleichheitsprüfung ohne manuelle Übertragungs-Abhakliste und ohne doppelte Sicherungs-Buttons; DB-Schema 3/4 mit `transfer_receipts` und die zugrunde liegende Revisions-/Kompatibilitätslogik bleiben unverändert).
 - Der ASV-Adapter (`AsvCourseChoiceImport`) wertet `zz Kursstufe Fächerwahl` (.xlsx/.csv) aus: Fächer, Kursarten, Halbjahre 1–4 sowie geplante mündliche Prüfungsfächer (`m1`/`m2`, nicht `z-P-...`) werden gegen den Lehrerbestand verglichen. Da ASV-BW im Kurswahlexport kein Bili-Merkmal führt, gilt intern `BIO bilingual` gegen `BIO` in ASV bei passender Kursart und Halbjahren als deckungsgleich mit sichtbarem Hinweis.
-- Klasse-10-Schülerimport über das schuleigene ASV-BW-Exportformat „GSM Export für Kurswahl“ (Adapter `AsvStudentImport`, Nutzerentscheidung 19.11.2026; Details in M5_ABSCHLUSS.md). Brückenkurs: fehlendes `BRK-INF` gilt als „nein“. Offen: Sportbefreiungen, Religion/Ethik-Freigaben und Windows-Benutzernamen liefert das Format nicht (bleiben unbekannt bzw. leer); Abgleich mit einem echten Export erst nach Aufhebung der `demo-`-Sperre im Rahmen der Produktivfreigabe.
+- Klasse-10-Schülerimport über das schuleigene ASV-BW-Exportformat „GSM Export für Kurswahl“ (Adapter `AsvStudentImport`, Nutzerentscheidung 19.11.2026; Details in M5_ABSCHLUSS.md). Brückenkurs: fehlendes `BRK-INF` gilt als „nein“. Sportbefreiungen liefert das Format nicht; ohne Eintrag gilt seit 26.12.2026 „keine Befreiung“ (Nutzerentscheidung). Offen: Religion/Ethik-Freigaben und Windows-Benutzernamen fehlen ebenfalls (bleiben unbekannt bzw. leer); Abgleich mit einem echten Export erst nach Aufhebung der `demo-`-Sperre im Rahmen der Produktivfreigabe.
 - Erledigt (Nutzerentscheidung 05.12.2026): Die Rückübernahme von `.gsm-transfer`-Dateien (`WorkspaceTransfer.ImportInto`) aktualisiert bestehende Jahrgänge direkt in der geöffneten Arbeitsmappe (mit automatischer `.gsm-transfer`-Sicherung unter `Sicherungen\`) bzw. fügt neue Jahrgänge hinzu, ohne andere Jahrgänge zu verdrängen. Ebenfalls gehärtet: ASV-Reimport-Erhalt manueller Felder (`MergeForReimport`, Variant-Ordner wie `Muster.Anna2`, Re-Zustellung bei `WindowsUsername`-Änderung), case-insensitive ASV-UUID-Abgleich, XLSX-Leser (`<rPh>`, ausgeblendete Hilfsblätter), CSV-`"-"`-Schutz und XML-Steuerzeichenfilter in Exporten, SMB-Wiederholungen und `.bak`-Sicherung beim Dateiaustausch, SQLite-`busy_timeout=5000`, `±2h`-Toleranz bei `IssuedAt`, `UpdatedAt >= CreatedAt`-Absicherung sowie Erhalt von `StudentApp\appsettings.json` beim Update.
 - Erledigt (23.12.2026): Das ASV-Kürzel des Seminarkurses ist `SEMK`, siehe unten. Unbekannte ASV-Fächer werden weiterhin als Abweichung ausgewiesen.
 
@@ -255,12 +255,13 @@ Alle Punkte unter „Fehler“ wurden mit erfundenen Personen nachgespielt, sieh
 
 **Fehler (Nutzerauftrag 26.12.2026: alle vier beheben)**
 
-Stand 26.12.2026: Alle vier sind im Programm behoben und durch Tests abgesichert. Noch offen: Ablauf mit nachgebauter ASV-Liste erneut durchspielen und Bilder ansehen, Teststände (`DemoStages`) auf das ASV-Format ohne Sportangabe umstellen, `LEHRERVERWALTUNG.md` nachziehen, `scripts/Test.ps1 -LockedMode`, Programmpaket.
+Stand 26.12.2026: Alle vier sind behoben, durch Tests abgesichert und mit nachgebauter ASV-Liste von der Importseite bis zur Nachwahl erneut durchgespielt. Offen: Programmpaket (1.0.34 enthält die Fehler noch) und der Test mit einer echten ASV-Datei.
 
 - Speichern: Ist die Datei woanders offen, folgt auf kurze Wiederholungen das frühere Verfahren.
 - Sport: Ohne Eintrag gilt „keine Befreiung“ (`AcademicRules.WithSportDefault`), auch für schon importierte Personen. Gespeicherte Angaben bleiben unverändert. „Dauerhaft“ ohne Halbjahre bleibt zu klären.
 - „Fertig“ heißt in beiden Programmen: keine rote Regelverletzung. Nicht fertige Wahlen behalten beim abschließenden Einsammeln ihren Ordner, außer sie werden ausdrücklich mitgeräumt.
 - Nachwahl entsteht nur durch Kursstreichung oder Vormerkung der Beratung.
+- Beim Durchspielen zusätzlich gefunden und behoben: widersprüchlicher nächster Schritt nach dem abschließenden Einsammeln; Vorschau, Importergebnis und Datensatzkontrolle lagen auf kleinen Bildschirmen außer Sicht; bilinguale Schüler mit Biologie als mündlichem Fach wurden an die Beratung verwiesen, obwohl sie nur die Kursvariante wählen müssen; Teststände enthielten mehr Angaben als ein ASV-Export.
 
 Ursprüngliche Befunde:
 
@@ -282,7 +283,7 @@ Ursprüngliche Befunde:
 
 - Laufzeit im Programmpaket von .NET 10.0.14 auf 10.0.16 anheben (zwei Sicherheitsupdates seit November). NuGet-Pakete ohne bekannte Lücken.
 - Ordner mit umschriebenen Umlauten („Mueller.Joerg“) werden nicht vorgeschlagen. Offen (Schule): Wie heißen die Ordner im pädagogischen Netz?
-- „Datensätze kontrollieren“ springt auf kleinen Bildschirmen nicht weit genug; bei 1366 × 768 zeigt „Kurswahlen bearbeiten“ nur vier Personen.
+- Bei 1366 × 768 zeigt „Kurswahlen bearbeiten“ nur vier Personen.
 - Neuer Jahrgang: Angebot des Vorjahrs übernehmen, Vorgabe nicht fest auf 2029.
 - Startsperre: anzeigen, wer das Programm geöffnet hat.
 - „Angebot ändern“ rät auch nach dem Räumen zum erneuten Verteilen.

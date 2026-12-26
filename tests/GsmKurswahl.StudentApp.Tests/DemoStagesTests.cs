@@ -34,6 +34,7 @@ public sealed class DemoStagesTests
     {
         Assert.Empty(new TeacherWorkspace(root).Document.Years);
         Assert.Equal(81, File.ReadAllLines(Path.Combine(root, DemoStages.ImportFile)).Length);
+        Assert.True(GsmKurswahl.ImportExport.AsvStudentImport.Detect(GsmKurswahl.ImportExport.StudentTableImport.Csv(File.ReadAllBytes(Path.Combine(root, DemoStages.ImportFile)))));
         Assert.Equal(80, Directory.GetDirectories(Path.Combine(root, DemoStages.DistributionFolder), "Testperson*", SearchOption.AllDirectories).Length);
         var presets = SchoolDefaults.Load(root);
         Assert.Equal(Path.Combine(root, DemoStages.DistributionFolder), presets.DistributionRoot);
@@ -48,6 +49,12 @@ public sealed class DemoStagesTests
         using var store = workspace.OpenActive();
         Assert.Equal(80, store.Students().Length);
         Assert.All(store.Students(), s => { Assert.False(s.MappingConfirmed); Assert.NotNull(s.Origin); });
+        // The stage must not know more than the ASV list: a complete one hid that nobody could choose LF Sport.
+        Assert.All(store.Students(), s => { Assert.Null(s.Student.Prerequisites.SportExemptSemesters); Assert.Equal(Knowledge.Unknown, s.Student.Prerequisites.PermanentSportExemption); });
+        var sport = Catalog.Offers.Single(o => o.Id == "SP-LF");
+        Assert.All(store.Students(), s => Assert.True(new GsmKurswahl.Rules.ChoiceValidator().GetAvailability(sport, new ProfileContext(ProfileStatus.Verified, s.Student.Prerequisites), Catalog).CanSelect));
+        Assert.All(store.Students(), s => Assert.Empty(TeacherWindow.ReviewLine(s).Gaps));
+        Assert.Equal(8, store.Students().Count(s => s.Student.Departure == DepartureStatus.ExpectedDeparture)); Assert.Equal(4, store.Students().Count(s => s.Student.Departure == DepartureStatus.ConfirmedDeparture));
         Assert.Equal(0, ProfileFiles(root));
     });
 
@@ -76,7 +83,8 @@ public sealed class DemoStagesTests
             using var store = workspace.OpenActive();
             var states = new TeacherSession(store, workspace.Active!.Catalog, "demo-test").Overview();
             Assert.Equal(DemoStages.SubmittedBeforeCollection, states.Count(s => s.Active is not null));
-            Assert.DoesNotContain(states, s => s.Validation?.Messages.Any(m => m.Rule.Severity == ReviewStatus.Invalid) == true);
+            Assert.Equal(DemoStages.UnfinishedBeforeCollection, states.Count(ChoiceOverview.IsUnfinishedByPupil));
+            Assert.DoesNotContain(states, s => s.Validation?.Messages.Any(m => m.Rule.Id == "AGVO-SPORT") == true);
         }
         finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); if (Directory.Exists(root)) Directory.Delete(root, true); }
     }

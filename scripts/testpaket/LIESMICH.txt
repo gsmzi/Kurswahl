@@ -35,16 +35,15 @@ Ausführung von einer echten Schulfreigabe und auf einem Zielrechner ohne
 Die Stände
 ----------
 
-Neu in diesem Stand: Koopkurse und Aufsetzerkurse markieren
+Neu in diesem Stand
 
-  Im Lehrerprogramm: Einstellungen > Jahrgang verwalten > Fachangebot
-  ansehen / fuer Schuelerprogramm exportieren. Dort den Abschnitt
-  "Koopkurse und Aufsetzerkurse markieren" oeffnen. Koop am EWG oder
-  GSM waehlen und unabhaengig davon Aufsetzerkurs ankreuzen.
-  Das sind reine Hinweise; Wahlen und Regeln bleiben unveraendert.
-  Alle PDF-Ausgaben und Word-Nachwahlboegen verwenden die GSM-Schulvorlage.
-  Fuer Hinweise im Schuelerprogramm Fachangebot erneut verteilen und
-  Schuelerprogramm neu starten.
+  - Ohne Eintrag gilt "keine Sportbefreiung". Wer befreit ist, wird bei der
+    Person eingetragen: Datensätze kontrollieren > Öffnen > Sportbefreiung.
+  - Angefangene Wahlen zählen nicht als fertig (siehe Lehrer 4). Beim
+    abschließenden Einsammeln behalten diese Schüler ihren Ordner, außer
+    Sie räumen ihn mit dem eigenen Häkchen ausdrücklich mit.
+  - Eine Regelverletzung allein ist keine Nachwahl.
+  - Die Schülerliste hat das Format des ASV-Exports.
 
 Lehrerprogramm (je 80 synthetische Personen):
 
@@ -53,8 +52,8 @@ Lehrerprogramm (je 80 synthetische Personen):
              Beim Import diese Datei wählen.
   Lehrer 2   Schüler importiert, Dateien noch nicht verteilt.
   Lehrer 3   Profile und Angebot ausgeteilt, keine Wahl da.
-  Lehrer 4   60 von 80 Wahlen liegen zum Einsammeln bereit. Das Programm
-             liest sie beim Öffnen selbst ein.
+  Lehrer 4   60 von 80 Wahlen liegen zum Einsammeln bereit, vier davon sind
+             noch nicht fertig. Das Programm liest sie beim Öffnen selbst ein.
   Lehrer 5   Alle 80 Wahlen eingesammelt; Kursplanung und Szenarien vorhanden.
   Lehrer 6   BIO LF bilingual gestrichen, Nachwahl offen.
 

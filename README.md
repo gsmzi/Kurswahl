@@ -60,7 +60,7 @@ Beim Start darf nur eine Instanz pro Lehrer-Programmordner laufen, auch wenn meh
 ## Bedienung Schülerprogramm
 
 1. Start: Profil wird gelesen und geprüft, gespeicherter Wahlentwurf geladen. Die Fußzeile zeigt Profilstatus, Revision und Ausstellungsstand; Voraussetzungen sind aufklappbar und nicht editierbar. Ungültige Profile verlieren alle Berechtigungswirkung, niemals den Wahlentwurf.
-2. Drei LF wählen. Persönlich oder schulisch gesperrte Angebote stehen mit Begründung in einer aufklappbaren Liste. Sport-LF benötigt bestätigte Auskunft ohne Befreiung.
+2. Drei LF wählen. Persönlich oder schulisch gesperrte Angebote stehen mit Begründung in einer aufklappbaren Liste. Sport-LF ist mit einer Sportbefreiung und ohne geprüfte Schuldaten gesperrt.
 3. Zwei mündliche Fächer für die Planung wählen (Pflichtschritt; Deutsch/Mathematik ohne entsprechendes LF sind automatisch gesetzt). Die spätere Prüfung sucht zusätzlich alle möglichen Kombinationen in der tatsächlichen Belegung.
 4. Pflichtbereiche beantworten, weitere Kurse ergänzen, Halbjahresplan rechts kontrollieren. Eine Fremdsprache und eine Naturwissenschaft sind Pflicht. Anschließend erscheint immer die gleichwertige Alternative zweite Fremdsprache oder zweite Naturwissenschaft; LF zählen mit. Englisch, Französisch und Latein sind reguläre Angebote; Italienisch erfordert eine bestätigte geeignete Sprachlaufbahn. INF ersetzt nie die erste Naturwissenschaft. Bekannte Sportbefreiungen werden bei automatischen Pflichten berücksichtigt; vorhandene Kurse bleiben bei Änderungen erhalten.
 5. Im Überblick Fehler und Klärungsfälle lesen, Prüfungsoptionen ansehen und **Kontrollbogen als PDF exportieren** wählen. Der Bogen nennt zuerst, was noch fehlt, danach die Belegung. Er enthält den aktuellen, gegebenenfalls noch ungespeicherten Stand, trägt Name und Datum im Dateinamen und öffnet sich nach dem Speichern. Die Begriffe LF, BF, HJ und Aufgabenfelder erklärt das Programm unten auf jeder Seite. Beim Wiederöffnen beginnt es dort, wo noch etwas fehlt.
@@ -140,7 +140,7 @@ Sicherungsort und Schutz bestehender Daten: [Testpaket-Regeln](AGENTS.md#testpak
 | Lehrer 1 | Ganz am Anfang: Einrichtungsassistent, Schülerliste und leere Klassenordner liegen bereit |
 | Lehrer 2 | 80 Schüler importiert, nichts verteilt |
 | Lehrer 3 | Profile und Fachangebot verteilt, keine Wahl |
-| Lehrer 4 | 60 von 80 Wahlen liegen in den Schülerordnern, das Programm liest sie beim Öffnen ein |
+| Lehrer 4 | 60 von 80 Wahlen liegen in den Schülerordnern, vier davon noch nicht fertig; das Programm liest sie beim Öffnen ein |
 | Lehrer 5 | Alle 80 Wahlen eingesammelt, Kursplanung vorbereitet |
 | Lehrer 6 | BIO LF bilingual gestrichen, Nachwahl offen |
 | Schüler 1–3 | Blanko, Wahl angefangen, Wahl fertig |

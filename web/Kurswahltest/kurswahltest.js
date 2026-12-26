@@ -684,9 +684,11 @@
         return { canSelect: false, status: "invalid", explanation: "Dieses Angebot ist geplant oder nicht zustande gekommen und nicht freigegeben." };
       }
       if (offer.subjectId === "SP" && offer.type === "lf") {
+        if (profile.status !== "verified") {
+          return { canSelect: false, status: "needs_review", explanation: "LF Sport ist erst mit geprüften Schuldaten wählbar. Bitte an die Oberstufenberatung wenden." };
+        }
         const sport = AcademicRules.withSportDefault(profile.prerequisites);
-        if (profile.status !== "verified" || sport.permanentSportExemption !== "no"
-          || !Array.isArray(sport.sportExemptSemesters) || sport.sportExemptSemesters.length !== 0) {
+        if (sport.permanentSportExemption !== "no" || !Array.isArray(sport.sportExemptSemesters) || sport.sportExemptSemesters.length !== 0) {
           return { canSelect: false, status: "needs_review", explanation: "LF Sport ist mit einer dauerhaften oder teilweisen Sportbefreiung nicht wählbar; Sonderfall mit Oberstufenberatung klären." };
         }
       }

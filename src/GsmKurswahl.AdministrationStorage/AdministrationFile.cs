@@ -10,26 +10,32 @@ namespace GsmKurswahl.AdministrationStorage;
 /// </summary>
 public static class AdministrationFile
 {
-    public static void Replace(string tempPath, string targetPath, string? backupPath = null) =>
+    // Waits before the fallback. With another program looking at the file all the time it was blocked for at most 66 ms
+    // (measured 26.12.2026); the fallback on the other hand leaves the folder without the file for 1 to 2 ms.
+    private static readonly int[] RenameWaits = [10, 30, 60, 100, 150];
+
+    public static void Replace(string tempPath, string targetPath, string? backupPath = null)
+    {
+        var patient = true; // only once: without the permission to write, the error has to appear soon
         RetryOnTransientShare(() =>
         {
             if (!File.Exists(targetPath)) { File.Move(tempPath, targetPath, overwrite: false); return; }
             try
             {
                 if (backupPath is not null) File.Copy(targetPath, backupPath, overwrite: true);
-                RenameOver(tempPath, targetPath);
+                RenameOver(tempPath, targetPath, patient);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && File.Exists(tempPath) && File.Exists(targetPath))
-            { File.Replace(tempPath, targetPath, backupPath); }
+            { patient = false; File.Replace(tempPath, targetPath, backupPath); }
         });
+    }
 
-    // On network drives the copy just made may keep the target open for a few milliseconds: try again before the fallback.
-    private static void RenameOver(string tempPath, string targetPath)
+    private static void RenameOver(string tempPath, string targetPath, bool patient)
     {
         for (var attempt = 0; ; attempt++)
         {
             try { File.Move(tempPath, targetPath, overwrite: true); return; }
-            catch (UnauthorizedAccessException) when (attempt < 2) { Thread.Sleep(10 + 20 * attempt); }
+            catch (UnauthorizedAccessException) when (patient && attempt < RenameWaits.Length) { Thread.Sleep(RenameWaits[attempt]); }
         }
     }
 
