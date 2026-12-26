@@ -23,7 +23,10 @@ public sealed partial class TeacherWindow
     private readonly TextBox distributionRoot = new() { Watermark = "Laufwerk oder Grundverzeichnis der Klassenordner", Name = "DistributionRoot" };
     private readonly StackPanel deliveryPreview = new() { Spacing = 4 };
     private readonly List<(CheckBox Box, CollectionPreview Preview)> conflictSelection = [];
-    private readonly HashSet<string> dismissedConflicts = [];
+    // Null until the first check. False where none of the folders can be read, normally the administration network: there is
+    // nothing to collect or to clear there, and nothing to complain about.
+    private bool? pupilFoldersReachable;
+    private string lastCollectionHints = "";
     private sealed record FolderOption(string? Path)
     {
         public override string ToString() => Path is null ? "Ordner auswählen …" : System.IO.Path.GetFileName(Path);
@@ -99,7 +102,7 @@ public sealed partial class TeacherWindow
                 catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException)
                 { failures.Add(row.Candidate.Student.DisplayName + ": " + ex.Message); }
             }
-            Refresh(); importResults.Children.Clear();
+            Refresh(); importResults.Children.Clear(); RebuildNavigation();
             var doneStack = new StackPanel { Spacing = 8 };
             doneStack.Children.Add(new TextBlock
             {
@@ -114,7 +117,7 @@ public sealed partial class TeacherWindow
                 var actions = new WrapPanel { Orientation = Orientation.Horizontal };
                 var reviewBtn = Button("Datensätze kontrollieren ↓", OpenImportReview, "Zeigt alle übernommenen Schüler mit Klasse, Profil, Religion/Ethik, Sprachen, Brückenkurs und Wahlordner.");
                 reviewBtn.Name = "ImportOpenReview"; reviewBtn.Margin = new Thickness(0, 0, 10, 6);
-                var nextBtn = Primary(Button("Weiter: Ins pädagogische Netz wechseln & verteilen →", () => JumpToWorkflowStep(2)));
+                var nextBtn = Primary(Button("Weiter: Ins pädagogische Netz wechseln & verteilen →", Leaving(() => JumpToWorkflowStep(2))));
                 nextBtn.Name = "ImportGoToDistribution"; nextBtn.Margin = new Thickness(0, 0, 0, 6);
                 actions.Children.Add(reviewBtn); actions.Children.Add(nextBtn);
                 doneStack.Children.Add(actions);
@@ -205,13 +208,13 @@ public sealed partial class TeacherWindow
         profilePanel.Children.Add(SubtleCard(leaflet, 14));
     }
     /// <summary>
-    /// Without pupils abroad and without finally collected pupils: a second delivery would recreate their cleared folder
-    /// without their choice. Single deliveries stay possible under „Einzelfälle“.
+    /// Without pupils abroad, confirmed leavers and finally collected pupils: a second delivery would recreate their cleared
+    /// folder without their choice. Single deliveries stay possible under „Einzelfälle“.
     /// </summary>
     private StudentRecord[] DistributableStudents()
     {
         var cleared = ClearedStudentIds();
-        return [.. CurrentStudents().Where(r => !AbroadStudents.IsAbroad(r) && !cleared.Contains(r.Student.ExternalStudentId))];
+        return [.. CurrentStudents().Where(r => !AbroadStudents.IsAbroad(r) && !r.HasLeft() && !cleared.Contains(r.Student.ExternalStudentId))];
     }
     private IReadOnlySet<string> ClearedStudentIds() => (store as SqliteAdministrationStore)?.CollectedStudentIds() ?? new HashSet<string>();
     private void PrepareDelivery()
@@ -220,8 +223,9 @@ public sealed partial class TeacherWindow
         var root = distributionRoot.Text?.Trim() ?? "";
         // Auslandsschüler haben keinen Wahlordner im Schulnetz und werden per Mail befragt (Nutzerentscheidung 14.12.2026).
         var records = DistributableStudents();
-        var abroadSkipped = CurrentStudents().Count(AbroadStudents.IsAbroad);
-        var clearedSkipped = CurrentStudents().Length - records.Length - abroadSkipped;
+        var skipped = CurrentStudents().ExceptBy(records.Select(r => r.Student.ExternalStudentId), r => r.Student.ExternalStudentId).ToArray();
+        var leaversSkipped = skipped.Count(r => r.HasLeft()); var abroadSkipped = skipped.Count(r => !r.HasLeft() && AbroadStudents.IsAbroad(r));
+        var clearedSkipped = skipped.Length - leaversSkipped - abroadSkipped;
         if (records.Length == 0 && clearedSkipped > 0)
             throw new InvalidOperationException("Alle Schülerordner sind bereits abschließend eingesammelt und geräumt. Änderungen nimmt jetzt die Oberstufenberatung unter „Kurswahlen bearbeiten“ vor.");
         var prepared = new List<(StudentRecord Record, CheckBox? Review)>();
@@ -273,6 +277,12 @@ public sealed partial class TeacherWindow
             abroadNote.Name = "DeliveryAbroadSkipped"; abroadNote.Foreground = Muted;
             headerCard.Children.Add(abroadNote);
         }
+        if (leaversSkipped > 0)
+        {
+            var leaverNote = Text($"{(leaversSkipped == 1 ? "1 bestätigter Abgänger bekommt" : $"{leaversSkipped} bestätigte Abgänger bekommen")} keine Schülerdateien.");
+            leaverNote.Name = "DeliveryLeaversSkipped"; leaverNote.Foreground = Muted;
+            headerCard.Children.Add(leaverNote);
+        }
         if (clearedSkipped > 0)
         {
             var clearedNote = Text($"{clearedSkipped} {(clearedSkipped == 1 ? "Person wird" : "Personen werden")} übersprungen: Ihre Ordner sind bereits abschließend eingesammelt und geräumt. Einzeln zustellen lässt sich bei Bedarf unter „Einzelfälle“.");
@@ -293,13 +303,8 @@ public sealed partial class TeacherWindow
             var actorName = Actor; var catalog = DistributedCatalog(); var programDirectory = EffectiveProgramDirectory();
             await RunWithProgress(selected.Length, async report =>
             {
-                StudentProgramSource? program = null;
-                if (programDirectory.Length > 0)
-                {
-                    report(0, "Schülerprogramm wird eingelesen …");
-                    try { program = await Task.Run(() => StudentProgramSource.Load(programDirectory)); }
-                    catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { issueReports.Add("Schülerprogramm nicht mitverteilt: " + ex.Message); }
-                }
+                if (programDirectory.Length > 0) report(0, "Schülerprogramm wird eingelesen …");
+                var program = await LoadProgram(programDirectory);
                 for (var i = 0; i < selected.Length; i++)
                 {
                     var record = selected[i];
@@ -396,7 +401,11 @@ public sealed partial class TeacherWindow
         var selections = conflictSelection.ToDictionary(x => Key(x.Preview), x => x.Box.IsChecked == true);
         if (collections.Any(p => !selections.ContainsKey(Key(p)))) conflict.IsChecked = false;
         conflictSelection.Clear(); collectionResults.Children.Clear();
-        collectionResults.Children.Add(Text($"Automatisch eingelesen: {importedCount}. Offene Konflikte: {collections.Length}. Zuletzt geprüft: {DateTime.Now:t}"));
+        var state = Text(pupilFoldersReachable == false
+            ? (InPedagogicalPackage ? "Das Laufwerk mit den Schülerordnern ist gerade nicht erreichbar. Neue Wahlen werden eingelesen, sobald es wieder da ist."
+                : "Die Schülerordner sind hier nicht erreichbar. Das ist im Verwaltungsnetz normal: Neue Wahlen werden im pädagogischen Netz eingelesen.") + $" Zuletzt geprüft: {DateTime.Now:t}"
+            : $"Automatisch eingelesen: {importedCount}. Offene Konflikte: {collections.Length}. Zuletzt geprüft: {DateTime.Now:t}");
+        state.Name = "CollectionState"; collectionResults.Children.Add(state);
         foreach (var preview in collections)
         {
             var box = new CheckBox { IsChecked = selections.GetValueOrDefault(Key(preview), true) };
@@ -436,6 +445,14 @@ public sealed partial class TeacherWindow
         }
         return directory ?? "";
     }
+    /// <summary>Without the program nobody can choose. If it cannot be read, nothing is distributed at all instead of half of it.</summary>
+    private static async Task<StudentProgramSource?> LoadProgram(string directory)
+    {
+        if (directory.Length == 0) return null;
+        try { return await Task.Run(() => StudentProgramSource.Load(directory)); }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        { throw new InvalidOperationException($"Es wurde nichts verteilt: Das Schülerprogramm lässt sich nicht lesen ({directory}). {ex.Message} Den Ordner ändern Sie in Schritt 1 unter „Erweitert: Schülerprogramm automatisch mitverteilen“."); }
+    }
     // Runs off the UI thread: no control access here. The store is not used concurrently, because the window is
     // locked and automatic collection pauses while RunWithProgress is active.
     private (string Line, bool Delivered) DistributeOne(ProfileDistribution service, StudentRecord record, string root, string actorName, OfferCatalog catalog, StudentProgramSource? program)
@@ -454,17 +471,21 @@ public sealed partial class TeacherWindow
                 || !string.Equals(latest.Profile.WindowsUsername, current.WindowsUsername, StringComparison.Ordinal)
                 || System.Text.Json.JsonSerializer.Serialize(latest.Profile.Prerequisites, DocumentJson.Options) != System.Text.Json.JsonSerializer.Serialize(current.Student.Prerequisites, DocumentJson.Options))
                 latest = service.Issue(current);
-            var result = service.Distribute(current, latest, catalog);
-            var programText = "";
-            if (program is not null)
-            {
-                var delivery = service.DeliverProgram(store.Students().Single(s => s.Student.ExternalStudentId == record.Student.ExternalStudentId), program);
-                programText = delivery.Status == "verteilt" ? " · Programm bereitgestellt" : " · Programm: " + DistributionText(delivery.Status);
-            }
-            return (current.Student.DisplayName + ": " + DistributionText(result.Status) + programText, result.Status == "verteilt");
+            return Deliver(service, current, latest, catalog, program);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
         { return (record.Student.DisplayName + ": " + ex.Message, false); }
+    }
+    /// <summary>Profile, offer and program for one person. Supplied is only who has got everything.</summary>
+    private static (string Line, bool Delivered) Deliver(ProfileDistribution service, StudentRecord record, IssuedProfile issued, OfferCatalog catalog, StudentProgramSource? program)
+    {
+        var name = record.Student.DisplayName;
+        var result = service.Distribute(record, issued, catalog);
+        if (result.Status != "verteilt") return ($"{name}: {DistributionText(result.Status)}", false);
+        if (program is null) return ($"{name}: zugestellt", true);
+        var delivery = service.DeliverProgram(record, program);
+        return delivery.Status == "verteilt" ? ($"{name}: zugestellt · Programm bereitgestellt", true)
+            : ($"{name}: Das Schülerprogramm ließ sich nicht kopieren, ohne es ist keine Wahl möglich. {delivery.Detail.Replace("Schülerprogramm: ", "")} Bitte beheben und noch einmal verteilen.", false);
     }
     /// <summary>
     /// Long file work with a visible progress bar in the footer. The window stays responsive but locked: navigation,
@@ -479,6 +500,8 @@ public sealed partial class TeacherWindow
             var remaining = done > 0 && done < total ? (DateTime.Now - started) / done * (total - done) : (TimeSpan?)null;
             busyText.Text = text + (remaining is { } r ? $" · noch etwa {Math.Ceiling(r.TotalMinutes):0} min" : "");
         }
+        // The minute check is short and nobody started it on purpose: wait for it instead of refusing.
+        for (var i = 0; collecting && !busy && i < 300; i++) await Task.Delay(100);
         if (busy || collecting) throw new InvalidOperationException("Es läuft gerade ein anderer Vorgang (z. B. automatisches Einsammeln). Bitte kurz warten und erneut starten.");
         busy = true; collecting = true;
         busyPanel.IsVisible = true; navigation.IsEnabled = false; pageHost.IsEnabled = false; yearSwitchButton.IsEnabled = false;
@@ -491,6 +514,26 @@ public sealed partial class TeacherWindow
     }
     public static bool FinallyCollected(IAdministrationStore store, string studentId) =>
         store is SqliteAdministrationStore sql && sql.CollectedStudentIds().Contains(studentId);
+    /// <summary>Folders that cannot be read right now. A missing drive is asked once, so an unreachable server does not cost a timeout per person.</summary>
+    private static HashSet<string> Unreachable(IEnumerable<StudentRecord> records)
+    {
+        var drives = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        return [.. records.Where(r =>
+        {
+            var drive = Path.GetPathRoot(r.HomeDirectory) ?? "";
+            if (!drives.TryGetValue(drive, out var there)) drives[drive] = there = Directory.Exists(drive);
+            return !there || !Directory.Exists(r.HomeDirectory);
+        }).Select(r => r.Student.ExternalStudentId)];
+    }
+    /// <summary>The button „Jetzt … prüfen“: always answers, also when there is nothing new.</summary>
+    private async Task CollectNow()
+    {
+        if (collecting) { SetStatus("Es wird gerade eingelesen. Das Ergebnis erscheint gleich.", FeedbackKind.Info); return; }
+        lastCollectionHints = ""; var before = status.Text;
+        await CollectAutomatically();
+        if (status.Text == before && lastCollectionHints.Length == 0)
+            SetStatus(pupilFoldersReachable == false ? "Die Schülerordner sind hier nicht erreichbar." : "Keine neuen Kurswahlen gefunden.", FeedbackKind.Info);
+    }
     private async Task CollectAutomatically()
     {
         if (collecting || session is null || store is null) return;
@@ -500,8 +543,19 @@ public sealed partial class TeacherWindow
         {
             var pending = ImmutableArray.CreateBuilder<CollectionPreview>(); var messages = new List<string>(); var count = 0;
             var cleared = (activeStore as SqliteAdministrationStore)?.CollectedStudentIds() ?? new HashSet<string>();
-            foreach (var record in activeStore.Students().Where(r => r.MappingConfirmed && r.Student.GraduationYear == activeSession.Catalog.GraduationYear))
+            var records = activeStore.Students().Where(r => r.MappingConfirmed && r.Student.GraduationYear == activeSession.Catalog.GraduationYear).ToArray();
+            var unreachable = records.Length == 0 ? [] : await Task.Run(() => Unreachable(records));
+            if (session != activeSession || store != activeStore) return;
+            var wasReachable = pupilFoldersReachable;
+            pupilFoldersReachable = records.Length == 0 ? null : unreachable.Count < records.Length;
+            foreach (var record in records)
             {
+                // Nowhere reachable is one fact, not a hint per person. A leaver's folder may be gone for good.
+                if (unreachable.Contains(record.Student.ExternalStudentId))
+                {
+                    if (pupilFoldersReachable == true && !record.HasLeft() && !cleared.Contains(record.Student.ExternalStudentId)) messages.Add(record.Student.DisplayName + ": Der Schülerordner ist nicht erreichbar (" + record.HomeDirectory + ").");
+                    continue;
+                }
                 try
                 {
                     // Nutzerentscheidung 11.11.2026: after the final collection everything happens in the teacher program.
@@ -517,12 +571,7 @@ public sealed partial class TeacherWindow
                     if (preview.Duplicate) continue;
                     if (final && preview.Conflict.Length == 0)
                         preview = preview with { Conflict = "Geänderte Wahl nach dem abschließenden Einsammeln. Nur nach bewusster Entscheidung übernehmen." };
-                    if (preview.Conflict.Length > 0)
-                    {
-                        if (!dismissedConflicts.Contains(record.Student.ExternalStudentId + ":" + loaded.ContentToken))
-                            pending.Add(preview);
-                        continue;
-                    }
+                    if (preview.Conflict.Length > 0) { pending.Add(preview); continue; }
                     activeSession.Confirm(preview, true, false, "Automatische Sammlung aus bestätigtem Schülerordner"); count++;
                 }
                 catch (ObjectDisposedException) when (store != activeStore) { return; }
@@ -531,12 +580,20 @@ public sealed partial class TeacherWindow
             }
             collections = pending.ToImmutable();
             RenderCollectionStatus(count, messages);
-            if (count > 0 || collections.Length > 0 || messages.Count > 0)
-                SetStatus($"Automatische Sammlung: {count} neue Wahlen; {collections.Length + messages.Count} Hinweise unter Kurswahlen einsammeln.",
-                    collections.Length + messages.Count > 0 ? FeedbackKind.Warning : FeedbackKind.Success);
+            // The banner also shows the answer to what the advisers have just done. It is replaced only by something new,
+            // not every minute by the same hint; the page itself always shows all of them.
+            var hints = string.Join("\n", messages.Concat(collections.Select(c => c.Choice.StudentId + c.Origin.ContentHash)));
+            if (count > 0 || hints.Length > 0 && hints != lastCollectionHints)
+                SetStatus($"Automatische Sammlung: {(count == 1 ? "1 neue Wahl" : $"{count} neue Wahlen")}" + (hints.Length == 0 ? "." : $"; {(collections.Length + messages.Count == 1 ? "1 Hinweis" : $"{collections.Length + messages.Count} Hinweise")} unter Kurswahlen einsammeln."),
+                    hints.Length > 0 ? FeedbackKind.Warning : FeedbackKind.Success);
+            else if (InPedagogicalPackage && pupilFoldersReachable == false && wasReachable != false)
+                SetStatus("Das Laufwerk mit den Schülerordnern ist gerade nicht erreichbar. Neue Wahlen werden eingelesen, sobald es wieder da ist.", FeedbackKind.Warning);
+            lastCollectionHints = hints;
             Refresh(preserveEditor: true); UpdateDashboard();
-            if (count > 0 && visiblePage == "results" && pageHost.GetLogicalDescendants().OfType<Button>().FirstOrDefault(b => b.Name == "ChoiceSave")?.IsEnabled != true)
-                ShowResults();
+            if (count > 0 && visiblePage == "results")
+            {
+                if (choiceEditor?.HasUnsavedInput() == true) choiceEditor.CheckOutdated(); else ShowResults();
+            }
         }
         catch (Exception ex) { if (session == activeSession) SetError("Automatische Sammlung nicht abgeschlossen: " + ex.Message); }
         finally { collecting = false; }

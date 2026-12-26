@@ -29,6 +29,7 @@ public sealed partial class TeacherWindow
     {
         if (store is null || session is null) return;
         var cleared = ClearedStudentIds();
+        var leavers = states.Where(s => s.HasLeft).ToArray(); states = [.. states.Where(s => !s.HasLeft)];
         var missing = states.Where(s => s.Active is null).ToArray();
         var unfinished = states.Where(s => s.Active is not null && !ChoiceOverview.IsFinished(s)).ToArray();
         var card = new StackPanel { Spacing = 8 };
@@ -51,6 +52,9 @@ public sealed partial class TeacherWindow
             card.Children.Add(CompactLine(columns, [Text(name), Text(group.Length.ToString()), Text((group.Length - open - started).ToString()), Count(started), openText,
                 Text(open == 0 ? "" : string.Join("; ", group.Where(s => s.Active is null).Take(4).Select(s => s.Record.Student.DisplayName)) + (open > 4 ? " …" : ""))]));
         }
+        if (leavers.Length > 0)
+            card.Children.Add(new TextBlock { Name = "CollectionLeavers", Foreground = Muted, FontSize = 13, TextWrapping = TextWrapping.Wrap,
+                Text = $"Nicht mitgezählt: {(leavers.Length == 1 ? "1 bestätigter Abgänger" : $"{leavers.Length} bestätigte Abgänger")} ({string.Join("; ", leavers.Take(4).Select(s => s.Record.Student.DisplayName))}{(leavers.Length > 4 ? " …" : "")})." });
         var actions = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
         void Add(string name, string label, bool enabled, ChoiceStateFilter filter, string help)
         {
@@ -61,10 +65,10 @@ public sealed partial class TeacherWindow
         Add("ProgressUnfinished", $"Nicht fertige Wahlen zeigen ({unfinished.Length}) →", unfinished.Length > 0, ChoiceStateFilter.Violation, "Diese Personen haben gespeichert, aber es fehlt noch etwas, oder die Wahl verletzt eine Regel. Im Schülerprogramm steht, was noch zu tun ist.");
         card.Children.Add(actions);
         collectionProgress.Content = Surface(card, 14);
-        RenderFinalState(states, missing, cleared);
+        RenderFinalState(states, missing, cleared, leavers);
     }
 
-    private void RenderFinalState(TeacherState[] states, TeacherState[] missing, IReadOnlySet<string> cleared)
+    private void RenderFinalState(TeacherState[] states, TeacherState[] missing, IReadOnlySet<string> cleared, TeacherState[] leavers)
     {
         var waiting = missing.Where(s => HasReachableFolder(s) && !cleared.Contains(s.Record.Student.ExternalStudentId)).ToArray();
         var unfinished = states.Where(s => HasReachableFolder(s) && ChoiceOverview.IsUnfinishedByPupil(s) && !cleared.Contains(s.Record.Student.ExternalStudentId)).ToArray();
@@ -76,6 +80,11 @@ public sealed partial class TeacherWindow
             : $"{cleared.Count} Schülerordner {(cleared.Count == 1 ? "ist" : "sind")} bereits geräumt" + (ready == 0 ? "." : ready == 1 ? ", 1 weiterer kann geräumt werden." : $", {ready} weitere können geräumt werden.") };
         if (waiting.Length > 0) lines.Add($"{waiting.Length} {(waiting.Length == 1 ? "Person hat" : "Personen haben")} noch nicht gewählt: {Names(waiting)}. {(waiting.Length == 1 ? "Dieser Ordner bleibt" : "Diese Ordner bleiben")} stehen, damit die Wahl noch möglich ist.");
         if (unfinished.Length > 0) lines.Add($"{unfinished.Length} {(unfinished.Length == 1 ? "Person ist" : "Personen sind")} mit der Wahl noch nicht fertig: {Names(unfinished)}. {(unfinished.Length == 1 ? "Dieser Ordner bleibt" : "Diese Ordner bleiben")} stehen, damit die Wahl fertig werden kann.");
+        var leaving = leavers.Where(s => HasReachableFolder(s) && !cleared.Contains(s.Record.Student.ExternalStudentId)).ToArray();
+        if (leaving.Length > 0) lines.Add($"{(leaving.Length == 1 ? "Der Ordner eines bestätigten Abgängers wird" : $"Die Ordner von {leaving.Length} bestätigten Abgängern werden")} dabei mitgeräumt: {Names(leaving)}.");
+        // Without the folders there is nothing to clear, whatever the numbers say.
+        if (pupilFoldersReachable == false && states.Any(s => HasReachableFolder(s) && !cleared.Contains(s.Record.Student.ExternalStudentId)))
+            lines = ["Die Schülerordner sind hier nicht erreichbar. Räumen lassen sie sich nur im pädagogischen Netz."];
         finalStateBox.Child = Text(string.Join("\n", lines));
         finalIncludeMissing.IsVisible = waiting.Length > 0;
         if (waiting.Length == 0) finalIncludeMissing.IsChecked = false;
@@ -92,6 +101,8 @@ public sealed partial class TeacherWindow
         return [.. YearStates().Where(HasReachableFolder).Where(s =>
             // Already cleared once: only what could not be removed then (e.g. a file in use). That was decided before.
             cleared.Contains(s.Record.Student.ExternalStudentId) ? Directory.Exists(StudentFolderLayout.Root(s.Record.HomeDirectory))
+            // Nobody waits for a confirmed leaver. The folder may be gone already together with the account.
+            : s.HasLeft ? Directory.Exists(StudentFolderLayout.Root(s.Record.HomeDirectory))
             : s.Active is null ? includeMissing : includeUnfinished || !ChoiceOverview.IsUnfinishedByPupil(s)).Select(s => s.Record)];
     }
 
@@ -104,7 +115,7 @@ public sealed partial class TeacherWindow
 
         var liveStack = new StackPanel { Spacing = 8 };
         liveStack.Children.Add(Heading("Laufender Wahleingang"));
-        liveStack.Children.Add(Button("Jetzt auf neue Kurswahlen prüfen", CollectAutomatically, "Sofort einlesen, ohne auf die automatische Prüfung zu warten."));
+        liveStack.Children.Add(Button("Jetzt auf neue Kurswahlen prüfen", CollectNow, "Sofort einlesen, ohne auf die automatische Prüfung zu warten."));
         liveStack.Children.Add(collectionResults);
         liveStack.Children.Add(Help("Muss ich eine Datei auswählen?", "Nein. Bei der gemeinsamen Verteilung merkt sich das Programm den Ordner jeder Person und liest die Wahl von dort. Sind Schülerordner gerade nicht erreichbar, etwa im Verwaltungsnetz, geht nichts verloren: Die Wahlen werden beim nächsten Öffnen im pädagogischen Netz eingelesen.\n\nTechnisch: Gelesen wird " + StudentFolderLayout.RootFolder + "\\" + StudentFolderLayout.DataFolder + "\\aktuell.json. Ein PDF-Kontrollbogen lässt sich nicht einlesen."));
         liveStack.Children.Add(Help("Was ist ein Konflikt?", "Ein Konflikt entsteht, wenn die Beratung die Wahl einer Person bereits geändert hat und danach eine andere Schülerwahl im Ordner liegt. Das Programm übernimmt sie dann nicht automatisch.\n\n• „Übernehmen“: Die Schülerwahl gilt (Häkchen setzen und Begründung eintragen).\n• „Verwerfen“: Der Stand der Beratung gilt; dieselbe Schülerwahl wird nicht erneut gemeldet.\n\nIn beiden Fällen bleibt die Historie vollständig erhalten."));
@@ -135,16 +146,19 @@ public sealed partial class TeacherWindow
         acceptConflicts.Margin = new Thickness(0, 0, 10, 6);
         var dismissButton = Button("Ausgewählte Konflikte verwerfen (Stand der Beratung bleibt)", () =>
         {
-            Ready(); var remaining = ImmutableArray.CreateBuilder<CollectionPreview>(); var dismissed = 0;
+            Ready(); var remaining = ImmutableArray.CreateBuilder<CollectionPreview>(); var dismissed = 0; var errors = new List<string>();
             var chosen = conflictSelection.Count > 0 ? conflictSelection.Select(c => (c.Box.IsChecked == true, c.Preview)).ToArray() : collections.Select(p => (true, p)).ToArray();
             foreach (var (selected, preview) in chosen)
             {
-                if (selected) { dismissedConflicts.Add(preview.Choice.StudentId + ":" + preview.Origin.ContentHash); dismissed++; }
-                else remaining.Add(preview);
+                if (!selected) { remaining.Add(preview); continue; }
+                try { session!.Reject(preview, reason.Text ?? ""); dismissed++; }
+                catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { remaining.Add(preview); errors.Add(ex.Message); }
             }
             collections = remaining.ToImmutable(); conflict.IsChecked = false;
-            SetInlineError(conflictErrorBox, conflictErrorText, null);
-            RenderCollectionStatus(0, []); Refresh(); SetStatus($"{dismissed} Konflikte verworfen; der Stand der Beratung bleibt gültig.", FeedbackKind.Success);
+            SetInlineError(conflictErrorBox, conflictErrorText, errors.FirstOrDefault());
+            RenderCollectionStatus(0, []); Refresh();
+            if (dismissed == 0 && errors.Count > 0) throw new InvalidOperationException(errors[0]);
+            SetStatus($"{(dismissed == 1 ? "1 Konflikt" : $"{dismissed} Konflikte")} verworfen; der Stand der Beratung bleibt gültig. Das steht in der Historie der Person." + (errors.Count > 0 ? " " + errors[0] : ""), errors.Count > 0 ? FeedbackKind.Warning : FeedbackKind.Success);
         }, "Behält den aktuellen Lehrerbestand bei und meldet dieselbe Schülerdatei nicht erneut.");
         conflictActions.Children.Add(acceptConflicts); conflictActions.Children.Add(dismissButton);
         conflictStack.Children.Add(conflictActions);
@@ -168,6 +182,7 @@ public sealed partial class TeacherWindow
                 if (finalConfirm.IsChecked != true) throw new InvalidOperationException("Bitte das Häkchen „Abgabetermin ist vorbei“ setzen.");
                 if (store is not SqliteAdministrationStore sql) throw new InvalidOperationException("Nur im lokalen Lehrerbestand möglich.");
                 await CollectAutomatically();
+                if (pupilFoldersReachable == false) throw new InvalidOperationException("Die Schülerordner sind hier nicht erreichbar. Abschließend einsammeln geht nur im pädagogischen Netz.");
                 var records = FinalCollectionTargets(finalIncludeMissing.IsVisible && finalIncludeMissing.IsChecked == true, finalIncludeUnfinished.IsVisible && finalIncludeUnfinished.IsChecked == true);
                 if (records.Length == 0) throw new InvalidOperationException("Es gibt keinen Schülerordner mit fertiger Wahl, der geräumt werden könnte.");
                 var results = new List<CleanupResult>();
@@ -178,9 +193,7 @@ public sealed partial class TeacherWindow
                     {
                         var record = records[i];
                         report(i, $"Räumen {i + 1} von {records.Length}: {record.Student.DisplayName}");
-                        var accepted = dismissedConflicts.Where(k => k.StartsWith(record.Student.ExternalStudentId + ":", StringComparison.Ordinal))
-                            .Select(k => k[(record.Student.ExternalStudentId.Length + 1)..]).ToHashSet();
-                        results.Add(await Task.Run(() => StudentFolderCleanup.Clean(sql, record, actorName, accepted)));
+                        results.Add(await Task.Run(() => StudentFolderCleanup.Clean(sql, record, actorName)));
                     }
                 });
                 finalConfirm.IsChecked = false; finalIncludeMissing.IsChecked = false; finalIncludeUnfinished.IsChecked = false;

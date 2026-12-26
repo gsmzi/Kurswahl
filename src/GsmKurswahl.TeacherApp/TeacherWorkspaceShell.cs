@@ -77,8 +77,8 @@ public sealed partial class TeacherWindow
         Closing += async (_, e) =>
         {
             if (busy) { e.Cancel = true; SetStatus("Bitte warten: Die Verteilung läuft noch. Das Fenster lässt sich danach schließen.", FeedbackKind.Warning); return; }
-            // Unsaved changes in the choice editor: ask before the window and with it the working copy disappear.
-            if (closeConfirmed || !HasUnsavedPageInput()) return;
+            // Ask before the window and with it everything typed disappears.
+            if (closeConfirmed || !HasUnsavedInput()) return;
             e.Cancel = true;
             if (closePromptOpen) return;
             closePromptOpen = true;
@@ -155,9 +155,9 @@ public sealed partial class TeacherWindow
     }
     private void OpenActiveYear()
     {
-        store?.Dispose(); store = null; session = null;
+        store?.Dispose(); store = null; session = null; ForgetInput();
         activeAsvComparison = null; distributionRoot.Text = ""; deliveryPreview.Children.Clear();
-        collections = []; conflictSelection.Clear(); dismissedConflicts.Clear(); conflict.IsChecked = false; collectionResults.Children.Clear(); detail.Children.Clear();
+        collections = []; conflictSelection.Clear(); pupilFoldersReachable = null; lastCollectionHints = ""; conflict.IsChecked = false; collectionResults.Children.Clear(); detail.Children.Clear();
         if (conflictSection is not null) conflictSection.IsVisible = false;
         importRows = []; importOrigin = null; table = null; importFormatNotice = null; mapping.Clear(); importResults.Children.Clear();
         var year = workspace?.Active;
@@ -201,15 +201,17 @@ public sealed partial class TeacherWindow
         {
             navigation.Children.Add(Button("Übersicht", Leaving(() => ShowPage("start")), "Startseite mit dem nächsten empfohlenen Arbeitsschritt und den wichtigsten Zahlen des Jahrgangs."));
             navigation.Children.Add(Button("Wahl organisieren", Leaving(ShowElection), "Wahl vorbereiten und durchführen: Fächer, Schülerliste, Schülerbestand, Schülerdateien verteilen, Kurswahlen einsammeln."));
-            navigation.Children.Add(Button("Kurswahlen bearbeiten", ShowResults, "Alle Kurswahlen filtern, einzeln ansehen und ändern, Abgänger markieren, Kontrollbögen, Kurslisten und Nachwahlbögen drucken."));
+            navigation.Children.Add(Button("Kurswahlen bearbeiten", OpenResults, "Alle Kurswahlen filtern, einzeln ansehen und ändern, Abgänger markieren, Kontrollbögen, Kurslisten und Nachwahlbögen drucken."));
             navigation.Children.Add(Button("Kursplanung", Leaving(ShowPlanning), "Wahlzahlen je Fach und Halbjahr, Planungsstände sichern, Kursstreichungen simulieren und Nachwahlbögen erstellen."));
             navigation.Children.Add(Button("ASV-Abgleich", Leaving(ShowReconciliation), "ASV-Export „zz Kursstufe Fächerwahl“ einlesen und Deckungsgleichheit prüfen."));
         }
         else
         {
-            navigation.Children.Add(Button("Zur Einrichtung", () => { ClearError(); if (store is null) LoadWorkspace(); else ShowCurrentStep(); }, "Zurück zum geführten Einrichtungsassistenten."));
+            navigation.Children.Add(Button("Zur Einrichtung", Leaving(() => { ClearError(); if (store is null) LoadWorkspace(); else ShowCurrentStep(); }), "Zurück zum geführten Einrichtungsassistenten."));
             // Announced from the start, so nobody has to guess that an evaluation exists. Not while the stock cannot be
             // opened or a network package still waits for its state: there the hint would be wrong.
+            // Choices of pupils abroad are entered during the setup already, so this page is open as soon as there are persons.
+            var choicesOpen = store is not null && workspace?.Active is not null && CurrentStudents().Length > 0;
             if (announceLaterAreas)
                 foreach (var (label, purpose) in new[]
                 {
@@ -217,6 +219,7 @@ public sealed partial class TeacherWindow
                     ("Kursplanung", "Wahlzahlen je Fach und Halbjahr."), ("ASV-Abgleich", "Wahlen mit dem ASV-Export vergleichen.")
                 })
                 {
+                    if (choicesOpen && label == "Kurswahlen bearbeiten") { navigation.Children.Add(Button(label, OpenResults, purpose)); continue; }
                     var later = new Button { Content = label, IsEnabled = false };
                     ToolTip.SetTip(later, purpose + " Verfügbar nach der Einrichtung."); ToolTip.SetShowOnDisabled(later, true);
                     navigation.Children.Add(later);
@@ -226,8 +229,8 @@ public sealed partial class TeacherWindow
         navigation.Children.Add(Button("Hilfe", Leaving(() => { ClearError(); visiblePage = "help"; pageHost.Content = Scroll(BuildOrientation()); UpdateVisualNavigation(); }), "Alle acht Schritte und die Fachbegriffe erklärt."));
         UpdateVisualNavigation();
     }
-    /// <summary>Navigation away from the current page; asks first when the choice editor holds unsaved input.</summary>
-    private Func<Task> Leaving(Action show) => async () => { if (await ConfirmLeavePage()) show(); };
+    // Clicked again on its own page the editor simply stays as it is.
+    private async Task OpenResults() { if (visiblePage == "results" || await ConfirmLeavePage()) ShowResults(); }
     private void ShowNewYear()
     {
         ClearError();
@@ -279,6 +282,7 @@ public sealed partial class TeacherWindow
             default: ShowPage("profiles"); break;
         }
     }
+    private const string LaterStep = "Dieser Schritt kommt später. Verteilen Sie zuerst die Schülerdateien (Schritt 3) oder klicken Sie dort auf „Später verteilen · Übersicht öffnen“.";
     public void JumpToWorkflowStep(int index)
     {
         var active = workspace?.Active;
@@ -316,6 +320,8 @@ public sealed partial class TeacherWindow
                 else
                     SetStep(YearSetupStep.Mapping);
             }
+            // Before anything is distributed there is nothing to collect; the greyed menu items say the same.
+            else if (active.Step != YearSetupStep.Complete && BuildDashboard().DeliveredOnce == 0) throw new InvalidOperationException(LaterStep);
             else if (index == 3) ShowPage("collection");
             else if (index == 4) { ShowPage("collection"); Reveal(transferBackExpander); }
             UpdateDashboard(); UpdateVisualNavigation(); UpdateWorkflowProgress();
@@ -434,14 +440,15 @@ public sealed partial class TeacherWindow
         programExpander.Content = Labeled("Schülerprogramm mitverteilen", programRow, "Optional. Das Programm wird nach „" + StudentFolderCleanup.ProgramFolder + "“ im persönlichen Ordner kopiert, daneben liegt die Startdatei „" + StudentFolderLayout.LauncherFile + "“. Beim abschließenden Einsammeln wird beides wieder entfernt. Die Startdatei übergibt den Datenordner; appsettings.json muss nicht angepasst werden.");
         panel.Children.Add(programExpander);
         panel.Children.Add(offerErrorBox);
-        var next = Button("Fachangebot bestätigen · weiter zur Schülerliste", () =>
+        var backToOverview = active.Step == YearSetupStep.Complete && CurrentStudents().Any();
+        var next = Button("Fachangebot bestätigen · " + (backToOverview ? "zur Übersicht" : "weiter zur Schülerliste"), () =>
         {
             if (workspace.Active!.Catalog.Offers.Count(o => o.Type == CourseType.Lf && o.Status is OfferStatus.Offered or OfferStatus.Established) < 3)
             {
                 SetInlineError(offerErrorBox, offerErrorText, "Bitte mindestens drei Leistungsfachangebote auswählen.");
                 throw new InvalidOperationException("Bitte mindestens drei Leistungsfachangebote auswählen.");
             }
-            if (workspace.Active.Step == YearSetupStep.Complete && CurrentStudents().Any())
+            if (backToOverview)
                 ShowPage("start");
             else
                 SetStep(YearSetupStep.Import);

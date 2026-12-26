@@ -5,9 +5,9 @@ namespace GsmKurswahl.Application.Tests;
 public class TeacherWorkflowTests
 {
     private static readonly DateOnly Today = new(2027, 3, 10);
-    private static TeacherDashboard State(int students = 10, int choices = 0, int pending = 0, int once = 0, int choosing = 0, int collected = 0, int reselections = 0, int reviews = 0, int violations = 0, int abroad = 0, int unfinished = 0) =>
+    private static TeacherDashboard State(int students = 10, int choices = 0, int pending = 0, int once = 0, int choosing = 0, int collected = 0, int reselections = 0, int reviews = 0, int violations = 0, int abroad = 0, int unfinished = 0, bool mayChange = false) =>
         new(students, 0, 0, 0, once, choices, reselections, reviews, violations)
-        { DeliveryPending = pending, DeliveredOnce = once, StillChoosing = choosing, Collected = collected, Abroad = abroad, Unfinished = unfinished };
+        { DeliveryPending = pending, DeliveredOnce = once, StillChoosing = choosing, Collected = collected, Abroad = abroad, Unfinished = unfinished, MayStillChange = mayChange };
     private static TeacherNextStep Next(TeacherDashboard s, bool pupilNetwork = false, DateOnly? deadline = null, int conflicts = 0) =>
         TeacherWorkflow.Next(s, conflicts, pupilNetwork, deadline, Today);
 
@@ -34,6 +34,24 @@ public class TeacherWorkflowTests
         Assert.Equal(TeacherTarget.Collection, Next(all, true, Today).Target);
         Assert.Equal(TeacherTarget.FinalCollection, Next(all, true, Today.AddDays(-1)).Target);
         Assert.Equal(TeacherTarget.FinalCollection, Next(all, true).Target);
+    }
+
+    [Fact] public void ChangedFilesAreDistributedAgainWhileFinishedChoicesCanStillBeChanged()
+    {
+        // Everybody has chosen before the deadline; one pupil's prior education was corrected afterwards.
+        var next = Next(State(choices: 10, once: 10, pending: 1, mayChange: true), true, Today.AddDays(5));
+        Assert.Equal((3, TeacherTarget.Distribution), Pair(next)); Assert.Contains("Eine Person braucht neue Schülerdateien", next.Text);
+        Assert.True(State(choices: 10, once: 10, mayChange: true).AnyoneChoosing);
+    }
+
+    [Fact] public void AdministrationNetworkSuggestsNothingThatNeedsThePupilsFolders()
+    {
+        var open = State(choices: 10, once: 10, reviews: 3);
+        Assert.Equal(TeacherTarget.Planning, Next(open).SecondTarget);
+        Assert.Equal(TeacherTarget.FinalCollection, TeacherWorkflow.Next(open, 0, false, null, Today, foldersReachable: true).SecondTarget); // everything on one computer
+        // A state brought over before the deadline is only for looking.
+        var early = Next(open, deadline: Today.AddDays(3));
+        Assert.Equal((4, TeacherTarget.Collection), Pair(early)); Assert.Equal(TeacherTarget.OpenTransfer, early.SecondTarget); Assert.Contains("Ändern Sie hier noch nichts", early.Text);
     }
 
     [Fact] public void StartedChoicesAreNotCalledComplete()

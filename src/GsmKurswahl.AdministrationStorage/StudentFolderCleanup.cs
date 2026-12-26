@@ -18,8 +18,8 @@ public static class StudentFolderCleanup
     private static readonly string[] LockFiles = ["aktuell.json.lock", ".profil.lock"];
     private const long MaximumBytes = 2 * 1024 * 1024;
 
-    // acceptedChoiceTokens: content hashes of pupil files a teacher explicitly dismissed in favour of the teacher stock.
-    public static CleanupResult Clean(SqliteAdministrationStore store, StudentRecord record, string actor, IReadOnlySet<string> acceptedChoiceTokens)
+    // A pupil file the advisers rejected counts as decided: the history names it as origin, too (TeacherSession.Reject).
+    public static CleanupResult Clean(SqliteAdministrationStore store, StudentRecord record, string actor)
     {
         var id = record.Student.ExternalStudentId;
         if (string.IsNullOrWhiteSpace(actor)) throw new ArgumentException("Bearbeiterkennung erforderlich.");
@@ -48,7 +48,7 @@ public static class StudentFolderCleanup
                 if (choice.Bytes is not null)
                 {
                     var token = Token(choice.Bytes);
-                    if (!store.History(id).Any(r => r.ImportOrigin?.ContentHash == token) && !acceptedChoiceTokens.Contains(token))
+                    if (!store.History(id).Any(r => r.ImportOrigin?.ContentHash == token))
                         return new(id, "nicht_eingesammelt", "Aktuelle Schülerwahl ist noch nicht im Lehrerbestand (oder offener Konflikt); nichts entfernt.");
                 }
                 var archive = found.Select(f => new CollectedFile(1, Guid.NewGuid(), id, DateTimeOffset.UtcNow, actor,

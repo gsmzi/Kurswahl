@@ -52,7 +52,8 @@ public sealed class DemoWorkspaceTests
                 Assert.Equal(16, analysis.Combinations.Length); Assert.NotEmpty(analysis.Overlaps);
                 foreach (var id in new[] { "BIO-LF-BILI", "BIO-BF-BILI", "INF-BF", "PSY-WF", "SIA-SK", "F-LF", "L-BF" })
                     Assert.Contains(analysis.Demand, d => d.OfferId == id && d.All > 0);
-                Assert.Equal(80, TeacherDashboardBuilder.Build(store, session).Delivered);
+                // The four confirmed leavers are in no figure any more.
+                var figures = TeacherDashboardBuilder.Build(store, session); Assert.Equal((76, 76, 76, 4), (figures.Students, figures.Delivered, figures.Choices, figures.Leavers));
                 var r = states[0].Record;
                 session.Save(states[0].Active!.Snapshot, states[0].Active!.Id, RevisionSource.TeacherEdit, "Demo Teständerung");
             }

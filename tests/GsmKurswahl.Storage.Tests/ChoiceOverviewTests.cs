@@ -56,6 +56,20 @@ public class ChoiceOverviewTests
         Assert.NotEmpty(ChoiceOverview.Violations(States[1].Validation));
     }
 
+    [Fact] public void ConfirmedLeaversAreNoTaskAndOnNoCourseList()
+    {
+        TeacherState Leaving(TeacherState s) => s with { Record = s.Record with { Student = s.Record.Student with { Departure = DepartureStatus.ConfirmedDeparture } } };
+        var states = States; states[0] = Leaving(states[0]); states[1] = Leaving(states[1]); states[3] = Leaving(states[3]);
+        foreach (var filter in Enum.GetValues<ChoiceStateFilter>().Except([ChoiceStateFilter.All, ChoiceStateFilter.HintsCleared]))
+            Assert.DoesNotContain(ChoiceOverview.Apply(states, new(State: filter)), s => s.HasLeft);
+        Assert.Equal(5, ChoiceOverview.Apply(states, new()).Length); // still there to look at and to take the mark back
+        var list = ChoiceOverview.Members(states, Catalog, "D-LF");
+        Assert.Equal(new[] { "demo-003", "demo-005" }, list.Members.Select(m => m.Student.Student.ExternalStudentId)); Assert.Equal(2, list.Leavers);
+        // An expected leaver is still here and counts like everybody else.
+        var expected = States[1] with { Record = States[1].Record with { Student = States[1].Record.Student with { Departure = DepartureStatus.ExpectedDeparture } } };
+        Assert.Single(ChoiceOverview.Apply([expected], new(State: ChoiceStateFilter.Violation)));
+    }
+
     [Fact] public void CourseFilterAndCourseListUseOfferAndSemester()
     {
         Assert.Equal(new[] { "demo-001", "demo-003", "demo-005" }, Ids(ChoiceOverview.Apply(States, new(OfferId: "G-BF"))));

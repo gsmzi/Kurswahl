@@ -21,7 +21,7 @@ public class TeacherWindowTests
     [InlineData("ETH", "KR", false)]
     [InlineData(null, "KR", false)]
     [InlineData("ER", "KR", true)]
-    public void TeacherEditorRestrictsReligionAndPreservesInvalidEntriesForRemoval(string? grade10, string other, bool stored)
+    public void GridMarksForbiddenReligionAndKeepsStoredEntriesForRemoval(string? grade10, string other, bool stored)
     {
         var root = Path.Combine(Path.GetTempPath(), "gsm-religion-editor-" + Guid.NewGuid());
         var catalog = TestData.WorkflowCatalog with
@@ -49,36 +49,21 @@ public class TeacherWindowTests
                 window.GetLogicalDescendants().OfType<Button>().Single(b => b.Content?.ToString() == label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 window.UpdateLayout();
             }
-            Click("Wahl organisieren"); Click("Schülerbestand"); Click("Öffnen");
-            var boxes = window.GetLogicalDescendants().OfType<CheckBox>().ToArray();
-            Assert.Contains(boxes, b => b.Name == "TeacherChoice_ETH_BF_1" && b.IsEnabled);
-            if (grade10 is "ER" or "KR")
-                Assert.Contains(boxes, b => b.Name == $"TeacherChoice_{grade10}_BF_1" && b.IsEnabled);
-            var wrong = boxes.Where(b => b.Name?.StartsWith($"TeacherChoice_{other}_BF_") == true).ToArray();
+            IEnumerable<T> All<T>() where T : Control => window.GetLogicalDescendants().OfType<T>().Distinct();
+            void ClickNamed(string name) { All<Button>().Single(b => b.Name == name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); window.UpdateLayout(); }
+            string? Offered(string id) => All<ComboBox>().Single(b => b.Name == "ChoiceAdd").ItemsSource!.Cast<object>().SingleOrDefault(o => o.GetType().GetProperty("Value")!.GetValue(o) as string == id)?.ToString();
+            const string marked = "persönliche Voraussetzung fehlt";
+            Click("Kurswahlen bearbeiten"); ClickNamed("ResultOpen_demo-001");
+            Assert.DoesNotContain(marked, Offered("ETH-BF"));
+            if (grade10 is "ER" or "KR") Assert.DoesNotContain(marked, Offered(grade10 + "-BF"));
             if (stored)
             {
-                Assert.Equal(4, wrong.Length);
-                var first = wrong.Single(b => b.Name!.EndsWith("_1"));
-                Assert.True(first.IsChecked); Assert.True(first.IsEnabled);
-                Assert.All(wrong.Where(b => b != first), b => Assert.False(b.IsEnabled));
-                first.IsChecked = false;
-                Assert.False(first.IsEnabled);
+                // A stored entry against the rule stays visible and is named as violation; it can only be taken out.
+                Assert.True(All<CheckBox>().Single(b => b.Name == $"Choice_{other}_BF_1").IsChecked); Assert.Null(Offered(other + "-BF"));
+                Assert.Contains(All<TextBlock>(), t => t.Text?.Contains("katholische Religion nicht wählbar") == true);
+                ClickNamed($"ChoiceRemove_{other}_BF"); Assert.DoesNotContain(All<CheckBox>(), b => b.Name == $"Choice_{other}_BF_1");
             }
-            else if (grade10 is null or "ETH")
-            {
-                Assert.Equal(4, wrong.Length);
-                Assert.All(wrong, b => Assert.True(b.IsEnabled));
-                Assert.Contains(boxes, b => b.Name == "TeacherChoice_ER_BF_1" && b.IsEnabled);
-            }
-            else Assert.Empty(wrong);
-            foreach (var box in window.GetLogicalDescendants().OfType<ComboBox>().Where(b => b.Name is "OralSubject1" or "OralSubject2"))
-            {
-                var items = box.Items.OfType<ComboBoxItem>().ToArray();
-                if (grade10 is null or "ETH")
-                    Assert.Contains(items, i => i.Content?.ToString() == "Katholische Religion" && i.IsEnabled);
-                else Assert.DoesNotContain(items, i => i.Content?.ToString() == (other == "ER" ? "Evangelische Religion" : "Katholische Religion") && i.IsEnabled);
-                if (stored && box.Name == "OralSubject1") Assert.False(((ComboBoxItem)box.SelectedItem!).IsEnabled);
-            }
+            if (grade10 is null or "ETH") Assert.DoesNotContain(marked, Offered(other + "-BF")); else Assert.Contains(marked, Offered(other + "-BF"));
         }
         finally { TestWindows.CloseDiscarding(window); if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
@@ -229,6 +214,13 @@ public class TeacherWindowTests
             window.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "CreateYear").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.UpdateLayout();
             Assert.Equal(YearSetupStep.Offer, new TeacherWorkspace(root).Active!.Step);
+            // Nothing can be collected yet: neither the menu nor the tiles lead there.
+            foreach (var later in new[] { "Übersicht", "Kurswahlen bearbeiten", "Kursplanung", "ASV-Abgleich" }) Assert.False(window.GetLogicalDescendants().OfType<Button>().Single(b => b.Classes.Contains("nav") && b.Content?.ToString() == later).IsEnabled);
+            foreach (var tile in new[] { 3, 4 })
+            {
+                window.JumpToWorkflowStep(tile); window.UpdateLayout();
+                Assert.Contains(window.GetLogicalDescendants().OfType<Button>(), b => b.Name == "ConfirmSetupOffer"); Assert.Contains(window.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text?.Contains("Dieser Schritt kommt später") == true);
+            }
             window.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "ConfirmSetupOffer").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal(YearSetupStep.Import, new TeacherWorkspace(root).Active!.Step);
         }
@@ -345,6 +337,8 @@ public class TeacherWindowTests
         Directory.CreateDirectory(targetFolder);
         var workspace = new TeacherWorkspace(root); workspace.Create(TestData.WorkflowCatalog, "demo-beratung");
         workspace.Update(workspace.Active! with { Step = YearSetupStep.Mapping });
+        // Own school presets without a program folder; the checked-in ones name a folder that only exists in a release.
+        File.WriteAllBytes(Path.Combine(root, SchoolDefaults.FileName), System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new SchoolDefaults(1, "", ""), DocumentJson.Options));
         using (var db = workspace.OpenActive())
             db.SaveStudent(new(SchemaVersions.StudentRecord, new AdministrativeStudent(Guid.NewGuid(), "demo-001", "Demo Eins", "10a", 2029, DepartureStatus.Active, PriorEducation.Unknown with { InformaticsImp = Knowledge.Yes })
             { FirstName = "Demo", LastName = "Eins" }, "", "10a/Eins.Demo", false, 1, "demo-beratung", DateTimeOffset.UtcNow, null), null);
@@ -701,16 +695,20 @@ public class TeacherWindowTests
             Assert.Equal(1, store.Students().Single().Version);
             Assert.Null(store.Students().Single().Student.Prerequisites.SportExemptSemesters);
 
-            window.GetLogicalDescendants().OfType<TextBox>().Single(t => t.Name == "StudentEditReason").Text = "Reguläres Fach ergänzen";
-            window.GetLogicalDescendants().OfType<CheckBox>().Single(b => b.Name == "TeacherChoice_D_BF_1").IsChecked = true;
-            window.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "SaveTeacherChoice").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            // The choice is changed in the grid; what the current offer does not know stays untouched there.
+            sportBox.Text = "keine"; window.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "OpenInChoiceGrid").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); window.UpdateLayout();
+            var add = window.GetLogicalDescendants().OfType<ComboBox>().Single(b => b.Name == "ChoiceAdd");
+            add.SelectedItem = add.ItemsSource!.Cast<object>().Single(o => o.GetType().GetProperty("Value")!.GetValue(o) as string == "D-BF"); window.UpdateLayout();
+            window.GetLogicalDescendants().OfType<CheckBox>().Single(b => b.Name == "ChoiceForce").IsChecked = true;
+            window.GetLogicalDescendants().OfType<TextBox>().Single(t => t.Name == "ChoiceReason").Text = "Reguläres Fach ergänzen";
+            window.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "ChoiceSave").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.UpdateLayout();
 
             var saved = store.History("demo-001").Last().Snapshot;
             Assert.Equal([1, 2], saved.Selections.Single(s => s.OfferId == "ALT-WF").Semesters.ToArray());
             Assert.Equal([1, 3, 4], saved.Selections.Single(s => s.OfferId == "GEO-BF").Semesters.ToArray());
-            Assert.Equal([1], saved.Selections.Single(s => s.OfferId == "D-BF").Semesters.ToArray());
-            Assert.Equal(["W", "D"], saved.PlannedOralSubjects.ToArray());
+            Assert.Equal([1, 2, 3, 4], saved.Selections.Single(s => s.OfferId == "D-BF").Semesters.ToArray());
+            Assert.Equal(["D"], saved.PlannedOralSubjects.ToArray()); // economics was planned without a course; the list of changes names it
         }
         finally { window.Close(); if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
@@ -772,8 +770,10 @@ public class TeacherWindowTests
             Assert.True(Named<Border>("StudentPrereqError").IsVisible);
             Assert.True(alertBanner.IsVisible);
 
-            // Navigating to another page clears stale error banners
-            Click("Kurswahlen bearbeiten");
+            // Navigating to another page clears stale error banners; the wrong input is not dropped without a question
+            Click("Kurswahlen bearbeiten"); Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            window.OwnedWindows.Single(w => w.Name == "UnsavedStudentDialog").GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "UnsavedDiscard").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
             Assert.False(alertBanner.IsVisible);
 
             // Choices: filter reset & inline reason validation on save

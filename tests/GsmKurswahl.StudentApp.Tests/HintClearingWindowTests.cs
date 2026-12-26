@@ -57,6 +57,20 @@ public sealed class HintClearingWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void TypedExplanationSurvivesARedrawAndLeavingAsksForIt()
+    {
+        void Answer(string name) { window.OwnedWindows.Single().GetLogicalDescendants().OfType<Button>().Single(b => b.Name == name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+        Menu("Kurswahlen bearbeiten"); Click("ResultOpen_demo-001"); Click("ChoiceHintSettle_0"); Named<TextBox>("ChoiceHintReason_0").Text = "Umfang besprochen";
+        // A choice of somebody else comes in: the page is drawn again.
+        typeof(TeacherWindow).GetMethod("ShowResults", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(window, null); window.UpdateLayout();
+        Assert.True(Named<TextBox>("ChoiceHintReason_0").IsEffectivelyVisible); Assert.Equal("Umfang besprochen", Named<TextBox>("ChoiceHintReason_0").Text);
+        Menu("Kursplanung"); Answer("UnsavedCancel"); Assert.Equal("Umfang besprochen", Named<TextBox>("ChoiceHintReason_0").Text);
+        Menu("Kursplanung"); Answer("UnsavedSave"); Menu("Kurswahlen bearbeiten");
+        Assert.True(Has("ChoiceCleared")); Assert.False(Has("ChoiceHints"));
+        Click("ChoiceHintReopen_0"); Assert.False(Named<TextBox>("ChoiceHintReason_0").IsEffectivelyVisible); // the old text is not proposed again
+    }
+
+    [AvaloniaFact]
     public void UnsavedChangesMustBeSavedBeforeAHintCanBeSettled()
     {
         Menu("Kurswahlen bearbeiten"); Click("ResultOpen_demo-001");

@@ -23,8 +23,10 @@ public static class TeacherWorkflow
 {
     public const int Steps = 8;
 
-    public static TeacherNextStep Next(TeacherDashboard s, int conflicts, bool inPedagogicalNetwork, DateOnly? deadline, DateOnly today)
+    /// <param name="foldersReachable">The pupils' folders can be read here. Without them nothing can be collected or cleared, so neither is suggested.</param>
+    public static TeacherNextStep Next(TeacherDashboard s, int conflicts, bool inPedagogicalNetwork, DateOnly? deadline, DateOnly today, bool foldersReachable = false)
     {
+        foldersReachable |= inPedagogicalNetwork;
         if (conflicts > 0)
             return new(4, conflicts == 1 ? "Bei einer Person widersprechen sich Schülerwahl und Lehrerbestand. Entscheiden Sie, welche Wahl gilt."
                 : $"Bei {conflicts} Personen widersprechen sich Schülerwahl und Lehrerbestand. Entscheiden Sie, welche Wahl gilt.", "Konflikte prüfen", TeacherTarget.Conflicts);
@@ -70,9 +72,12 @@ public static class TeacherWorkflow
         }
         var foldersOpen = s.Collected == 0 && s.DeliveredOnce > 0;
         // Until the deadline pupils may still change a stored choice, so clearing the folders must not be suggested yet.
-        if (inPedagogicalNetwork && foldersOpen && deadline is { } last && last >= today)
-            return new(4, $"Von allen Personen liegt eine Kurswahl vor. Bis zum Abgabetermin am {last:dd.MM.yyyy} können die Schüler sie noch ändern; sammeln Sie erst danach abschließend ein.",
-                "Stand der Wahlen ansehen", TeacherTarget.Collection, "Schon jetzt abschließend einsammeln", TeacherTarget.FinalCollection);
+        if (foldersOpen && deadline is { } last && last >= today)
+            return foldersReachable
+                ? new(4, $"Von allen Personen liegt eine Kurswahl vor. Bis zum Abgabetermin am {last:dd.MM.yyyy} können die Schüler sie noch ändern; sammeln Sie erst danach abschließend ein.",
+                    "Stand der Wahlen ansehen", TeacherTarget.Collection, "Schon jetzt abschließend einsammeln", TeacherTarget.FinalCollection)
+                : new(4, $"Von allen Personen liegt eine Kurswahl vor. Bis zum Abgabetermin am {last:dd.MM.yyyy} können die Schüler sie im pädagogischen Netz noch ändern. Ändern Sie hier noch nichts: Der nächste Stand von dort ersetzt diesen.",
+                    "Stand der Wahlen ansehen", TeacherTarget.Collection, "Stand ist zurück: Transportdatei öffnen", TeacherTarget.OpenTransfer);
         if (inPedagogicalNetwork)
             return foldersOpen
                 ? new(4, "Alle Kurswahlen sind da. Sammeln Sie jetzt abschließend ein; dabei werden die Schülerordner geräumt.", "Abschließend einsammeln", TeacherTarget.FinalCollection)
@@ -80,8 +85,8 @@ public static class TeacherWorkflow
         if (s.MissingChoices > 0)
             return new(6, $"Für {(s.MissingChoices == 1 ? "eine Person" : $"{s.MissingChoices} Personen")} fehlt noch eine Kurswahl" + (s.Abroad > 0 ? " (z. B. Auslandsschüler)" : "")
                 + ". Die Ordner sind geräumt oder nicht vorhanden; tragen Sie die Wahl selbst ein.", "Fehlende Wahlen eintragen", TeacherTarget.MissingChoices);
-        // Only the advisers know whether somebody already cleared the folders another way, so it stays an offer here.
-        var (second, target) = foldersOpen && s.Reselections == 0
+        // Only the advisers know whether somebody already cleared the folders another way, so it stays an offer.
+        var (second, target) = foldersOpen && foldersReachable && s.Reselections == 0
             ? ("Schülerordner noch räumen", TeacherTarget.FinalCollection) : ("Weiter zur Kursplanung", TeacherTarget.Planning);
         if (s.Reselections > 0)
             return new(7, (s.Reselections == 1 ? "Eine Person muss" : $"{s.Reselections} Personen müssen") + " nachwählen. Bögen drucken, austeilen und die Rückgaben eintragen.", "Nachwahlen bearbeiten", TeacherTarget.Reselections,

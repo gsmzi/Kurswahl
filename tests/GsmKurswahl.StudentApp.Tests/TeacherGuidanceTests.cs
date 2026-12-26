@@ -217,7 +217,8 @@ public sealed class TeacherGuidanceTests
         foreach (var step in new[] { YearSetupStep.Import, YearSetupStep.Mapping })
         {
             setStep.Invoke(s.Window, [step]); s.Window.UpdateLayout();
-            Assert.All(later, l => Assert.False(Area(l).IsEffectivelyEnabled));
+            // The two persons' choices can be entered already (pupils abroad choose by mail); the evaluation comes later.
+            Assert.All(later, l => Assert.Equal(l == "Kurswahlen bearbeiten", Area(l).IsEffectivelyEnabled));
             Assert.True(Area("Zur Einrichtung").IsEffectivelyEnabled); Assert.True(Area("Einstellungen").IsEffectivelyEnabled);
             Assert.True(s.Named<TextBlock>("SetupNavigationHint").IsVisible);
         }

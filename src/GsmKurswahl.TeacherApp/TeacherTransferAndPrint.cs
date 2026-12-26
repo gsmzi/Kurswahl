@@ -127,7 +127,8 @@ public sealed partial class TeacherWindow
         };
         if (!result.TeacherSelfContained)
             extras.Add("Hinweis: Lehrerprogramm benötigt im Zielnetz eine installierte .NET-10-Desktop-Laufzeit");
-        SetStatus($"Paket für das pädagogische Netz gespeichert: {result.ArchivePath} ({string.Join("; ", extras)}). Im pädagogischen Netz vollständig in einen eigenen Ordner im persönlichen Laufwerk (U:) entpacken und „{PedagogicalTransferPackage.StarterFileName}“ starten.", FeedbackKind.Success);
+        SetStatus($"Paket für das pädagogische Netz gespeichert: {result.ArchivePath} ({string.Join("; ", extras)}). Im pädagogischen Netz vollständig in einen eigenen Ordner im persönlichen Laufwerk (U:) entpacken und „{PedagogicalTransferPackage.StarterFileName}“ starten."
+            + (result.StudentIncluded ? "" : " Achtung: Ohne Schülerprogramm können die Schüler nicht wählen. Tragen Sie seinen Ordner in Schritt 1 unter „Erweitert“ ein und speichern Sie das Paket noch einmal."), result.StudentIncluded ? FeedbackKind.Success : FeedbackKind.Warning);
     }
 
     private async Task ImportTransfer()

@@ -193,7 +193,7 @@ public sealed partial class TeacherWindow
         heading.Margin = new Thickness(0, 0, 14, 0);
         headingRow.Children.Add(heading);
         ToolTip.SetTip(yearSwitchButton, "Zwischen eingerichteten Abiturjahrgängen wechseln, das Fachangebot ansehen oder im neuen Schuljahr einen weiteren Abiturjahrgang anlegen.");
-        yearSwitchButton.Click += (_, _) => ShowManage();
+        yearSwitchButton.Click += async (_, _) => { if (await ConfirmLeavePage()) ShowManage(); };
         headingRow.Children.Add(yearSwitchButton);
         titles.Children.Add(headingRow);
         brand.Children.Add(titles);
@@ -340,15 +340,14 @@ public sealed partial class TeacherWindow
         if (active is null && visiblePage != "new") return;
         var summary = active is not null && store is not null && session is not null ? BuildDashboard() : null;
         var setup = active?.Step;
-        var stage = setup switch { YearSetupStep.Offer => 0, YearSetupStep.Import => 1, YearSetupStep.Mapping or YearSetupStep.Review => 2, _ => -1 };
-        var distributed = summary is { Students: > 0, DeliveryPending: 0 };
+        // One source for „Als Nächstes“, the guide and these tiles, so they never contradict each other.
+        var currentStep = active is null ? 0 : CurrentGuideStep();
         var strip = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*,12,*,12,*,12,*") };
         for (var i = 0; i < 5; i++)
         {
             var stepIndex = i; var guide = GuideSteps[i];
-            var complete = active is not null && (i == 0 ? setup != YearSetupStep.Offer : i == 1 ? stage > 1 || setup == YearSetupStep.Complete && summary?.Students > 0 : i == 2 ? distributed
-                : i == 3 ? summary is { Students: > 0, AnyoneChoosing: false } && distributed && collections.IsEmpty : !InPedagogicalPackage && summary is { Collected: > 0 });
-            var current = stage == i || setup == YearSetupStep.Complete && (i == 2 && !distributed || i == 3 && distributed && !complete || i == 4 && InPedagogicalPackage && distributed && collections.IsEmpty && summary is { AnyoneChoosing: false });
+            var current = i + 1 == currentStep;
+            var complete = !current && active is not null && GuideStepDone(i + 1, currentStep, summary);
             var viewing = i switch
             {
                 0 => visiblePage is "offer" or "catalog",
@@ -358,7 +357,7 @@ public sealed partial class TeacherWindow
                 _ => false
             };
             var state = current ? "Aktueller Schritt" : complete ? "Erledigt" : "Noch offen";
-            if (setup == YearSetupStep.Complete && i == 2 && !distributed) state = "Zustellungen offen";
+            if (setup == YearSetupStep.Complete && i == 2 && current) state = "Zustellungen offen";
             var caption = new StackPanel { Spacing = 3 };
             caption.Children.Add(new TextBlock { Text = guide.Title, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = viewing || current ? Accent : Ink });
             caption.Children.Add(new TextBlock { Name = "WorkflowState" + i, Text = state, FontSize = 12, Foreground = viewing || current || complete ? Accent : Muted });
@@ -371,7 +370,7 @@ public sealed partial class TeacherWindow
             tile.Background = viewing ? SoftAccent : current ? HighlightAccent : Brushes.White;
             tile.BorderBrush = viewing || current ? Accent : Line;
             tile.BorderThickness = new Thickness(viewing ? 2 : 1);
-            tile.PointerPressed += (_, _) => JumpToWorkflowStep(stepIndex);
+            tile.PointerPressed += async (_, _) => { if (viewing || await ConfirmLeavePage()) JumpToWorkflowStep(stepIndex); };
             AutomationProperties.SetName(tile, $"Schritt {i + 1}: {guide.Title}. {state}.");
             ToolTip.SetTip(tile, guide.Gist + "\n\nAnklicken, um zu diesem Schritt zu wechseln. Die Anzeige beschreibt den Arbeitsablauf, keine fachliche Freigabe.");
             Grid.SetColumn(tile, i * 2); strip.Children.Add(tile);
@@ -388,7 +387,7 @@ public sealed partial class TeacherWindow
         // Key figures only; everything that needs action is in the work list below.
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*") };
         (string Value, string Label, string Tip, Action Open)[] values = [
-            (summary.Students.ToString(), "Schüler im Jahrgang", "Gesamtzahl der für diesen Abiturjahrgang im Lehrerbestand gespeicherten Personen.", () => ShowPage("people")),
+            (summary.Students.ToString(), "Schüler im Jahrgang" + (summary.Leavers == 0 ? "" : $" · dazu {summary.Leavers} {(summary.Leavers == 1 ? "bestätigter Abgänger" : "bestätigte Abgänger")}"), "So viele Personen dieses Abiturjahrgangs stehen im Lehrerbestand. Bestätigte Abgänger zählen nirgends mehr mit; ihre Wahl bleibt gespeichert.", () => ShowPage("people")),
             ($"{(summary.AnyoneChoosing ? summary.Delivered : summary.DeliveredOnce)} / {summary.Students - summary.Abroad}", "Schülerdateien verteilt",
                 summary.AnyoneChoosing ? "So viele Personen haben Programm, Profil und Fachangebot auf dem aktuellen Stand in ihrem Ordner. Auslandsschüler zählen nicht mit."
                     : "So viele Personen haben Schülerdateien erhalten. Da niemand mehr selbst wählt, müssen spätere Änderungen am Angebot nicht mehr verteilt werden.", () => ShowPage("profiles")),

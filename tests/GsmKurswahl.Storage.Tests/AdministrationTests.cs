@@ -117,6 +117,67 @@ public sealed class AdministrationTests : IDisposable
         Assert.Equal(0, TeacherDashboardBuilder.Build(store, session).Delivered);
     }
     [Fact]
+    public void PupilWithoutTheProgramIsNotSuppliedUntilALaterDistributionSucceeds()
+    {
+        using var store = SqliteAdministrationStore.CreateNew(DbPath); var record = Record(); store.SaveStudent(record, null); var session = new TeacherSession(store, TestData.Catalog, "demo-beratung");
+        Directory.CreateDirectory(record.HomeDirectory); var program = Path.Combine(root, "publish"); Directory.CreateDirectory(program); SchoolDefaultsTests.SelfContainedStub(program); File.WriteAllText(Path.Combine(program, "GsmKurswahl.StudentApp.exe"), "neu");
+        var foreign = Path.Combine(StudentFolderLayout.Program(record.HomeDirectory), "GsmKurswahl.StudentApp.exe"); Directory.CreateDirectory(Path.GetDirectoryName(foreign)!); File.WriteAllText(foreign, "fremd");
+        var service = new ProfileDistribution(store); var issued = service.Issue(record);
+        TeacherDashboard Summary() => TeacherDashboardBuilder.Build(store, session);
+        Assert.Equal("verteilt", service.Distribute(record, issued).Status); Assert.Equal("Programm_abweichend", service.DeliverProgram(record, program).Status);
+        Assert.Equal((0, 1), (Summary().Delivered, Summary().DeliveryPending)); Assert.StartsWith("Schülerprogramm: ", store.DistributionLog().Last().Detail);
+        File.Delete(foreign);
+        Assert.Equal("verteilt", service.Distribute(record, issued).Status); Assert.Equal("verteilt", service.DeliverProgram(record, program).Status);
+        Assert.Equal((1, 0), (Summary().Delivered, Summary().DeliveryPending));
+    }
+    [Fact]
+    public void ConfirmedLeaverBlocksNothingAndIsBackWhenTheMarkIsTakenAway()
+    {
+        using var store = SqliteAdministrationStore.CreateNew(DbPath); var record = Record(); store.SaveStudent(record, null); var session = new TeacherSession(store, TestData.Catalog, "demo-beratung");
+        Directory.CreateDirectory(StudentFolderLayout.Data(record.HomeDirectory)); var service = new ProfileDistribution(store); service.Distribute(record, service.Issue(record));
+        store.SetReselection(record.Student.ExternalStudentId, true, null, "demo: Kurs gestrichen");
+        TeacherDashboard Summary() => TeacherDashboardBuilder.Build(store, session); void Mark(DepartureStatus status) { var now = store.Students().Single(); store.SaveStudent(now with { Version = now.Version + 1, Student = now.Student with { Departure = status } }, now.Version); }
+        Assert.Equal((1, 1, 1), (Summary().Students, Summary().StillChoosing, Summary().Reselections));
+        Mark(DepartureStatus.ConfirmedDeparture);
+        var gone = Summary(); Assert.Equal((0, 0, 0, 0, 0, 1), (gone.Students, gone.StillChoosing, gone.MissingChoices, gone.Reselections, gone.DeliveryPending, gone.Leavers)); Assert.False(session.Overview().Single().RequiresReselection);
+        Mark(DepartureStatus.Active);
+        Assert.Equal((1, 1, 1, 0), (Summary().Students, Summary().StillChoosing, Summary().Reselections, Summary().Leavers));
+    }
+    [Fact]
+    public void CorrectedPriorEducationNeedsNewFilesAsLongAsTheChoiceCanStillBeChanged()
+    {
+        using var store = SqliteAdministrationStore.CreateNew(DbPath); var record = Record(); store.SaveStudent(record, null); var session = new TeacherSession(store, TestData.Catalog, "demo-beratung");
+        Directory.CreateDirectory(StudentFolderLayout.Data(record.HomeDirectory)); var service = new ProfileDistribution(store); service.Distribute(record, service.Issue(record));
+        // Entered by the advisers, so nobody is „unfinished“; but the folder is there and the deadline is ahead.
+        session.Save(TestData.Choice with { StudentId = record.Student.ExternalStudentId }, null, RevisionSource.TeacherEdit, "Synthetisch");
+        store.SaveStudent(record with { Version = 2, Student = record.Student with { Prerequisites = record.Student.Prerequisites with { ContinuousBilingual = Knowledge.Yes } } }, 1);
+        var open = TeacherDashboardBuilder.Build(store, session, choiceStillOpen: true); Assert.Equal((1, 1, true), (open.DeliveryPending, open.OpenFolders, open.AnyoneChoosing));
+        var over = TeacherDashboardBuilder.Build(store, session); Assert.Equal((0, false), (over.DeliveryPending, over.AnyoneChoosing));
+        var cleared = TeacherDashboardBuilder.Build(store, session, new HashSet<string> { record.Student.ExternalStudentId }, choiceStillOpen: true); Assert.Equal((0, 0, false), (cleared.DeliveryPending, cleared.OpenFolders, cleared.AnyoneChoosing));
+    }
+    [Fact]
+    public void RejectedPupilChoiceIsAskedOnlyOnceAlsoAfterRestartAndUnderAnotherPath()
+    {
+        var record = Record(); var id = record.Student.ExternalStudentId; var file = Path.Combine(StudentFolderLayout.Data(record.HomeDirectory), "aktuell.json"); Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var pupils = TestData.Choice with { StudentId = id, Revision = 2 }; var bytes = GsmKurswahl.Storage.JsonDocuments.WriteChoice(pupils); File.WriteAllBytes(file, bytes);
+        ImportOrigin Origin(string path) => new(path, StudentFolderCleanup.Token(bytes), "m3-choice-v1", DateTimeOffset.UtcNow, "");
+        using (var store = SqliteAdministrationStore.CreateNew(DbPath))
+        {
+            store.SaveStudent(record, null); var session = new TeacherSession(store, TestData.Catalog, "demo-beratung");
+            var preview = session.Preview(pupils, id, Origin(file)); Assert.Throws<InvalidOperationException>(() => session.Reject(preview, "")); // nothing of the advisers could stay
+            session.Save(TestData.Choice with { StudentId = id }, null, RevisionSource.TeacherEdit, "Beratung"); preview = session.Preview(pupils, id, Origin(file)); Assert.NotEmpty(preview.Conflict);
+            session.Reject(preview, "Telefonisch geklärt");
+            var last = store.History(id).Last(); Assert.Equal(RevisionSource.TeacherEdit, last.Source); Assert.Empty(last.Changes); Assert.Contains("nicht übernommen", last.Reason); Assert.EndsWith("Telefonisch geklärt", last.Reason);
+        }
+        using (var store = new SqliteAdministrationStore(DbPath))
+        {
+            var session = new TeacherSession(store, TestData.Catalog, "demo-beratung");
+            Assert.True(session.Preview(pupils, id, Origin(file)).Duplicate); Assert.True(session.Preview(pupils, id, Origin(file.Replace(root, "X:"))).Duplicate);
+            Assert.NotEmpty(session.Preview(pupils with { Revision = 3 }, id, Origin(file) with { ContentHash = "neu" }).Conflict); // the pupil's next choice is asked about again
+            Assert.NotEqual("nicht_eingesammelt", StudentFolderCleanup.Clean(store, store.Students().Single(), "demo-beratung").Status); Assert.Equal(bytes, store.CollectedFiles(id).Single(f => f.FileName == "aktuell.json").Content);
+        }
+    }
+    [Fact]
     public void ReimportPreservesAdministrativeCorrectionsAndChoiceHistory()
     {
         using var store = SqliteAdministrationStore.CreateNew(DbPath);

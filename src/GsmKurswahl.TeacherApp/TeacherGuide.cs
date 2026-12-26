@@ -53,7 +53,7 @@ public sealed partial class TeacherWindow
             ["Auf der Übersicht unter „Heute zu erledigen“ von oben nach unten vorgehen: fehlende Wahlen, Regelverletzungen, fachlich zu klären.",
              "Unter „Kurswahlen bearbeiten“ einen Namen anklicken, die Halbjahre im Raster ändern und speichern. Die ursprüngliche Schülerwahl bleibt in der Historie.",
              "Gelbe Hinweise, die besprochen sind, bei der Person als geklärt markieren. Ändert sich die Wahl, gehen sie wieder auf.",
-             "Personen, die voraussichtlich abgehen, in der Spalte „Abgänger“ markieren."],
+             "Abgänger in der Spalte „Abgänger“ markieren. Bestätigte Abgänger zählen danach nirgends mehr mit; ihre Wahl bleibt gespeichert."],
             "Fertig, wenn keine Regelverletzung mehr offen ist. Gelb markierte Punkte entscheidet die Oberstufenberatung."),
         new(7, "Kurse planen, Nachwahl", AdminNetwork, "Wahlzahlen ansehen, Kurse streichen, Betroffene nachwählen lassen.",
             ["Unter „Kursplanung“ die Wahlzahlen ansehen. Ein Kurs, der nicht zustande kommt, wird über das ✕ neben der Zahl gestrichen; vorher zeigt eine Vorschau alle Betroffenen.",
@@ -72,10 +72,13 @@ public sealed partial class TeacherWindow
     /// <summary>True in the copy that was unpacked from the network package, i.e. where the pupils' folders are reachable.</summary>
     private bool InPedagogicalPackage => transferPackageDirectory is not null;
 
-    private TeacherDashboard BuildDashboard() => TeacherDashboardBuilder.Build(store!, session!, (store as SqliteAdministrationStore)?.CollectedStudentIds());
+    /// <summary>Until the deadline a finished choice can still be changed, as long as the folder is there. Without a deadline that is so until the final collection.</summary>
+    private bool ChoiceStillOpen => workspace?.Active?.SubmissionDeadline is { } end ? end >= DateOnly.FromDateTime(DateTime.Today) : InPedagogicalPackage;
+
+    private TeacherDashboard BuildDashboard() => TeacherDashboardBuilder.Build(store!, session!, (store as SqliteAdministrationStore)?.CollectedStudentIds(), ChoiceStillOpen);
 
     private TeacherNextStep NextStep(TeacherDashboard summary) => TeacherWorkflow.Next(summary, collections.Length, InPedagogicalPackage,
-        workspace?.Active?.SubmissionDeadline, DateOnly.FromDateTime(DateTime.Today));
+        workspace?.Active?.SubmissionDeadline, DateOnly.FromDateTime(DateTime.Today), pupilFoldersReachable == true);
 
     private int CurrentGuideStep() => workspace?.Active?.Step switch
     {
@@ -117,13 +120,11 @@ public sealed partial class TeacherWindow
     /// <summary>Goes to the page where a workflow step is done; usable from the overview and from help.</summary>
     private void OpenGuideStep(int number)
     {
-        if (number <= 3) { JumpToWorkflowStep(number - 1); return; }
-        if (workspace?.Active?.Step != YearSetupStep.Complete && number != 4)
-            throw new InvalidOperationException("Dieser Schritt kommt später. Bitte zuerst die Einrichtung bis zum Verteilen abschließen.");
+        if (number <= 5) { JumpToWorkflowStep(number - 1); return; }
+        if (workspace?.Active?.Step != YearSetupStep.Complete)
+            throw new InvalidOperationException(LaterStep);
         switch (number)
         {
-            case 4: ShowPage("collection"); break;
-            case 5: ShowPage("collection"); Reveal(transferBackExpander); break;
             case 6: ShowChoices(ChoiceStateFilter.All); break;
             case 7: ShowPlanning(); break;
             default: ShowReconciliation(); break;

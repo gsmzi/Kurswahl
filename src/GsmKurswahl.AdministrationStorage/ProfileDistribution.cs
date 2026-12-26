@@ -129,8 +129,14 @@ public sealed class ProfileDistribution(IAdministrationStore store)
         catch (InvalidDataException ex) { status = ex.Message; detail = "Vorhandene Programmdateien weichen ab und bleiben unverändert."; }
         // A wrong source or store must not abort the delivery to all remaining pupils of a batch.
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { status = "Programmquelle_ungeeignet"; detail = ex.Message; }
+        catch (IOException ex) when ((ex.HResult & 0xFFFF) is 0x27 or 0x70 or 0x50F) { status = "Speicher_voll"; detail = "Im Schülerordner ist kein Speicherplatz mehr frei."; }
         catch (IOException) { status = "Zugriff_verweigert"; detail = "Programmdatei gesperrt (Programm geöffnet?) oder Schreibvorgang fehlgeschlagen."; }
-        return new(Guid.NewGuid(), record.Student.ExternalStudentId, 0, DateTimeOffset.UtcNow, status, detail);
+        // Without the program a pupil cannot choose. The failure is logged after the delivered profile, so nobody counts as
+        // supplied until a later distribution has succeeded (see TeacherDashboard).
+        var entry = new DistributionEntry(Guid.NewGuid(), record.Student.ExternalStudentId, store.LatestProfile(record.Student.ExternalStudentId)?.Profile.ProfileRevision ?? 0,
+            DateTimeOffset.UtcNow, status, status == "verteilt" ? detail : "Schülerprogramm: " + detail);
+        if (status != "verteilt") store.LogDistribution(entry);
+        return entry;
     }
     private const int ProfileLimit = 64 * 1024;
     // The offer catalog is much larger than a profile and grows with the number of offers.

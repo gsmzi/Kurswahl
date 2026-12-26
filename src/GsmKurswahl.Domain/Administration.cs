@@ -7,9 +7,18 @@ namespace GsmKurswahl.Domain;
 public sealed record StudentRecord(int SchemaVersion, AdministrativeStudent Student, string WindowsUsername,
     string HomeDirectory, bool MappingConfirmed, int Version, string Actor,
     DateTimeOffset ChangedAt, ImportOrigin? Origin);
+public static class Departures
+{
+    /// <summary>
+    /// Confirmed leaver: the stored choice stays, but nobody waits for this person any more – no files, no reminder, no
+    /// reselection, no course list. Not a property of the stored record, so the file format stays as it is.
+    /// </summary>
+    public static bool HasLeft(this StudentRecord record) => record.Student.Departure == DepartureStatus.ConfirmedDeparture;
+}
 public sealed record TeacherState(StudentRecord Record, ChoiceRevision? Active, ValidationResult? Validation,
     bool RequiresReselection, DateTimeOffset? ReselectionDeadline, string Note)
 {
+    public bool HasLeft => Record.HasLeft();
     // Hints the counselling team has settled for exactly this choice and prior education; no longer part of Validation.
     public ImmutableArray<HintClearance> ClearedHints { get; init; } = [];
 }

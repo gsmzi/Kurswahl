@@ -100,7 +100,7 @@ public sealed partial class TeacherWindow : Window
             "Prüfstand einer Wahl:\n• Formal gültig – keine offenen Punkte.\n• Fachlich zu klären – z. B. Vorbildung unbekannt, Sportersatz, Religion/Ethik-Wechsel. Kein Fehler, aber eine Entscheidung der Oberstufenberatung ist nötig. Fehlende Angaben bei der Person eintragen; Besprochenes unter „Kurswahlen bearbeiten“ mit kurzer Begründung als geklärt markieren. Ändert sich die Wahl oder die Vorbildung, geht der Hinweis wieder auf.\n• Regelverletzung – die Belegung widerspricht einer Regel (z. B. fehlendes Pflichtfach).\n\n" +
             "Vorbildung „Unbekannt“ bedeutet: Es liegt keine Angabe vor. Das Programm behandelt das weder als erfüllt noch als nicht erfüllt, sondern als zu klären.\n\n" +
             "Nachwahl – Eine Person muss neu wählen, weil ein Kurs gestrichen wurde oder die Beratung sie dafür vorgemerkt hat.\n" +
-            "Abgänger – Voraussichtliche Abgänger können in der Kursplanung ausgeblendet werden; bestätigte Abgänger zählen nie zur Planung. Ihre Wahl bleibt gespeichert.\n" +
+            "Abgänger – Voraussichtliche Abgänger können in der Kursplanung ausgeblendet werden; bestätigte Abgänger zählen nirgends mehr mit: Sie bekommen keine Dateien, fehlen nicht beim Einsammeln, brauchen keine Nachwahl und stehen auf keiner Kursliste. Ihre Wahl bleibt gespeichert.\n" +
             "Profil – kleine Datei mit den bestätigten Voraussetzungen einer Person (z. B. IMP, bilingual). Das Schülerprogramm zeigt damit die passenden Fächer an.\n" +
             "Revision – jeder gespeicherte Stand einer Wahl. Nichts wird überschrieben; Wiederherstellen legt einen neuen Stand an."));
         panel.Children.Add(Help("Warum zwei Netze?",
@@ -162,9 +162,9 @@ public sealed partial class TeacherWindow : Window
                 .ThenBy(s => s.Student.SortName().First, StringComparer.CurrentCulture)
                 .ThenBy(s => s.Student.ExternalStudentId, StringComparer.Ordinal)
                 .Select(s => new Target(s)).ToArray();
-            // Auslandsschüler bleiben abgewählt; sie lassen sich hier bei Bedarf gezielt auswählen.
+            // Auslandsschüler und bestätigte Abgänger bleiben abgewählt; sie lassen sich hier bei Bedarf gezielt auswählen.
             profileTargets.SelectedItems!.Clear();
-            foreach (var item in profileTargets.ItemsSource!.Cast<Target>().Where(t => !AbroadStudents.IsAbroad(t.Record))) profileTargets.SelectedItems.Add(item);
+            foreach (var item in profileTargets.ItemsSource!.Cast<Target>().Where(t => !AbroadStudents.IsAbroad(t.Record) && !t.Record.HasLeft())) profileTargets.SelectedItems.Add(item);
         }
         // Filters and search only redraw the list; unsaved input in the open details stays.
         if (!preserveEditor && !HasStudentDetailChanges() && personEditor.IsExpanded && selectedStudentId is not null && states.SingleOrDefault(s => s.Record.Student.ExternalStudentId == selectedStudentId) is { } current)
@@ -190,8 +190,8 @@ public sealed partial class TeacherWindow : Window
         var summary = Text($"Schüler-ID {id} · Prüfstand: {FormatStatus(state.Validation?.Status)}" + (state.RequiresReselection ? " · Nachwahl offen" : "") + (state.Record.Student.Departure == DepartureStatus.Active ? "" : " · Abgänger: " + FormatDeparture(state.Record.Student.Departure)));
         summary.Foreground = Muted; summary.Margin = new Thickness(0, 0, 12, 6); summary.VerticalAlignment = VerticalAlignment.Center;
         summaryRow.Children.Add(summary);
-        var openInGrid = Compact(Button("Kurswahl im Raster bearbeiten →", () => { choiceSelectedId = id; ShowResults(); },
-            "Öffnet diese Person direkt in der komfortablen Halbjahresansicht unter „Kurswahlen bearbeiten“."));
+        var openInGrid = Compact(Button("Kurswahl im Raster bearbeiten →", Leaving(() => { choiceSelectedId = id; ShowResults(); }),
+            "Öffnet diese Person in der Halbjahresansicht unter „Kurswahlen bearbeiten“. Dort wird die Kurswahl geändert."));
         openInGrid.Name = "OpenInChoiceGrid";
         summaryRow.Children.Add(openInGrid);
         detail.Children.Add(summaryRow);
@@ -236,7 +236,7 @@ public sealed partial class TeacherWindow : Window
             detail.Children.Add(new Expander { Name = "StudentClearedHints", Header = $"Geklärte Hinweise ({state.ClearedHints.Length})", HorizontalAlignment = HorizontalAlignment.Stretch, Content = cleared });
         }
         if (state.Active is null)
-            detail.Children.Add(new TextBlock { Text = "Für diese Person wurde noch keine Kurswahl eingelesen. Sie können unten oder im Kurswahlraster eine Wahl im Namen der Beratung erfassen.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 13 });
+            detail.Children.Add(new TextBlock { Text = "Für diese Person wurde noch keine Kurswahl eingelesen. Über „Kurswahl im Raster bearbeiten →“ können Sie sie im Namen der Beratung erfassen.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 13 });
 
         // ---- Section 1: Prerequisites and departure
         var prereqTab = new StackPanel { Spacing = 8, Margin = new Thickness(0, 4) };
@@ -269,7 +269,7 @@ public sealed partial class TeacherWindow : Window
         var prereqErrorBox = InlineErrorBox("StudentPrereqError", out var prereqErrorText);
         sportBox.TextChanged += (_, _) => { sportBox.ClearValue(BorderBrushProperty); SetInlineError(prereqErrorBox, prereqErrorText, null); };
 
-        prereqTab.Children.Add(Labeled("Abgängerstatus", departureBox, "Aktiv: zählt normal. Voraussichtlich: kann in der Kursplanung ausgeblendet werden. Bestätigt: zählt nie zur Planung. Die Wahl bleibt in jedem Fall gespeichert."));
+        prereqTab.Children.Add(Labeled("Abgängerstatus", departureBox, "Aktiv: zählt normal. Voraussichtlich: kann in der Kursplanung ausgeblendet werden. Bestätigt: zählt nirgends mehr mit, weder beim Verteilen und Einsammeln noch bei Nachwahl, Kurslisten und Planung. Die Wahl bleibt in jedem Fall gespeichert."));
         prereqTab.Children.Add(Labeled("Italienisch-Profil (3. Fremdsprache)", italianBox, "Italienisch als dritte Fremdsprache im Profil der Klasse 10. Schaltet BF Italienisch frei. Ob Italienisch als fortgeführte Fremdsprache zählt, wird unten bei den Sprachen gesondert bestätigt."));
         prereqTab.Children.Add(Labeled("Informatik-Brückenkurs Klasse 10", bridgeBox, "Brückenkurs oder IMP schaltet BF Informatik frei. Beide Wege werden getrennt erfasst."));
         prereqTab.Children.Add(Labeled("IMP-Profil besucht", impBox, "Profil Informatik-Mathematik-Physik. Brückenkurs oder IMP schaltet BF Informatik frei."));
@@ -281,7 +281,7 @@ public sealed partial class TeacherWindow : Window
         prereqTab.Children.Add(Labeled("Dauerhafte Sportbefreiung", permSportBox, "Dauerhafte, auch teilweise Befreiung zum Wahlzeitpunkt. Schließt LF Sport als normale Wahl aus. Bei „Ja“ darüber auch die befreiten Halbjahre eintragen. Ohne Eintrag gilt „Nein“."));
         prereqTab.Children.Add(Labeled("Fortgeführte Fremdsprachen", langBox, "Sprachen mit bestätigter Sprachlaufbahn (z. B. E, F, L). Englisch zählt immer. Bei einer Eintragung alle bestätigten Sprachen aufführen. Ohne Eintrag bleiben Französisch und Latein mit Prüfhinweis wählbar."));
         prereqTab.Children.Add(prereqErrorBox);
-        var savePrereq = Button("Vorbildung und Abgängerstatus speichern", () =>
+        void SavePrerequisites()
         {
             try
             {
@@ -332,7 +332,9 @@ public sealed partial class TeacherWindow : Window
                 StudentSaved(); SetStatus("Vorbildung und Abgängerstatus gespeichert. Bei geänderter Vorbildung danach Schülerdateien erneut verteilen.", FeedbackKind.Success);
             }
             catch (Exception ex) { SetInlineError(prereqErrorBox, prereqErrorText, ex.Message); throw; }
-        }, "Speichert als neuen Stand. Geänderte Vorbildung erfordert eine neue Verteilung der Schülerdateien, damit das Schülerprogramm sie kennt.");
+        }
+        studentDetailSections.Clear(); studentDetailSections.Add((prereqTab, () => Succeeds(SavePrerequisites)));
+        var savePrereq = Button("Vorbildung und Abgängerstatus speichern", SavePrerequisites, "Speichert als neuen Stand. Geänderte Vorbildung erfordert eine neue Verteilung der Schülerdateien, damit das Schülerprogramm sie kennt.");
         savePrereq.Name = "SavePrerequisites"; prereqTab.Children.Add(Primary(savePrereq));
         detail.Children.Add(new Expander
         {
@@ -354,7 +356,7 @@ public sealed partial class TeacherWindow : Window
         ToolTip.SetTip(confirmed, "Nur bestätigte Ordner werden beim Einsammeln gelesen. Bei der gemeinsamen Verteilung wird die Bestätigung automatisch gesetzt.");
         folderTab.Children.Add(confirmed);
         folderTab.Children.Add(folderErrorBox);
-        folderTab.Children.Add(Button("Zuordnung speichern", () =>
+        void SaveFolder()
         {
             try
             {
@@ -380,7 +382,9 @@ public sealed partial class TeacherWindow : Window
                 StudentSaved(); SetStatus("Zuordnung gespeichert.", FeedbackKind.Success);
             }
             catch (Exception ex) { SetInlineError(folderErrorBox, folderErrorText, ex.Message); throw; }
-        }, "Speichert Konto und Wahlordner als neuen Stand. Frühere Stände bleiben in der Historie."));
+        }
+        studentDetailSections.Add((folderTab, () => Succeeds(SaveFolder)));
+        folderTab.Children.Add(Button("Zuordnung speichern", SaveFolder, "Speichert Konto und Wahlordner als neuen Stand. Frühere Stände bleiben in der Historie."));
         detail.Children.Add(new Expander
         {
             Name = "StudentFolderExpander",
@@ -390,12 +394,11 @@ public sealed partial class TeacherWindow : Window
             Content = Surface(folderTab, 14)
         });
 
-        // ---- Section 3: follow-up and teacher edit
+        // ---- Section 3: follow-up. The choice itself is changed in one place only, the grid on „Kurswahlen bearbeiten“.
         var choiceTab = new StackPanel { Spacing = 8, Margin = new Thickness(0, 4) };
-        choiceTab.Children.Add(new TextBlock { Text = "Tipp: Für die schnelle Bearbeitung im Halbjahresraster oben auf „Kurswahl im Raster bearbeiten →“ klicken.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
-        choiceTab.Children.Add(Heading("Nachwahl"));
+        choiceTab.Children.Add(new TextBlock { Text = "Eine neue Kurswahl tragen Sie oben über „Kurswahl im Raster bearbeiten →“ ein; beim Speichern lässt sich die Nachwahl dort gleich abschließen.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
         if (!string.IsNullOrWhiteSpace(state.Note)) choiceTab.Children.Add(Text("Vermerk: " + state.Note));
-        var editReason = new TextBox { Name = "StudentEditReason", Watermark = "Begründung für Nachwahl oder Änderung (Pflicht für das Änderungsprotokoll)" };
+        var editReason = new TextBox { Name = "StudentEditReason", Watermark = "Begründung (Pflicht für das Änderungsprotokoll)" };
         var choiceErrorBox = InlineErrorBox("StudentChoiceError", out var choiceErrorText);
         editReason.TextChanged += (_, _) => { editReason.ClearValue(BorderBrushProperty); SetInlineError(choiceErrorBox, choiceErrorText, null); };
         choiceTab.Children.Add(editReason);
@@ -423,77 +426,10 @@ public sealed partial class TeacherWindow : Window
         }, "Beendet die offene Nachwahl; der Vorgang bleibt im Protokoll."));
         choiceTab.Children.Add(followRow);
 
-        var active = state.Active;
-        var choice = active?.Snapshot ?? new CourseChoice(2, Guid.NewGuid(), id, record.Student.GraduationYear, session!.Catalog.Version, GsmKurswahl.Rules.ChoiceValidator.Version, 1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, SubmissionStatus.Draft, ElectionPhase.Preliminary, [], []);
-        choiceTab.Children.Add(Heading("Kurswahl durch die Beratung ändern"));
-        choiceTab.Children.Add(new TextBlock { Text = "Haken je Halbjahr setzen oder entfernen. Die ursprüngliche Schülerwahl bleibt in der Historie erhalten.", Foreground = Muted, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
-        var selections = new List<(CourseOffer Offer, int Semester, CheckBox Box)>();
-        var profile = new ProfileContext(ProfileStatus.Verified, record.Student.Prerequisites);
-        GsmKurswahl.Rules.Availability? ReligionAvailability(CourseOffer offer) => offer.SubjectId is "ER" or "KR"
-            ? new GsmKurswahl.Rules.ChoiceValidator().GetAvailability(offer, profile, session!.Catalog) : null;
-        var extraOffers = choice.Selections.Where(s => session!.Catalog.Offers.All(o => o.Id != s.OfferId))
-            .Select(s => new CourseOffer(s.OfferId, s.SubjectId, s.Type, s.Variant, OfferStatus.Cancelled,
-                [.. s.Semesters.Order().Select(h => new SemesterHours(h, 0))], []))
-            .ToArray();
-        foreach (var offer in session!.Catalog.Offers.Concat(extraOffers))
-        {
-            var inCatalog = session.Catalog.Offers.Any(o => o.Id == offer.Id);
-            var isOffered = inCatalog && offer.Status is OfferStatus.Offered or OfferStatus.Established;
-            var selectedSelection = choice.Selections.FirstOrDefault(s => s.OfferId == offer.Id);
-            var religion = ReligionAvailability(offer);
-            if ((!isOffered || religion?.CanSelect == false) && selectedSelection is null) continue;
-            var scheduled = inCatalog ? offer.Schedule.Select(s => s.Semester).ToHashSet() : new HashSet<int>();
-            var allSemesters = scheduled.Concat(selectedSelection?.Semesters ?? []).Distinct().Order().ToArray();
-            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            var labelText = inCatalog
-                ? OfferLabel(offer.Id) + (isOffered ? "" : $" ({FormatOfferStatus(offer.Status)})")
-                : $"{SubjectName(offer.SubjectId)} {FormatCourseType(offer.Type)}{(offer.Variant == CourseVariant.Bilingual ? " bilingual" : "")} ({offer.Id}, unbekanntes Angebot)";
-            line.Children.Add(new TextBlock { Text = labelText, Width = 240, VerticalAlignment = VerticalAlignment.Center, Foreground = isOffered ? Ink : Brush.Parse("#8C1D1D") });
-            if (religion is not null) ToolTip.SetTip(line, religion.Explanation);
-            foreach (var semester in allSemesters)
-            {
-                var isSelected = selectedSelection?.Semesters.Contains(semester) == true;
-                var allowed = inCatalog && scheduled.Contains(semester) && religion?.CanSelect != false;
-                var box = new CheckBox { Name = $"TeacherChoice_{offer.Id.Replace('-', '_')}_{semester}", Content = "HJ " + semester, IsChecked = isSelected, IsEnabled = allowed || isSelected };
-                if (!allowed)
-                    box.IsCheckedChanged += (_, _) => { if (box.IsChecked != true) box.IsEnabled = false; };
-                line.Children.Add(box); selections.Add((offer, semester, box));
-            }
-            choiceTab.Children.Add(line);
-        }
-        var oralItems = new[] { new SubjectItem(null, "— nicht geplant —") }.Concat(session.Catalog.Offers.Where(o => o.Type == CourseType.Bf && o.SubjectId != "GEO").Select(o => o.SubjectId).Distinct()
-            .Select(s => new SubjectItem(s, SubjectName(s)))).ToArray();
-        ComboBox OralBox(string name, string? current)
-        {
-            var baseItems = oralItems.ToList();
-            if (!string.IsNullOrWhiteSpace(current) && baseItems.All(i => i.Id != current))
-                baseItems.Add(new SubjectItem(current, SubjectName(current)));
-            var items = baseItems.Select(i => (Item: i, Availability: session.Catalog.Offers.Where(o => o.SubjectId == i.Id && o.Type == CourseType.Bf)
-                    .Select(ReligionAvailability).FirstOrDefault(), InOralItems: oralItems.Any(o => o.Id == i.Id)))
-                .Where(x => x.Availability?.CanSelect != false || x.Item.Id == current)
-                .Select(x => new ComboBoxItem { Content = x.Item.Label, Tag = x.Item, IsEnabled = x.InOralItems && x.Availability?.CanSelect != false }).ToArray();
-            return new() { Name = name, ItemsSource = items, SelectedItem = items.FirstOrDefault(i => ((SubjectItem)i.Tag!).Id == current) ?? items[0], Width = 220, Margin = new Thickness(0, 0, 10, 0) };
-        }
-        var oral1 = OralBox("OralSubject1", choice.PlannedOralSubjects.ElementAtOrDefault(0));
-        var oral2 = OralBox("OralSubject2", choice.PlannedOralSubjects.ElementAtOrDefault(1));
-        var oralRow = new WrapPanel { Orientation = Orientation.Horizontal }; oralRow.Children.Add(oral1); oralRow.Children.Add(oral2);
-        choiceTab.Children.Add(Labeled("Geplante mündliche Prüfungsfächer", oralRow, "Unverbindliche Planung der zwei mündlichen Prüfungsfächer. Zusammen mit den drei Leistungsfächern müssen Deutsch, Mathematik und alle drei Aufgabenfelder abgedeckt sein."));
         choiceTab.Children.Add(choiceErrorBox);
-        var saveChoice = Button("Änderung als neuen Stand speichern", () =>
-        {
-            try
-            {
-                var selected = selections.Where(s => s.Box.IsChecked == true).GroupBy(s => s.Offer).Select(g => new CourseSelection(g.Key.Id, g.Key.SubjectId, g.Key.Type, g.Key.Variant, [.. g.Select(v => v.Semester)])).ToImmutableArray();
-                var oral = new[] { ((SubjectItem)((ComboBoxItem)oral1.SelectedItem!).Tag!).Id, ((SubjectItem)((ComboBoxItem)oral2.SelectedItem!).Tag!).Id }.OfType<string>().Distinct().ToImmutableArray();
-                session.Save(choice with { OfferVersion = session.Catalog.Version, RuleVersion = GsmKurswahl.Rules.ChoiceValidator.Version, Revision = active is null ? 1 : active.Snapshot.Revision + 1, Selections = selected, PlannedOralSubjects = oral, UpdatedAt = DateTimeOffset.UtcNow }, active?.Id, RevisionSource.TeacherEdit, editReason.Text ?? "");
-                StudentSaved(); SetStatus("Lehreränderung gespeichert und gegen die aktuellen Stammdaten geprüft.", FeedbackKind.Success);
-            }
-            catch (Exception ex) { SetInlineError(choiceErrorBox, choiceErrorText, ex.Message); if (string.IsNullOrWhiteSpace(editReason.Text)) { editReason.BorderBrush = Brush.Parse("#A32D2D"); editReason.Focus(); } throw; }
-        }, "Speichert die geänderte Belegung als neuen Stand mit Begründung. Die Begründung oben ist Pflicht.");
-        saveChoice.Name = "SaveTeacherChoice"; choiceTab.Children.Add(Primary(saveChoice));
         detail.Children.Add(new Expander
         {
-            Name = "StudentChoiceExpander", Header = "Nachwahl und direkte Kurswahlbearbeitung", IsExpanded = state.RequiresReselection, HorizontalAlignment = HorizontalAlignment.Stretch,
+            Name = "StudentReselectionExpander", Header = state.RequiresReselection ? "Nachwahl · offen" : "Nachwahl vormerken", IsExpanded = state.RequiresReselection, HorizontalAlignment = HorizontalAlignment.Stretch,
             Content = Surface(choiceTab, 14)
         });
 
@@ -510,6 +446,7 @@ public sealed partial class TeacherWindow : Window
             historyTab.Children.Add(restoreReason);
             historyTab.Children.Add(restoreErrorBox);
         }
+        var active = state.Active;
         foreach (var revision in history.Reverse())
         {
             var diff = string.Join("\n", revision.Changes.Select(c => $"   {OfferLabel(c.OfferId)}: {Semesters(c.Before)} → {Semesters(c.After)}"));
@@ -526,13 +463,12 @@ public sealed partial class TeacherWindow : Window
             if (active is not null && revision.Id != active.Id)
                 card.Children.Add(Button("Diesen Stand wiederherstellen", () =>
                 {
-                    var reasonText = !string.IsNullOrWhiteSpace(restoreReason.Text) ? restoreReason.Text! : editReason.Text ?? "";
                     try
                     {
-                        session.Restore(id, revision.Id, active.Id, reasonText);
+                        session!.Restore(id, revision.Id, active.Id, restoreReason.Text ?? "");
                         StudentSaved(); SetStatus("Früherer Stand als neuer Stand wiederhergestellt.", FeedbackKind.Success);
                     }
-                    catch (Exception ex) { SetInlineError(restoreErrorBox, restoreErrorText, ex.Message); if (string.IsNullOrWhiteSpace(reasonText)) { restoreReason.BorderBrush = Brush.Parse("#A32D2D"); restoreReason.Focus(); } throw; }
+                    catch (Exception ex) { SetInlineError(restoreErrorBox, restoreErrorText, ex.Message); if (string.IsNullOrWhiteSpace(restoreReason.Text)) { restoreReason.BorderBrush = Brush.Parse("#A32D2D"); restoreReason.Focus(); } throw; }
                 }, "Übernimmt diesen früheren Stand als neue, aktuelle Wahl. Begründung oben eintragen."));
             historyTab.Children.Add(SubtleCard(card, 10));
         }
@@ -682,38 +618,23 @@ public sealed partial class TeacherWindow : Window
         issue.Margin = new Thickness(0, 0, 10, 8); advancedActions.Children.Add(issue);
         var deliver = Button("An Wahlordner zustellen", async () =>
         {
-            Ready(); var distribution = new ProfileDistribution(store!); var reports = new List<string>();
+            Ready(); var distribution = new ProfileDistribution(store!); var reports = new List<string>(); var problems = 0;
             var targets = profileTargets.SelectedItems!.Cast<Target>().Select(t => t.Record).ToArray();
             var catalog = DistributedCatalog(); var programDirectory = EffectiveProgramDirectory();
             await RunWithProgress(targets.Length, async report =>
             {
-                StudentProgramSource? program = null;
-                if (programDirectory.Length > 0)
-                {
-                    report(0, "Schülerprogramm wird eingelesen …");
-                    try { program = await Task.Run(() => StudentProgramSource.Load(programDirectory)); }
-                    catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { reports.Add("Schülerprogramm nicht mitverteilt: " + ex.Message); }
-                }
+                if (programDirectory.Length > 0) report(0, "Schülerprogramm wird eingelesen …");
+                var program = await LoadProgram(programDirectory);
                 for (var i = 0; i < targets.Length; i++)
                 {
                     var record = targets[i];
                     report(i, $"{i + 1} von {targets.Length}: {record.Student.DisplayName}");
-                    reports.Add(await Task.Run(() =>
-                    {
-                        var issued = store!.LatestProfile(record.Student.ExternalStudentId);
-                        if (issued is null) return record.Student.DisplayName + ": noch kein Profil erstellt";
-                        var entry = distribution.Distribute(record, issued, catalog);
-                        var programText = "";
-                        if (program is not null)
-                        {
-                            var delivery = distribution.DeliverProgram(store.Students().Single(s => s.Student.ExternalStudentId == record.Student.ExternalStudentId), program);
-                            programText = delivery.Status == "verteilt" ? " · Programm bereitgestellt" : " · Programm: " + DistributionText(delivery.Status);
-                        }
-                        return record.Student.DisplayName + ": " + DistributionText(entry.Status) + programText;
-                    }));
+                    var (line, delivered) = await Task.Run(() => store!.LatestProfile(record.Student.ExternalStudentId) is { } issued
+                        ? Deliver(distribution, record, issued, catalog, program) : (record.Student.DisplayName + ": noch kein Profil erstellt", false));
+                    reports.Add(line); if (!delivered) problems++;
                 }
             });
-            SetStatus(string.Join(" · ", reports), FeedbackKind.Info);
+            SetStatus(string.Join(" · ", reports), problems > 0 ? FeedbackKind.Warning : FeedbackKind.Success);
         }, "Kopiert das zuletzt erstellte Profil und das aktuelle Fachangebot in die bestätigten Wahlordner. Vorhandene Kurswahlen werden nicht verändert.");
         deliver.Margin = new Thickness(0, 0, 10, 8); advancedActions.Children.Add(deliver);
         advancedActions.Children.Add(Button("Fachangebot als Datei speichern …", ExportCurrentCatalog, "Nur für Sonderfälle: speichert das aktuelle Fachangebot separat, z. B. für eine zentrale Schülerinstallation. Beim normalen Verteilen wird es automatisch mitkopiert."));
@@ -734,6 +655,7 @@ public sealed partial class TeacherWindow : Window
         "Zugriff_verweigert" => "kein Schreibzugriff",
         "Profil_abweichend" => "vorhandene Datei weicht ab (nicht überschrieben)",
         "veraltet" => "Profil veraltet – neu erstellen",
+        "Speicher_voll" => "kein Speicherplatz mehr frei",
         "Programm_abweichend" => "vorhandene Programmdateien weichen ab (nicht überschrieben)",
         _ => status
     };

@@ -68,6 +68,7 @@ public sealed partial class TeacherWindow
         var abroad = AbroadStudents.IsAbroad(record);
         var folder = record.HomeDirectory.Length > 0 ? record.HomeDirectory : abroad ? "– (Ausland, kein Ordner)" : "–";
         if (record.HomeDirectory.Length == 0 && !abroad) gaps.Add("Wahlordner");
+        if (record.HasLeft()) gaps.Clear(); // nobody needs anything from a confirmed leaver any more
         return new(record.Student.ExternalStudentId, record.Student.DisplayName, record.Student.ClassName, profile, bilingual, religion, languages, bridge, folder, gaps) { Sport = FormatSport(p) };
     }
 
@@ -91,7 +92,7 @@ public sealed partial class TeacherWindow
         var filters = new WrapPanel { Orientation = Orientation.Horizontal };
         importReviewFilter.Margin = new Thickness(0, 0, 12, 4);
         importReviewGapFilter.Margin = new Thickness(0, 0, 12, 4);
-        var nextGap = Compact(Button("Nächster unvollständiger Datensatz →", OpenNextIncomplete,
+        var nextGap = Compact(Button("Nächster unvollständiger Datensatz →", Leaving(OpenNextIncomplete),
             "Öffnet den nächsten Datensatz mit unbekannter Angabe (gemäß Auswahl links) in den Schülerdetails."));
         nextGap.Name = "ImportReviewNextGapInList"; nextGap.VerticalAlignment = VerticalAlignment.Center;
         filters.Children.Add(importReviewFilter); filters.Children.Add(importReviewGapFilter); filters.Children.Add(nextGap);
@@ -162,7 +163,7 @@ public sealed partial class TeacherWindow
                 return new Border { Background = GapBrush, CornerRadius = new CornerRadius(4), Padding = new Thickness(4, 1), HorizontalAlignment = HorizontalAlignment.Left, Child = block };
             }
             var id = line.StudentId;
-            var open = Compact(Button("Öffnen", () => OpenFromImportReview(id), "Schülerdetails öffnen, um Vorbildung, Wahlordner oder Abgängerstatus zu korrigieren. Von dort geht es zurück an dieselbe Stelle."));
+            var open = Compact(Button("Öffnen", Leaving(() => OpenFromImportReview(id)), "Schülerdetails öffnen, um Vorbildung, Wahlordner oder Abgängerstatus zu korrigieren. Von dort geht es zurück an dieselbe Stelle."));
             open.Name = "ImportReviewOpen_" + id;
             var row = ReviewGrid(Cell(line.Name), Cell(line.ClassName), Cell(line.Profile, "Profil"), Cell(line.Bilingual, "bilingual"), Cell(line.Religion, "Religion/Ethik"),
                 Cell(line.Languages, "Sprachen"), Cell(line.Bridge, "Brückenkurs"), Cell(line.Sport), Cell(line.Folder, "Wahlordner"), open);
@@ -236,9 +237,9 @@ public sealed partial class TeacherWindow
     {
         if (importReviewReturnId != studentId) return null;
         var bar = new WrapPanel { Name = "ImportReviewReturnBar", Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-        var back = Compact(Button("← Zurück zur Importkontrolle", ReturnToImportReview, "Zur Kontrollansicht an die Zeile dieses Datensatzes."));
+        var back = Compact(Button("← Zurück zur Importkontrolle", Leaving(ReturnToImportReview), "Zur Kontrollansicht an die Zeile dieses Datensatzes."));
         back.Name = "ImportReviewBack"; back.Margin = new Thickness(0, 0, 8, 0);
-        var next = Compact(Button("Nächster unvollständiger Datensatz →", OpenNextIncomplete, "Öffnet den nächsten Datensatz mit unbekannter Angabe."));
+        var next = Compact(Button("Nächster unvollständiger Datensatz →", Leaving(OpenNextIncomplete), "Öffnet den nächsten Datensatz mit unbekannter Angabe."));
         next.Name = "ImportReviewNextGap";
         bar.Children.Add(back); bar.Children.Add(next);
         return bar;

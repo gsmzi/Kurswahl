@@ -31,5 +31,5 @@ public static class ReligionCases
     }
 
     public static ImmutableArray<ReligionCase> All(IEnumerable<TeacherState> states) =>
-        [.. states.Select(For).Where(c => c is not null).Select(c => c!)];
+        [.. states.Where(s => !s.HasLeft).Select(For).Where(c => c is not null).Select(c => c!)];
 }

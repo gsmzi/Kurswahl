@@ -232,7 +232,7 @@ public sealed class CompatibilityTests : IDisposable
         var choicePath = Path.Combine(StudentFolderLayout.Data(home), "aktuell.json");
         var choiceBytes = JsonDocuments.WriteChoice(Choice with { StudentId = "demo-001" });
         File.WriteAllBytes(choicePath, choiceBytes);
-        var notCollected = StudentFolderCleanup.Clean(store, store.Students().Single(), "demo-beratung", new HashSet<string>());
+        var notCollected = StudentFolderCleanup.Clean(store, store.Students().Single(), "demo-beratung");
         Assert.Equal("nicht_eingesammelt", notCollected.Status);
         Assert.True(File.Exists(choicePath)); Assert.Empty(store.CollectedFiles("demo-001"));
 
@@ -241,12 +241,12 @@ public sealed class CompatibilityTests : IDisposable
         session.Confirm(session.Preview(JsonDocuments.ReadChoice(choiceBytes), "demo-001", new(choicePath, token, "m3-choice-v1", T, "")), true, false, "Einsammeln");
         using (var writer = new FileStream(choicePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
-            var blocked = StudentFolderCleanup.Clean(store, record, "demo-beratung", new HashSet<string>());
+            var blocked = StudentFolderCleanup.Clean(store, record, "demo-beratung");
             Assert.Equal("Zugriff_verweigert", blocked.Status);
             Assert.Empty(store.CollectedFiles("demo-001"));
             Assert.Equal(choiceBytes, File.ReadAllBytes(choicePath));
         }
-        var result = StudentFolderCleanup.Clean(store, store.Students().Single(), "demo-beratung", new HashSet<string>());
+        var result = StudentFolderCleanup.Clean(store, store.Students().Single(), "demo-beratung");
         Assert.Equal("teilweise", result.Status);
         Assert.Contains("notiz.txt", result.Detail);
         Assert.False(File.Exists(choicePath)); Assert.False(File.Exists(Path.Combine(StudentFolderLayout.Data(home), "profil.json"))); Assert.False(File.Exists(Path.Combine(StudentFolderLayout.Data(home), "fachangebot.json")));
@@ -275,7 +275,7 @@ public sealed class CompatibilityTests : IDisposable
         Assert.Equal("verteilt", distribution.DeliverProgram(record, program).Status);
         Assert.True(File.Exists(Path.Combine(StudentFolderLayout.Data(home), "profil.json")));
 
-        var result = StudentFolderCleanup.Clean(store, store.Students().Single(), "demo-beratung", new HashSet<string>());
+        var result = StudentFolderCleanup.Clean(store, store.Students().Single(), "demo-beratung");
         Assert.Equal("geräumt", result.Status);
         Assert.False(Directory.Exists(StudentFolderLayout.Root(home)));
         Assert.Equal("Schülerdatei", File.ReadAllText(Path.Combine(home, "eigenes.txt")));
@@ -292,7 +292,7 @@ public sealed class CompatibilityTests : IDisposable
         var program = Path.Combine(root, "publish"); Directory.CreateDirectory(program); SchoolDefaultsTests.SelfContainedStub(program);
         File.WriteAllText(Path.Combine(program, "GsmKurswahl.StudentApp.exe"), "exe");
         Assert.Equal("Programm_abweichend", new ProfileDistribution(store).DeliverProgram(record, program).Status);
-        Assert.Equal("teilweise", StudentFolderCleanup.Clean(store, store.Students().Single(), "demo-beratung", new HashSet<string>()).Status);
+        Assert.Equal("teilweise", StudentFolderCleanup.Clean(store, store.Students().Single(), "demo-beratung").Status);
         Assert.Equal("fremd", File.ReadAllText(StudentFolderLayout.Launcher(home)));
     }
 

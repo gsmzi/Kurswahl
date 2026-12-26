@@ -25,7 +25,8 @@ public sealed class TeacherSession(IAdministrationStore store, OfferCatalog cata
         var review = judged?.Validation;
         var followup = store.Reselection(record.Student.ExternalStudentId);
         // A violation alone is no re-election: it is corrected in step 6. Only a cancelled course or an adviser asks for one.
-        return new TeacherState(record, active, review, followup.Required, followup.Deadline, followup.Note)
+        // The mark itself stays stored for a confirmed leaver, so it is back if the person stays after all.
+        return new TeacherState(record, active, review, followup.Required && !record.HasLeft(), followup.Deadline, followup.Note)
         { ClearedHints = judged?.Cleared ?? [] };
     })];
     }
@@ -57,8 +58,8 @@ public sealed class TeacherSession(IAdministrationStore store, OfferCatalog cata
             throw new InvalidOperationException("Herkunft, bestätigte Ordnerzuordnung oder Jahrgang stimmt nicht überein.");
         var history = store.History(studentId);
         var active = history.LastOrDefault();
-        var duplicate = history.Any(r => r.ImportOrigin?.ContentHash == origin.ContentHash
-            && string.Equals(r.ImportOrigin?.SourceId, origin.SourceId, StringComparison.OrdinalIgnoreCase));
+        // The same file under another path (drive letter or server name changed) is still the same choice.
+        var duplicate = history.Any(r => r.ImportOrigin?.ContentHash == origin.ContentHash);
         var prior = history.LastOrDefault(r => r.Source == RevisionSource.StudentSubmission);
         // Older catalog cancellations also appended a revision for pupils whose offers were untouched.
         // Keep the real head for concurrency, but use the last substantive decision for conflict detection.
@@ -72,13 +73,30 @@ public sealed class TeacherSession(IAdministrationStore store, OfferCatalog cata
     public void Confirm(CollectionPreview preview, bool confirmed, bool resolveConflict, string reason)
     {
         if (!confirmed) throw new InvalidOperationException("Import benötigt bestätigte Vorschau.");
+        CheckUnchanged(preview);
+        if (preview.Duplicate) return;
+        if (preview.Conflict.Length > 0 && !resolveConflict) throw new InvalidOperationException(preview.Conflict);
+        Save(preview.Choice, preview.ExpectedActive, RevisionSource.StudentSubmission, reason, preview.Origin);
+    }
+    /// <summary>
+    /// The advisers' state stays although a different pupil's choice lies in the folder. Stored as a new state with the same
+    /// content and the origin of the rejected file: the history shows the decision, and exactly this file is not asked about
+    /// again, neither after a restart nor in the other network.
+    /// </summary>
+    public void Reject(CollectionPreview preview, string note)
+    {
+        CheckUnchanged(preview);
+        if (store.History(preview.Choice.StudentId).LastOrDefault() is not { } active)
+            throw new InvalidOperationException($"Für {preview.Student.Student.DisplayName} gibt es noch keine Wahl, die bleiben könnte. Bitte übernehmen Sie die Schülerwahl; ändern lässt sie sich danach unter „Kurswahlen bearbeiten“.");
+        Save(active.Snapshot, active.Id, RevisionSource.TeacherEdit, $"Schülerwahl vom {preview.Choice.UpdatedAt.LocalDateTime:dd.MM.yyyy} nicht übernommen, der Stand der Beratung bleibt."
+            + (string.IsNullOrWhiteSpace(note) ? "" : " " + note.Trim()), preview.Origin);
+    }
+    private void CheckUnchanged(CollectionPreview preview)
+    {
         if (store.Students().Single(s => s.Student.ExternalStudentId == preview.Choice.StudentId).Version != preview.Student.Version)
             throw new InvalidOperationException("Stammdaten geändert; Vorschau erneuern.");
         if (store.History(preview.Choice.StudentId).LastOrDefault()?.Id != preview.ExpectedActive)
             throw new InvalidOperationException("Wahl geändert; Vorschau erneuern.");
-        if (preview.Duplicate) return;
-        if (preview.Conflict.Length > 0 && !resolveConflict) throw new InvalidOperationException(preview.Conflict);
-        Save(preview.Choice, preview.ExpectedActive, RevisionSource.StudentSubmission, reason, preview.Origin);
     }
     public ChoiceRevision Save(CourseChoice choice, Guid? expectedActive, RevisionSource source, string reason, ImportOrigin? origin = null)
     {

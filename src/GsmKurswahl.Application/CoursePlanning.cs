@@ -50,7 +50,7 @@ public static class CoursePlanning
         }
         return new(students.Count, students.Values.Count(s => s.Student.Departure == DepartureStatus.ExpectedDeparture),
             students.Values.Count(s => s.Student.Departure == DepartureStatus.ConfirmedDeparture), students.Values.Count(s => Relevant(s, snapshot.IncludeExpectedDepartures)),
-            students.Keys.Count(id => !choices.ContainsKey(id)), demand.ToImmutable(), combinations, overlaps.ToImmutable());
+            students.Values.Count(s => !s.HasLeft() && !choices.ContainsKey(s.Student.ExternalStudentId)), demand.ToImmutable(), combinations, overlaps.ToImmutable());
     }
 
     public static CancellationPreview PreviewCancellation(PlanningDocument basis, IEnumerable<string> cancelledIds)

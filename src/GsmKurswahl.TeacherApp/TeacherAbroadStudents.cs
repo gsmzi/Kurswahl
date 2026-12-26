@@ -210,10 +210,10 @@ public sealed partial class TeacherWindow
             SetStatus(record.Student.DisplayName + ": Klasse-10-Angaben gespeichert. Die Kurswahl wird damit neu geprüft.", FeedbackKind.Success);
         }, "Speichert die Angaben als neuen Stand des Datensatzes (mit Bearbeiter und Zeitpunkt).")));
         save.Name = "AbroadSave_" + id; save.Margin = new Thickness(0, 0, 10, 0);
-        var choice = Compact(Button(hasChoice is null ? "Kurswahl erfassen →" : "Kurswahl bearbeiten →", () => { choiceSelectedId = id; ShowResults(); },
+        var choice = Compact(Button(hasChoice is null ? "Kurswahl erfassen →" : "Kurswahl bearbeiten →", Leaving(() => { choiceSelectedId = id; ShowResults(); }),
             "Öffnet die Person in der Halbjahresansicht unter „Kurswahlen bearbeiten“, um die per Mail abgestimmte Wahl einzutragen."));
         choice.Name = "AbroadChoice_" + id; choice.Margin = new Thickness(0, 0, 10, 0);
-        var details = Compact(Button("Alle Details", () => OpenStudent(id), "Schülerdetails mit allen Angaben (Sportbefreiung, Freigaben, Abgängerstatus, Ordner) und Historie."));
+        var details = Compact(Button("Alle Details", Leaving(() => OpenStudent(id)), "Schülerdetails mit allen Angaben (Sportbefreiung, Freigaben, Abgängerstatus, Ordner) und Historie."));
         details.Name = "AbroadDetails_" + id;
         actions.Children.Add(save); actions.Children.Add(choice); actions.Children.Add(details);
         stack.Children.Add(actions);

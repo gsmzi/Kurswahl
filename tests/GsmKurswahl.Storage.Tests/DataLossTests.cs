@@ -63,7 +63,7 @@ public sealed class DataLossTests : IDisposable
         var (store, record) = Pupil(); using var _ = store;
         var service = new ProfileDistribution(store); Assert.Equal("verteilt", service.Distribute(record, service.Issue(record), TestData.Catalog).Status);
         var backup = Path.Combine(StudentFolderLayout.Data(record.HomeDirectory), "aktuell.json.bak"); File.WriteAllBytes(backup, JsonDocuments.WriteChoice(TestData.Choice));
-        Assert.Equal("nicht_eingesammelt", StudentFolderCleanup.Clean(store, record, "demo-beratung", new HashSet<string>()).Status);
+        Assert.Equal("nicht_eingesammelt", StudentFolderCleanup.Clean(store, record, "demo-beratung").Status);
         Assert.True(File.Exists(backup)); Assert.Empty(store.CollectedStudentIds());
     }
 
@@ -72,7 +72,7 @@ public sealed class DataLossTests : IDisposable
     {
         var (store, record) = Pupil(); using var _ = store; var service = new ProfileDistribution(store);
         service.Distribute(record, service.Issue(record), TestData.Catalog);
-        Assert.Equal("geräumt", StudentFolderCleanup.Clean(store, record, "demo-beratung", new HashSet<string>()).Status);
+        Assert.Equal("geräumt", StudentFolderCleanup.Clean(store, record, "demo-beratung").Status);
         Assert.Contains("demo-001", store.CollectedStudentIds());
         Assert.Equal("verteilt", service.Distribute(record, service.Issue(record), TestData.Catalog).Status);
         Assert.Empty(store.CollectedStudentIds());
