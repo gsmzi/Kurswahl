@@ -296,5 +296,5 @@ Die Rückmeldung nannte 27 Punkte. Alle wurden am Programm geprüft, fast alle m
 
 **Offen**
 
-- Programmpaket: 1.0.34 und das Testpaket `2026-12-26_08-02` enthalten die Fehler noch.
+- Updatepaket 1.0.35 mit diesen Änderungen liegt seit 27.12.2026 im Tauschordner, installiert ist noch 1.0.34. Das Testpaket `2026-12-26_08-02` enthält die Fehler noch.
 - Schulnetz: Verteilen bei vollem Laufwerk ist nicht erprobt. `M:` ohne Verbindung ist nur mit einem nicht erreichbaren Ordner nachgebildet.

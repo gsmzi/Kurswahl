@@ -1562,3 +1562,12 @@ Anlass: Nutzerauftrag, alle berechtigten Punkte einer Rückmeldung zu beheben. V
 - Neue Tests: `LanguageEntryTests` (11), `ItalianProfileTests` (7).
 - **Vollständiger Prüflauf** (GSM03, Windows): Schritte aus `scripts/Test.ps1 -LockedMode` einzeln, unabhängige Teile gleichzeitig; Restore mit Lockdateien und Release-Build (inkrementell) ohne Fehler, **645 von 645 Tests bestanden** (Domain 8, Rules 121, Application 100, ImportExport 46, Storage 213, StudentApp 157), Update-Tests bestanden. Schemaprüfung lokal ausgelassen (PowerShell 7 fehlt), sie läuft auf GitHub.
 - **Nicht geprüft:** echte ASV-Datei, Schulnetz. Kein neues Programm- oder Testpaket.
+
+## 27.12.2026 – Updatepaket 1.0.35
+
+- Nutzerauftrag: nur das Updatepaket, kein Testpaket. Enthalten sind alle Änderungen seit 1.0.34 (Einträge vom 26.12.2026).
+- **Paket:** auf GSM03 mit `scripts/Publish-Release.ps1 -Ziel T:\Softwareupdates\GSM-Kurswahl` aus Commit `1865f2b` gebaut und signiert: `GSM-Kurswahl-1.0.35.zip` (93.615.792 Bytes, SHA-256 `8aa53a525cab339f5e8e1a18d2fd76e7e0981e19f921c0d36d85cf83665e64a8`). Vorher durch das Skript: Release-Build 0 Warnungen, 0 Fehler, **645 von 645 Tests** und alle Update-Tests bestanden. Schemaprüfung lokal ausgelassen, auf GitHub für denselben Commit bestanden (Windows und Linux).
+- 489 Prüfsummen im Paket nachgerechnet, keine Abweichung; keine Datenbanken, Profile, Wahlen oder Schlüssel enthalten.
+- **Update mit den echten Paketen durchgespielt** (eigener Ordner auf GSM03): 1.0.34 entpackt, damit einen erfundenen Bestand angelegt, mit `Update-GsmProgramm.ps1` aus dem Tauschordner auf 1.0.35 aktualisiert. Signatur gültig, alle 329 Dateien des Bestands unverändert, eigene `schulvorgaben.json` erhalten, Sicherung von 1.0.34 angelegt; ein zweiter Aufruf meldet „nichts zu tun“.
+- **Danach echte Programmfenster** aus dieser Installation: Lehrerprogramm 1.0.35 öffnet den Bestand aus 1.0.34 (keine alte Zeile verändert, Integritätsprüfung in Ordnung, Tagessicherung angelegt) und liest beim Teststand Lehrer 4 von selbst 60 Wahlen ein; das Schülerprogramm startet. Alle reagierten und ließen sich normal schließen.
+- **Nicht geprüft:** Installation auf `vrwapp01`, Aufruf über `Aktualisieren.cmd` mit Administratorrechten, Schulnetz, echte ASV-Datei.
